@@ -1,4 +1,4 @@
-"""Esquema de la base de datos: 15 tablas (SQLAlchemy Core).
+"""Esquema de la base de datos: 19 tablas (SQLAlchemy Core).
 
 Es la referencia de las migraciones de Alembic. Las longitudes salen de dominio.limites y
 los valores permitidos de los Enum del dominio, así esquema y dominio no se contradicen.
@@ -15,6 +15,7 @@ from __future__ import annotations
 from enum import Enum
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     Column,
@@ -28,11 +29,13 @@ from sqlalchemy import (
     String,
     Table,
     UniqueConstraint,
+    true,
 )
 
 from ...dominio import limites
 from ...dominio.cuentas import Rol
 from ...dominio.ejemplares import EstadoFisico
+from ...dominio.notificaciones import Canal, EstadoAviso, Notificacion, TipoAviso
 from ...dominio.obras import FormatoAudiovisual, RolAutoria
 from ...dominio.socios import EstadoSocio
 
@@ -188,6 +191,9 @@ socios = Table(
     Column("estado", String(10), nullable=False),
     Column("suspendido_hasta", Date),
     Column("multas_pendientes_cent", Integer, nullable=False, default=0),
+    # Avisos opcionales (vence pronto, recoger mañana): los decide el socio.
+    Column("recordatorios", Boolean(create_constraint=True, name="recordatorios"), nullable=False,
+           server_default=true()),
     CheckConstraint(_valores("estado", EstadoSocio), name="estado"),
     CheckConstraint("caducidad_carnet >= fecha_alta", name="caducidad"),
     CheckConstraint("multas_pendientes_cent >= 0", name="multas"),
@@ -296,4 +302,78 @@ codigos_acceso = Table(
     CheckConstraint("caduca > creado", name="caduca"),
     # Usado y anulado a la vez no tiene sentido: o se usó o se dejó sin efecto.
     CheckConstraint("NOT (anulado AND usado IS NOT NULL)", name="usado_o_anulado"),
+)
+
+
+# ===================== Avisos al socio =====================
+notificaciones = Table(
+    "notificaciones", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
+    Column("tipo", String(20), nullable=False),
+    Column("canal", String(10), nullable=False),
+    # La clave única es lo que impide apuntar (y enviar) dos veces el mismo aviso.
+    Column("clave", String(limites.CLAVE_AVISO), nullable=False, unique=True),
+    Column("datos", JSON, nullable=False),
+    Column("destino", String(limites.EMAIL), nullable=False),
+    Column("creada", DateTime(timezone=True), nullable=False),
+    Column("estado", String(12), nullable=False),
+    Column("intentos", Integer, nullable=False, default=0),
+    Column("proximo_intento", DateTime(timezone=True)),
+    Column("ultimo_error", String(limites.ERROR_ENVIO)),
+    Column("enviada", DateTime(timezone=True)),
+    CheckConstraint(_valores("tipo", TipoAviso), name="tipo"),
+    CheckConstraint(_valores("canal", Canal), name="canal"),
+    CheckConstraint(_valores("estado", EstadoAviso), name="estado"),
+    CheckConstraint(f"intentos BETWEEN 0 AND {Notificacion.MAX_INTENTOS}", name="intentos"),
+    # Una pendiente siempre sabe cuándo intentarlo; una enviada, cuándo salió.
+    CheckConstraint("estado <> 'PENDIENTE' OR proximo_intento IS NOT NULL", name="pendiente_con_hora"),
+    CheckConstraint("estado <> 'ENVIADA' OR enviada IS NOT NULL", name="enviada_con_hora"),
+    # El repartidor busca las pendientes por hora del próximo intento.
+    Index(None, "estado", "proximo_intento"),
+)
+
+plantillas_aviso = Table(
+    # Solo los textos que la biblioteca ha cambiado; los demás son los originales del programa.
+    "plantillas_aviso", metadata,
+    Column("tipo", String(20), primary_key=True),
+    Column("asunto", String(limites.ASUNTO_AVISO), nullable=False),
+    Column("cuerpo", String(limites.CUERPO_AVISO), nullable=False),
+    Column("texto_push", String(limites.TEXTO_PUSH), nullable=False),
+    Column("activa", Boolean(create_constraint=True, name="activa"), nullable=False),
+    CheckConstraint(_valores("tipo", TipoAviso), name="tipo"),
+)
+
+ajustes_avisos = Table(
+    # Una sola fila (id = 1) con la configuración de la biblioteca.
+    "ajustes_avisos", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=False),
+    Column("activo", Boolean(create_constraint=True, name="activo"), nullable=False),
+    Column("activo_desde", Date),
+    Column("ultima_diaria", Date),
+    Column("hora_envio", Integer, nullable=False),
+    Column("dias_antes_vencimiento", Integer, nullable=False),
+    Column("dias_entre_retrasos", Integer, nullable=False),
+    Column("max_avisos_retraso", Integer, nullable=False),
+    Column("avisar_recoger", Boolean(create_constraint=True, name="avisar_recoger"), nullable=False),
+    Column("pie", String(limites.PIE_AVISOS), nullable=False),
+    Column("meses_conservar", Integer, nullable=False),
+    CheckConstraint("id = 1", name="una_fila"),
+    CheckConstraint("hora_envio BETWEEN 0 AND 23", name="hora"),
+    CheckConstraint("dias_antes_vencimiento BETWEEN 1 AND 30", name="dias_antes"),
+    CheckConstraint("dias_entre_retrasos BETWEEN 1 AND 30", name="dias_entre_retrasos"),
+    CheckConstraint("max_avisos_retraso BETWEEN 0 AND 10", name="max_retrasos"),
+    CheckConstraint("meses_conservar BETWEEN 1 AND 60", name="meses"),
+    CheckConstraint("NOT activo OR activo_desde IS NOT NULL", name="activo_con_fecha"),
+)
+
+suscripciones_push = Table(
+    "suscripciones_push", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
+    Column("endpoint", String(limites.ENDPOINT_PUSH), nullable=False, unique=True),
+    Column("p256dh", String(limites.CLAVE_PUSH), nullable=False),
+    Column("auth", String(limites.CLAVE_PUSH), nullable=False),
+    Column("dispositivo", String(limites.DISPOSITIVO), nullable=False),
+    Column("creada", DateTime(timezone=True), nullable=False),
 )

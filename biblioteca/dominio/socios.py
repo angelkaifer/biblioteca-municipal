@@ -122,6 +122,7 @@ class Socio(EntidadConId, Editable):
         self._estado = EstadoSocio.ACTIVO  # Solo cambia con suspender / reactivar / dar_de_baja.
         self._suspendido_hasta: date | None = None
         self._multas_pendientes = Decimal("0.00")  # Solo cambia con cargar_multa / abonar.
+        self._recordatorios = True  # Avisos opcionales (vence pronto, recoger mañana); los decide el socio.
 
     # --- identidad ---
     @property
@@ -339,6 +340,22 @@ class Socio(EntidadConId, Editable):
         )
 
     # --- multas ---
+    # --- avisos ---
+    @property
+    def recordatorios(self) -> bool:
+        """Si quiere los avisos opcionales (préstamo que vence pronto, recoger mañana).
+
+        Los de retraso, copia apartada y cargo se envían siempre: tienen consecuencias.
+
+        Raises:
+            TypeError: Al asignar, si no es bool.
+        """
+        return self._recordatorios
+
+    @recordatorios.setter
+    def recordatorios(self, valor: bool) -> None:
+        self._recordatorios = validar_tipo(valor, bool, "Recordatorios")
+
     @property
     def multas_pendientes(self) -> Decimal:
         """Deuda pendiente en euros. Solo cambia con cargar_multa y abonar."""

@@ -6,10 +6,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
+from ...aplicacion.avisos import ErrorEnvio
 from ...aplicacion.paginacion import LIMITE_MAXIMO, LIMITE_POR_DEFECTO
+from ...dominio.errores import ReglaIncumplida
 from ...dominio.obras import Audiovisual, Libro, Revista
-from ..dependencias import Bib, Bibliotecario, CuentaActual, Cuentas, exigir_propio
-from ..esquemas.auth import CodigoAccesoSalida
+from ..dependencias import Avisos, Bib, Bibliotecario, CuentaActual, Cuentas, exigir_propio
+from ..esquemas.auth import CodigoAccesoEntrada, CodigoAccesoSalida
 from ..esquemas.comunes import PaginaSalida, errores
 from ..esquemas.operacion import AvisoSalida, PagoCrear, PagoSalida, PrestamoSalida
 from ..esquemas.socios import (
@@ -124,12 +126,23 @@ def cobrar(id_socio: int, datos: PagoCrear, biblioteca: Bib, _: Bibliotecario) -
 
 @router.post("/{id_socio}/codigo-acceso", response_model=CodigoAccesoSalida, status_code=status.HTTP_201_CREATED,
              responses=errores(401, 403, 404, 409))
-def dar_codigo_acceso(id_socio: int, biblioteca: Bib, cuentas: Cuentas, cuenta: Bibliotecario) -> CodigoAccesoSalida:
+def dar_codigo_acceso(id_socio: int, biblioteca: Bib, cuentas: Cuentas, avisos: Avisos, cuenta: Bibliotecario,
+                      datos: CodigoAccesoEntrada | None = None) -> CodigoAccesoSalida:
     """Crear un código de acceso de un solo uso (72 h) para que el socio active su cuenta o
-    recupere su contraseña en el portal. Anula los anteriores. Solo se muestra esta vez."""
+    recupere su contraseña en el portal. Anula los anteriores. Solo se muestra esta vez.
+
+    Con ``enviar_email`` también se envía al email del socio. Si el envío falla, el código
+    se crea igual y la respuesta dice por qué no salió el email."""
     socio = biblioteca.obtener_socio(id_socio)
     claro, codigo = cuentas.dar_codigo_acceso(socio, por=cuenta)
-    return CodigoAccesoSalida(codigo=claro, caduca=codigo.caduca, numero_carnet=socio.numero_carnet)
+    salida = CodigoAccesoSalida(codigo=claro, caduca=codigo.caduca, numero_carnet=socio.numero_carnet)
+    if datos is not None and datos.enviar_email:
+        try:
+            avisos.enviar_codigo(codigo, claro)
+            salida.email_enviado = True
+        except (ReglaIncumplida, ErrorEnvio) as error:
+            salida.error_email = str(error)
+    return salida
 
 
 @router.get("/{id_socio}/reservas", response_model=list[ReservaDeSocioSalida], responses=errores(401, 403, 404))

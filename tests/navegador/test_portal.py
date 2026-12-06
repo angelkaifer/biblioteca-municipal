@@ -12,20 +12,9 @@ from playwright.sync_api import Page, expect
 
 from apoyo import CLAVE
 from escenario import EMAIL_PERSONAL
-from pasos import capturar, entrar
+from pasos import capturar, entrar, entrar_socio, pestana
 
 CLAVE_EVA = "clave nueva de Eva 1"
-
-
-def pestana(pagina: Page, nombre: str) -> None:
-    pagina.get_by_role("navigation", name="Secciones").get_by_role("link", name=nombre).click()
-
-
-def entrar_socio(pagina: Page, servidor: str, email: str, clave: str) -> None:
-    pagina.goto(f"{servidor}/mi/")
-    pagina.get_by_label("Email", exact=True).fill(email)
-    pagina.get_by_label("Contraseña", exact=True).fill(clave)
-    pagina.get_by_role("button", name="Entrar").click()
 
 
 def test_el_mostrador_da_un_codigo_y_el_socio_activa_su_cuenta_en_el_movil(pagina: Page, movil: Page, servidor: str):

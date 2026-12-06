@@ -58,3 +58,11 @@ class CodigoAccesoSalida(Esquema):
     codigo: str = Field(examples=["K7M2-Q9XD"])
     caduca: datetime
     numero_carnet: str
+    email_enviado: bool = Field(False, description="Si además se envió al email del socio")
+    error_email: str | None = Field(None, description="Por qué no se pudo enviar el email (el código vale igual)")
+
+
+class CodigoAccesoEntrada(Esquema):
+    """Opciones al crear un código de acceso."""
+
+    enviar_email: bool = Field(False, description="Enviarlo también al email del socio")

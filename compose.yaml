@@ -1,20 +1,38 @@
-# Biblioteca municipal: Postgres + migraciones + API (con la interfaz web).
+# Biblioteca municipal: Postgres + migraciones + API (con la interfaz web) + proceso de avisos.
 #
 #   cp .env.example .env        # y rellena los secretos (ver README, apartado Docker)
 #   docker compose up -d --build
 #   abre http://127.0.0.1:8000/
+#
+# Para probar los emails sin enviar nada de verdad (Mailpit, buzón falso en http://127.0.0.1:8025/):
+#   en .env: BIBLIOTECA_CORREO=smtp, BIBLIOTECA_SMTP_HOST=mailpit, BIBLIOTECA_SMTP_PUERTO=1025,
+#            BIBLIOTECA_SMTP_SEGURIDAD=ninguna, BIBLIOTECA_REMITENTE=avisos@biblioteca.local
+#   docker compose --profile correo up -d
 #
 # Los secretos llegan del fichero .env (nunca del repositorio). Si falta alguno obligatorio,
 # Compose se niega a arrancar y dice cuál.
 
 name: biblioteca
 
-x-entorno-app: &entorno-app
-  # La API entra con el rol sin privilegios; las migraciones, con el dueño de las tablas.
+x-entorno-base: &entorno-base
+  # La API y los avisos entran con el rol sin privilegios; las migraciones, con el dueño de las tablas.
   DATABASE_URL: postgresql+psycopg://biblioteca_app:${BIBLIOTECA_APP_CLAVE:?falta BIBLIOTECA_APP_CLAVE}@db:5432/biblioteca
-  BIBLIOTECA_JWT_SECRETO: ${BIBLIOTECA_JWT_SECRETO:?falta BIBLIOTECA_JWT_SECRETO}
   BIBLIOTECA_NOMBRE: ${BIBLIOTECA_NOMBRE:-Biblioteca municipal}
   BIBLIOTECA_MUNICIPIO: ${BIBLIOTECA_MUNICIPIO:-Municipio}
+  # Correo: la API envía al momento el código de acceso y el correo de prueba; el resto, el proceso de avisos.
+  BIBLIOTECA_CORREO: ${BIBLIOTECA_CORREO:-ninguno}
+  BIBLIOTECA_SMTP_HOST: ${BIBLIOTECA_SMTP_HOST:-}
+  BIBLIOTECA_SMTP_PUERTO: ${BIBLIOTECA_SMTP_PUERTO:-587}
+  BIBLIOTECA_SMTP_SEGURIDAD: ${BIBLIOTECA_SMTP_SEGURIDAD:-starttls}
+  BIBLIOTECA_SMTP_USUARIO: ${BIBLIOTECA_SMTP_USUARIO:-}
+  BIBLIOTECA_SMTP_CLAVE: ${BIBLIOTECA_SMTP_CLAVE:-}
+  BIBLIOTECA_REMITENTE: ${BIBLIOTECA_REMITENTE:-}
+  BIBLIOTECA_URL_PUBLICA: ${BIBLIOTECA_URL_PUBLICA:-http://127.0.0.1:8000}
+  BIBLIOTECA_VAPID_PUBLICA: ${BIBLIOTECA_VAPID_PUBLICA:-}
+
+x-entorno-app: &entorno-app
+  <<: *entorno-base
+  BIBLIOTECA_JWT_SECRETO: ${BIBLIOTECA_JWT_SECRETO:?falta BIBLIOTECA_JWT_SECRETO}
   BIBLIOTECA_TOKEN_MINUTOS: ${BIBLIOTECA_TOKEN_MINUTOS:-30}
   BIBLIOTECA_LIMITE_PUBLICO_POR_MINUTO: ${BIBLIOTECA_LIMITE_PUBLICO_POR_MINUTO:-120}
   BIBLIOTECA_INTENTOS_POR_CUENTA: ${BIBLIOTECA_INTENTOS_POR_CUENTA:-5}
@@ -79,6 +97,46 @@ services:
     ports:
       - "127.0.0.1:${BIBLIOTECA_PUERTO:-8000}:8000"
     <<: *endurecido
+
+  avisos:
+    # Misma imagen que la API; barre cada 5 min y reparte cada minuto. Sin puertos: solo sale hacia fuera.
+    image: ${BIBLIOTECA_IMAGEN:-biblioteca-municipal:local}
+    build: .
+    command: ["python", "-m", "biblioteca.avisos", "trabajar"]
+    restart: unless-stopped
+    environment:
+      <<: *entorno-base
+      BIBLIOTECA_CORREOS_POR_MINUTO: ${BIBLIOTECA_CORREOS_POR_MINUTO:-30}
+      # La clave privada push solo la tiene este contenedor (la API no la necesita).
+      BIBLIOTECA_VAPID_PRIVADA: ${BIBLIOTECA_VAPID_PRIVADA:-}
+      BIBLIOTECA_VAPID_CONTACTO: ${BIBLIOTECA_VAPID_CONTACTO:-}
+      BIBLIOTECA_LATIDO: /tmp/latido
+    depends_on:
+      db:
+        condition: service_healthy
+      migrar:
+        condition: service_completed_successfully
+    # La imagen comprueba la API por HTTP; aquí basta con que el bucle haya dado una vuelta hace poco.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/latido') > 180)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 30s
+    <<: *endurecido
+
+  mailpit:
+    # Buzón falso para desarrollo: atrapa todos los emails y los enseña en http://127.0.0.1:8025/.
+    # Solo arranca con --profile correo; nunca en producción.
+    image: axllent/mailpit:v1.34.0
+    profiles: [correo]
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: 500
+    ports:
+      - "127.0.0.1:8025:8025"
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   datos-postgres:
