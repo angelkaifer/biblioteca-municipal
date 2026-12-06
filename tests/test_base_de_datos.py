@@ -9,7 +9,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import insert, inspect, select
+from sqlalchemy import insert, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 
 import fabricas as f
@@ -25,15 +25,15 @@ RAIZ = Path(__file__).resolve().parent.parent
 def _alembic(url: str) -> Config:
     """Configuración de Alembic apuntando a una base de datos de prueba."""
     config = Config(str(RAIZ / "alembic.ini"))
-    config.set_main_option("sqlalchemy.url", url)
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))  # El .ini interpreta % (interpolación).
     config.attributes["configurar_logs"] = False
     return config
 
 
 @pytest.fixture
 def url(tmp_path):
-    """Fichero SQLite vacío con el esquema creado por la migración."""
-    url = f"sqlite:///{tmp_path / 'biblioteca.db'}"
+    """Base vacía (SQLite o Postgres, según --almacen) con el esquema creado por la migración."""
+    url = f.url_vacia(tmp_path)
     command.upgrade(_alembic(url), "head")
     return url
 
@@ -55,8 +55,7 @@ def test_la_migracion_se_puede_deshacer(url):
 
 
 def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_deshacer(tmp_path):
-    url = f"sqlite:///{tmp_path / 'antigua.db'}"
-    command.downgrade(_alembic(url), "base")
+    url = f.url_vacia(tmp_path)
     command.upgrade(_alembic(url), "0002")
     # Datos como los guardaba la versión anterior: ubicación en texto libre. Las demás tablas no
     # cambian en 0003, así que sus filas se escriben con los traductores de hoy.
@@ -71,9 +70,9 @@ def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_desha
         c.execute(insert(t.metadata.tables[filas["detalle"][0]]).values(**filas["detalle"][1]))
         c.execute(insert(t.socios).values(**tr.fila_socio(ana)))
         for codigo, ubicacion in copias.items():
-            c.exec_driver_sql("INSERT INTO ejemplares (codigo_barras, obra_id, ubicacion, estado_fisico, solo_sala, "
-                              "fecha_alta, valor_reposicion_cent, de_baja) VALUES (?, 1, ?, 'BUENO', 0, '2026-01-01', "
-                              "2000, 0)", (codigo, ubicacion))
+            c.execute(text("INSERT INTO ejemplares (codigo_barras, obra_id, ubicacion, estado_fisico, solo_sala, "
+                           "fecha_alta, valor_reposicion_cent, de_baja) VALUES (:codigo, 1, :ubicacion, 'BUENO', "
+                           "false, '2026-01-01', 2000, false)"), {"codigo": codigo, "ubicacion": ubicacion})
         prestamo = Prestamo(f.ejemplar(quijote, "QJ-1"), ana, date(2026, 1, 1))
         c.execute(insert(t.prestamos).values(**tr.fila_prestamo(prestamo)))
     motor.dispose()

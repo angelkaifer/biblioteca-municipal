@@ -4,7 +4,8 @@ tzdata>=2026.6
 # Base de datos: SQLAlchemy 2.0 (Core) y migraciones con Alembic.
 sqlalchemy>=2.0,<2.1
 alembic>=1.13,<2
-# Para Postgres hará falta además un driver, p. ej. psycopg[binary] (paso de Docker).
+# Driver de Postgres (Docker Compose y producción). Con SQLite no se usa.
+psycopg[binary]>=3.2,<4
 # API HTTP: FastAPI + servidor uvicorn; configuración por entorno con pydantic-settings.
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30

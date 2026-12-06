@@ -76,7 +76,8 @@ def test_inscribir_socio_es_atomico(esc, cuentas):
         cuentas.inscribir_socio(esc.bib, nuevo, CLAVE, "ocupado@ejemplo.es")
     assert nuevo.id is None and len(esc.bib.socios) == 3  # Ni socio ni cuenta.
     cuenta = cuentas.inscribir_socio(esc.bib, nuevo, CLAVE, "pablo@ejemplo.es")
-    assert cuenta.socio is nuevo and nuevo.id == 4
+    # Postgres no devuelve los números de una secuencia al deshacer: el id puede saltarse uno.
+    assert cuenta.socio is nuevo and nuevo.id >= 4 and len(esc.bib.socios) == 4
 
 
 def test_cambiar_contrasena(cuentas):
@@ -89,7 +90,7 @@ def test_cambiar_contrasena(cuentas):
 
 
 def test_la_cuenta_se_guarda_y_se_vuelve_a_leer():
-    uow = f.uow_sqlite()
+    uow = f.uow_sql()
     bib = f.Biblioteca("B", "M", uow=uow)
     ana = f.socio()
     bib.registrar_socio(ana)

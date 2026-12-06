@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from ...aplicacion.paginacion import LIMITE_MAXIMO, LIMITE_POR_DEFECTO
-from ..dependencias import Bib, Bibliotecario, Cuentas, CuentaActual, exigir_propio
+from ..dependencias import Bib, Bibliotecario, CuentaActual, Cuentas, exigir_propio
 from ..esquemas.comunes import PaginaSalida, errores
 from ..esquemas.operacion import AvisoSalida, PagoCrear, PagoSalida, PrestamoSalida
 from ..esquemas.socios import SocioCambios, SocioCrear, SocioSalida, SuspensionCrear

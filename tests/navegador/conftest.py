@@ -2,7 +2,8 @@
 
 Se saltan si Playwright no está instalado o no hay navegador. Para instalarlos:
 ``pip install playwright`` y ``python -m playwright install chromium``. Si ya tienes
-Chrome, se usa ese con BIBLIOTECA_CHROME=/ruta/al/chrome.
+Chrome, se usa ese con BIBLIOTECA_CHROME=/ruta/al/chrome. Con
+BIBLIOTECA_NAVEGADOR_OBLIGATORIO=1 (la integración continua) no se saltan: fallan.
 """
 
 from __future__ import annotations
@@ -15,7 +16,9 @@ import time
 import pytest
 import uvicorn
 
-pytest.importorskip("playwright.sync_api", reason="Playwright no está instalado")
+OBLIGATORIO = os.environ.get("BIBLIOTECA_NAVEGADOR_OBLIGATORIO") == "1"
+if not OBLIGATORIO:
+    pytest.importorskip("playwright.sync_api", reason="Playwright no está instalado")
 from playwright.sync_api import Error as ErrorPlaywright  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
@@ -74,6 +77,8 @@ def navegador():
         try:
             nav = p.chromium.launch(executable_path=os.environ.get("BIBLIOTECA_CHROME") or None)
         except ErrorPlaywright as error:
+            if OBLIGATORIO:
+                raise
             pytest.skip(f"No hay navegador para Playwright: {error.message.splitlines()[0]}")
         yield nav
         nav.close()

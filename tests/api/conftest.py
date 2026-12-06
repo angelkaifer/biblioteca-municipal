@@ -1,7 +1,7 @@
-"""Escenario de las pruebas de la API: app sobre SQLite en memoria, con datos y cuentas.
+"""Escenario de las pruebas de la API: app sobre la base de pruebas, con datos y cuentas.
 
 - Base de datos: SQLite en memoria compartida entre hilos (los endpoints síncronos
-  corren en un grupo de hilos).
+  corren en un grupo de hilos) o, con ``--almacen postgres``, un esquema propio en Postgres.
 - Argon2 con coste bajo para que las pruebas vayan rápidas (el algoritmo es el real).
 - "Hoy" fijo: el reloj del paquete (utilidades.ahora_utc) se sustituye en cada prueba.
 """
@@ -11,10 +11,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from apoyo import CLAVE, HOY, ajustes, fijar_hoy
 from fastapi.testclient import TestClient
 
 import fabricas as f
+from apoyo import CLAVE, HOY, ajustes, fijar_hoy
 from biblioteca.api.app import create_app
 from biblioteca.api.seguridad import CifradorArgon2
 from biblioteca.aplicacion.cuentas import ServicioCuentas
@@ -29,7 +29,7 @@ def api(monkeypatch):
         Espacio de nombres con el cliente HTTP, la app, cabeceras de cada cuenta y los ids.
     """
     fijar_hoy(monkeypatch, HOY)
-    motor = f.motor_sqlite()
+    motor = f.motor_sql()
     cifrador = CifradorArgon2(time_cost=1, memory_cost=1024, parallelism=1)
     uow = UnidadDeTrabajoSql(motor)
     bib = f.Biblioteca("Biblioteca del barrio", "Madrid", uow=uow)
