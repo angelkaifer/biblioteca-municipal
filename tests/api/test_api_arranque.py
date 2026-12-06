@@ -22,6 +22,17 @@ def test_secreto_corto_no_vale(monkeypatch):
         Ajustes(_env_file=None)
 
 
+def test_el_fichero_env_se_lee_como_utf8(monkeypatch, tmp_path):
+    for variable in ("BIBLIOTECA_NOMBRE", "BIBLIOTECA_MUNICIPIO"):
+        monkeypatch.delenv(variable, raising=False)
+    env = tmp_path / ".env"
+    env.write_bytes("BIBLIOTECA_JWT_SECRETO={}\nBIBLIOTECA_NOMBRE=Biblioteca Pública José Saramago\n"
+                    "BIBLIOTECA_MUNICIPIO=Mairena del Aljarafe\n".format("s" * 40).encode("utf-8"))
+    ajustes = Ajustes(_env_file=env)
+    assert ajustes.nombre == "Biblioteca Pública José Saramago" and ajustes.municipio == "Mairena del Aljarafe"
+    assert Ajustes.model_config["env_file_encoding"] == "utf-8"
+
+
 def test_ajustes_desde_el_entorno(monkeypatch):
     monkeypatch.setenv("BIBLIOTECA_JWT_SECRETO", "s" * 40)
     monkeypatch.setenv("DATABASE_URL", "sqlite:///otra.db")
