@@ -20,7 +20,7 @@ from enum import Enum
 from types import TracebackType
 from typing import Protocol, runtime_checkable
 
-from ..dominio.cuentas import Cuenta
+from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
 from ..dominio.identificadores import Documento
 from ..dominio.obras import Obra
@@ -550,6 +550,32 @@ class RepositorioCuentas(Protocol):
         ...
 
 
+class RepositorioCodigosAcceso(Protocol):
+    """Códigos de acceso de un solo uso que el mostrador entrega a los socios."""
+
+    def agregar(self, codigo: CodigoAcceso) -> None:
+        """Guarda un código nuevo y le asigna su id.
+
+        Args:
+            codigo: Código sin id.
+
+        Raises:
+            ValueError: Si el código ya tiene id.
+        """
+        ...
+
+    def abiertos_de(self, id_socio: int) -> tuple[CodigoAcceso, ...]:
+        """Códigos de un socio que no se han usado ni anulado (pueden estar caducados).
+
+        Args:
+            id_socio: Id del socio.
+
+        Returns:
+            Sus códigos abiertos, el más reciente primero.
+        """
+        ...
+
+
 @runtime_checkable
 class UnidadDeTrabajo(Protocol):
     """Agrupa los repositorios y guarda los cambios de una operación todos juntos o ninguno.
@@ -567,6 +593,7 @@ class UnidadDeTrabajo(Protocol):
     avisos: RepositorioAvisos
     pagos: RepositorioPagos
     cuentas: RepositorioCuentas
+    codigos_acceso: RepositorioCodigosAcceso
 
     def __enter__(self) -> UnidadDeTrabajo:
         """Abre la transacción (o se une a la que ya está abierta).

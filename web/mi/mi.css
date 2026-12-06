@@ -1,0 +1,66 @@
+/* Portal del socio: pensado primero para el móvil, con pestañas abajo al alcance del pulgar. */
+
+.portal { --pestanas: 4rem; }
+.entrar { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.entrar > .tarjeta { width: min(26rem, 100%); }
+
+.aplicacion-socio { min-height: 100vh; padding-bottom: calc(var(--pestanas) + env(safe-area-inset-bottom)); }
+.cabecera-socio {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
+  padding: 0.8rem 1rem; background: var(--tarjeta); border-bottom: 1px solid var(--linea);
+  position: sticky; top: 0; z-index: 5;
+}
+.aplicacion-socio main { padding: 1rem; max-width: 40rem; margin: 0 auto; outline: none; }
+
+.pestanas {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: grid; grid-template-columns: repeat(5, 1fr);
+  height: calc(var(--pestanas) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+  background: var(--tarjeta); border-top: 1px solid var(--linea);
+}
+.pestanas a {
+  display: grid; place-items: center; align-content: center; gap: 0.1rem;
+  font-size: 0.75rem; font-weight: 600; color: var(--suave); text-decoration: none;
+}
+.pestanas a span { font-size: 1.3rem; line-height: 1; }
+.pestanas a.activa { color: var(--marca); }
+
+/* En pantallas anchas, las pestañas suben bajo la cabecera. */
+@media (min-width: 48rem) {
+  .aplicacion-socio { padding-bottom: 0; }
+  .pestanas { position: sticky; top: 3.1rem; height: auto; padding: 0; display: flex; justify-content: center; gap: 0.5rem; }
+  .pestanas a { grid-auto-flow: column; gap: 0.4rem; padding: 0.6rem 1rem; font-size: 0.95rem; }
+  .pestanas a span { font-size: 1rem; }
+  .aplicacion-socio { display: grid; grid-template-rows: auto auto 1fr; }
+  .aplicacion-socio main { grid-row: 3; }
+}
+
+.saludo { margin: 0.2rem 0 0; }
+.tarjeta h2 { margin: 0; }
+.lista { display: grid; gap: 0.7rem; }
+.elemento { display: grid; gap: 0.35rem; padding: 0.8rem 0; border-top: 1px solid var(--linea); }
+.elemento:first-child { border-top: none; padding-top: 0; }
+.elemento .titulo { font-weight: 700; }
+.elemento .motivo { font-size: 0.9rem; }
+.elemento button { justify-self: start; }
+.destacado { border-left: 5px solid var(--ok); }
+.destacado.aviso { border-left-color: var(--aviso); }
+.destacado.mal { border-left-color: var(--mal); }
+.cifra-grande { font-size: 1.8rem; font-weight: 800; }
+.enlace-flecha { font-weight: 600; text-decoration: none; }
+
+.buscador-socio { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
+.resultado-socio { display: grid; gap: 0.25rem; text-align: left; font-weight: 400; width: 100%; }
+.resultado-socio .titulo { font-weight: 700; }
+
+.ubicacion { display: grid; gap: 0.3rem; padding: 0.9rem; border-radius: var(--radio); background: var(--marca-t); }
+.ubicacion .sitio { display: grid; gap: 0.1rem; }
+.ubicacion .sitio + .sitio { border-top: 1px solid var(--marca); padding-top: 0.6rem; margin-top: 0.3rem; }
+.ubicacion .signatura { font-size: 1.5rem; font-weight: 800; font-family: ui-monospace, Consolas, monospace; }
+
+/* Botones grandes para el dedo. */
+.portal button:not(.enlace) { min-height: 2.75rem; }
+
+/* Los avisos flotantes, por encima de las pestañas del móvil. */
+.portal #avisos-flotantes { bottom: calc(var(--pestanas) + env(safe-area-inset-bottom) + 0.8rem); }
+@media (min-width: 48rem) { .portal #avisos-flotantes { bottom: 1rem; } }

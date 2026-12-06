@@ -7,7 +7,7 @@
 
 import { api } from "../../comun/api.js";
 import { ESTADOS_FISICOS, chapa, chapaSituacion, euros, fecha, h, poner, vencimiento } from "../../comun/formato.js";
-import { avisar, boton, cajaError, campo, dialogoFormulario } from "../ui.js";
+import { avisar, boton, cajaError, campo, dialogoFormulario } from "../../comun/ui.js";
 import { buscarSocio, cobrar, resumenSocio } from "./comunes.js";
 
 /** Carga la ficha de una copia con la obra (para el plazo y la multa diaria). */

@@ -1,9 +1,9 @@
 /**
- * Piezas de interfaz de la vista del bibliotecario: avisos flotantes, diálogos,
+ * Piezas de interfaz compartidas por la vista del personal y el portal del socio: avisos flotantes, diálogos,
  * campos de formulario y tablas. Todo el texto entra como texto, nunca como HTML.
  */
 
-import { h, poner } from "../comun/formato.js";
+import { h, poner } from "./formato.js";
 
 /** Aviso flotante que desaparece solo. */
 export function avisar(texto, tipo = "ok") {

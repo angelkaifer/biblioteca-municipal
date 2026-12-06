@@ -22,7 +22,7 @@ from ..infraestructura.sql import crear_motor
 from .ajustes import Ajustes
 from .dependencias import PREFIJO
 from .errores import registrar_manejadores
-from .limitador import LimitadorPeticiones
+from .limitador import LimitadorIntentos, LimitadorPeticiones
 from .rutas import auth, ejemplares, informes, obras, operacion, secciones, socios
 from .seguridad import CifradorArgon2
 from .web import montar_web
@@ -62,6 +62,8 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None) -> F
     app.state.motor = motor
     app.state.cifrador = CifradorArgon2()
     app.state.limitador = LimitadorPeticiones(ajustes.limite_publico_por_minuto)
+    app.state.intentos_cuenta = LimitadorIntentos(ajustes.intentos_por_cuenta)
+    app.state.intentos_ip = LimitadorIntentos(ajustes.intentos_por_ip)
 
     if ajustes.lista_origenes_cors:  # Solo los orígenes indicados; nunca "*" con credenciales.
         app.add_middleware(CORSMiddleware, allow_origins=ajustes.lista_origenes_cors,

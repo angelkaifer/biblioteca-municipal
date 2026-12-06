@@ -1,4 +1,4 @@
-"""Esquema de la base de datos: 14 tablas (SQLAlchemy Core).
+"""Esquema de la base de datos: 15 tablas (SQLAlchemy Core).
 
 Es la referencia de las migraciones de Alembic. Las longitudes salen de dominio.limites y
 los valores permitidos de los Enum del dominio, así esquema y dominio no se contradicen.
@@ -19,6 +19,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     Date,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -273,7 +274,26 @@ cuentas = Table(
     # Único: un socio tiene como mucho una cuenta. NULL (bibliotecarios) no cuenta como repetido.
     Column("socio_id", Integer, ForeignKey("socios.id"), unique=True),
     Column("activa", Boolean(create_constraint=True, name="activa"), nullable=False),
+    # Va dentro de cada token: al subirla, los tokens anteriores dejan de valer.
+    Column("version_sesion", Integer, nullable=False, server_default="1"),
     CheckConstraint(_valores("rol", Rol), name="rol"),
+    CheckConstraint("version_sesion >= 1", name="version_sesion"),
     # Cuenta de socio con su socio; de bibliotecario, sin ninguno.
     CheckConstraint("(rol = 'SOCIO') = (socio_id IS NOT NULL)", name="rol_socio"),
+)
+
+# Instantes en UTC (con zona en Postgres; SQLite los guarda sin zona y se leen como UTC).
+codigos_acceso = Table(
+    "codigos_acceso", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
+    Column("hash_codigo", String(limites.HASH_CONTRASENA), nullable=False),
+    Column("creado", DateTime(timezone=True), nullable=False),
+    Column("caduca", DateTime(timezone=True), nullable=False),
+    Column("creado_por", Integer, ForeignKey("cuentas.id")),
+    Column("usado", DateTime(timezone=True)),
+    Column("anulado", Boolean(create_constraint=True, name="anulado"), nullable=False),
+    CheckConstraint("caduca > creado", name="caduca"),
+    # Usado y anulado a la vez no tiene sentido: o se usó o se dejó sin efecto.
+    CheckConstraint("NOT (anulado AND usado IS NOT NULL)", name="usado_o_anulado"),
 )

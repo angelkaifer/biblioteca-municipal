@@ -85,15 +85,38 @@ def navegador():
 
 
 @pytest.fixture
-def pagina(navegador):
-    """Pestaña nueva en español que falla la prueba si la consola muestra errores (p. ej. CSP)."""
-    contexto = navegador.new_context(locale="es-ES", viewport={"width": 1280, "height": 860})
-    pestana = contexto.new_page()
-    errores: list[str] = []
-    pestana.on("console", lambda m: errores.append(m.text) if m.type == "error" else None)
-    pestana.on("pageerror", lambda e: errores.append(str(e)))
-    yield pestana
-    contexto.close()
-    # Los 4xx esperados (p. ej. una regla incumplida) se ven en consola como "Failed to load resource".
-    reales = [e for e in errores if "Failed to load resource" not in e]
-    assert not reales, reales
+def abrir_pestana(navegador):
+    """Abre pestañas en español que fallan la prueba si la consola muestra errores (p. ej. CSP).
+
+    Se le pasan las opciones del contexto de Playwright (tamaño, móvil…). Cada pestaña tiene
+    su propio contexto: no comparte la sesión con las demás.
+    """
+    abiertas: list[tuple] = []
+
+    def abrir(**opciones):
+        contexto = navegador.new_context(locale="es-ES", **opciones)
+        pestana = contexto.new_page()
+        errores: list[str] = []
+        pestana.on("console", lambda m: errores.append(m.text) if m.type == "error" else None)
+        pestana.on("pageerror", lambda e: errores.append(str(e)))
+        abiertas.append((contexto, errores))
+        return pestana
+
+    yield abrir
+    for contexto, errores in abiertas:
+        contexto.close()
+        # Los 4xx esperados (p. ej. una regla incumplida) se ven en consola como "Failed to load resource".
+        reales = [e for e in errores if "Failed to load resource" not in e]
+        assert not reales, reales
+
+
+@pytest.fixture
+def pagina(abrir_pestana):
+    """Pestaña de escritorio (1280 x 860)."""
+    return abrir_pestana(viewport={"width": 1280, "height": 860})
+
+
+@pytest.fixture
+def movil(navegador, abrir_pestana):
+    """Pestaña con tamaño y tacto de móvil (390 x 844)."""
+    return abrir_pestana(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2)

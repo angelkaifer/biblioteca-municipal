@@ -44,6 +44,9 @@ class Ajustes(AjustesBase):
     token_minutos: int = Field(30, ge=1, le=24 * 60)
     # Peticiones por minuto y dirección IP en el catálogo público (quiosco, web). 0 = sin límite.
     limite_publico_por_minuto: int = Field(120, ge=0)
+    # Intentos fallidos de entrar (contraseña o código de acceso) cada 15 minutos. 0 = sin límite.
+    intentos_por_cuenta: int = Field(5, ge=0)
+    intentos_por_ip: int = Field(20, ge=0)
     # Orígenes web que pueden llamar a la API desde el navegador (CORS), separados por comas.
     origenes_cors: str = ""
 

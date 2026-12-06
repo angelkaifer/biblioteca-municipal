@@ -27,7 +27,8 @@ def test_sin_carpeta_web_la_raiz_lleva_a_la_documentacion(tmp_path):
 
 
 def test_las_pantallas_se_sirven_con_cabeceras_de_seguridad(api):
-    for ruta, contiene in (("/app/", "pantalla-entrar"), ("/quiosco/", "quiosco.js"), ("/comun/api.js", "ErrorApi")):
+    for ruta, contiene in (("/app/", "pantalla-entrar"), ("/mi/", "formulario-activar"), ("/quiosco/", "quiosco.js"),
+                            ("/comun/api.js", "ErrorApi")):
         respuesta = api.cliente.get(ruta)
         assert respuesta.status_code == 200 and contiene in respuesta.text, ruta
         assert respuesta.headers["content-security-policy"] == CSP_WEB
