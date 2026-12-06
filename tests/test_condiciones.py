@@ -22,10 +22,9 @@ class PoliticaFija:
 
     limite: int = 1
     renovaciones: int = 0
-    dias: int = 5
 
     def condiciones(self, socio, fecha):
-        return Condiciones(self.limite, self.renovaciones, self.dias, "plan de prueba")
+        return Condiciones(self.limite, self.renovaciones, "plan de prueba")
 
 
 def _con_politica(esc, politica):
@@ -35,13 +34,13 @@ def _con_politica(esc, politica):
 
 # ===================== Condiciones =====================
 def test_condiciones_validas():
-    c = Condiciones(5, 1, 3, " socio adulto ")
-    assert (c.limite_prestamos, c.renovaciones, c.dias_para_recoger, c.motivo) == (5, 1, 3, "socio adulto")
+    c = Condiciones(5, 1, " socio adulto ")
+    assert (c.limite_prestamos, c.renovaciones, c.motivo) == (5, 1, "socio adulto")
 
 
 @pytest.mark.parametrize("datos, error", [
-    ((-1, 1, 3, "x"), ValueError), ((5, 2, 3, "x"), ValueError), ((5, 1, 0, "x"), ValueError),
-    ((5, 1, 3, " "), ValueError), ((True, 1, 3, "x"), TypeError), ((5, 1, 3, None), TypeError),
+    ((-1, 1, "x"), ValueError), ((5, 2, "x"), ValueError),
+    ((5, 1, " "), ValueError), ((True, 1, "x"), TypeError), ((5, 1, None), TypeError),
 ])
 def test_condiciones_no_validas(datos, error):
     with pytest.raises(error):
@@ -50,7 +49,7 @@ def test_condiciones_no_validas(datos, error):
 
 def test_las_condiciones_son_inmutables():
     with pytest.raises(AttributeError):
-        Condiciones(5, 1, 3, "x").limite_prestamos = 9
+        Condiciones(5, 1, "x").limite_prestamos = 9
 
 
 @pytest.mark.parametrize("nacimiento, limite, motivo", [
@@ -58,7 +57,7 @@ def test_las_condiciones_son_inmutables():
 ])
 def test_politica_por_tipo_es_la_regla_de_siempre(nacimiento, limite, motivo):
     condiciones = PoliticaPorTipo().condiciones(f.socio(nacimiento=nacimiento), HOY)
-    assert condiciones == Condiciones(limite, 1, 3, motivo)
+    assert condiciones == Condiciones(limite, 1, motivo)
 
 
 def test_la_biblioteca_exige_una_politica():
@@ -68,7 +67,7 @@ def test_la_biblioteca_exige_una_politica():
 
 
 def test_por_defecto_las_condiciones_salen_del_tipo(esc):
-    assert esc.bib.condiciones(esc.ana, HOY) == Condiciones(5, 1, 3, "socio adulto")
+    assert esc.bib.condiciones(esc.ana, HOY) == Condiciones(5, 1, "socio adulto")
 
 
 # ===================== La política manda =====================
@@ -85,17 +84,6 @@ def test_sin_renovaciones_en_sus_condiciones_no_renueva(esc):
     assert bib.motivo_para_no_renovar(prestamo, HOY) == "Las condiciones de Ana García López no permiten renovar"
     with pytest.raises(ReglaIncumplida, match="no permiten renovar"):
         bib.renovar(esc.qj1, HOY)
-
-
-def test_los_dias_para_recoger_los_pone_la_politica(esc):
-    bib = _con_politica(esc, PoliticaFija(limite=5, dias=5))
-    bib.prestar(esc.ana, esc.qj1, HOY)
-    bib.prestar(esc.eva, esc.qj2, HOY)
-    bib.reservar(esc.luis, esc.quijote, HOY)
-    bib.suspender_socio(esc.luis, HOY + timedelta(days=30), HOY)  # No puede llevársela: se le aparta.
-    bib.devolver(esc.qj1, HOY + timedelta(days=1))
-    # Devuelta el 11/03 + 5 días de su política = 16/03 (con la de siempre serían 3: 14/03).
-    assert bib.avisos_de(esc.luis)[0].fecha_limite == date(2026, 3, 16)
 
 
 # ===================== Lo que muestra el portal =====================

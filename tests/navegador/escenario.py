@@ -73,7 +73,7 @@ def cargar(motor: Engine, cifrador, clave: str) -> None:
     bib.prestar(luis, ejemplares["QJ-0002"], date(2026, 2, 10))  # Vence antes de hoy: con retraso.
     bib.prestar(luis, ejemplares["AL-0001"], date(2026, 3, 1))
     bib.reservar(eva, alien, date(2026, 3, 2))
-    bib.devolver(ejemplares["AL-0001"], date(2026, 3, 8))  # Eva debe dinero: se le aparta con aviso.
+    bib.devolver(ejemplares["AL-0001"], date(2026, 3, 8))  # Le toca a Eva: se le aparta (hasta el 10/03).
     bib.prestar(ana, ejemplares["CA-0001"], date(2026, 3, 5))
     bib.prestar(leo, ejemplares["PR-0001"], date(2026, 3, 9))
 

@@ -24,7 +24,9 @@ export function tarjetaCondiciones(condiciones) {
     h("p", null, condiciones.renovaciones
       ? `Puedes renovar cada préstamo ${condiciones.renovaciones === 1 ? "una vez" : `${condiciones.renovaciones} veces`} si nadie lo espera.`
       : "Tus préstamos no se pueden renovar."),
-    h("p", null, `Cuando te apartamos una copia, tienes ${plural(condiciones.dias_para_recoger, "día")} para recogerla.`),
+    h("p", null, `Cuando te toca una copia de la lista de espera, tienes ${plural(condiciones.dias_para_aceptar, "día")} `
+      + `para aceptarla (contando ese día) y luego ${plural(condiciones.dias_para_recoger, "día")} más para recogerla. `
+      + "El préstamo empieza el día que te la llevas."),
     h("p.suave", null, `Condiciones de ${condiciones.motivo}.`));
 }
 

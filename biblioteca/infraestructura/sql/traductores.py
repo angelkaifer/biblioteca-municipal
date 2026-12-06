@@ -25,7 +25,7 @@ from ...dominio.notificaciones import (
 from ...dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Obra, Revista, RolAutoria
 from ...dominio.pagos import Pago
 from ...dominio.prestamos import Prestamo
-from ...dominio.reservas import AvisoReserva
+from ...dominio.reservas import AjustesReservas, AvisoReserva
 from ...dominio.secciones import Seccion
 from ...dominio.socios import EstadoSocio, Socio
 from ...dominio.utilidades import redondear
@@ -293,7 +293,7 @@ def fila_aviso(aviso: AvisoReserva) -> Fila:
         La fila.
     """
     return {"codigo_barras": aviso.ejemplar.codigo_barras, "socio_id": aviso.socio.id, "fecha": aviso.fecha,
-            "fecha_limite": aviso.fecha_limite, "motivo": aviso.motivo}
+            "fecha_limite": aviso.fecha_limite, "aceptado_el": aviso.aceptado_el}
 
 
 def aviso_desde(fila: Mapping[str, Any], ejemplar: Ejemplar, socio: Socio) -> AvisoReserva:
@@ -307,7 +307,32 @@ def aviso_desde(fila: Mapping[str, Any], ejemplar: Ejemplar, socio: Socio) -> Av
     Returns:
         El aviso.
     """
-    return AvisoReserva.restaurar(ejemplar, socio, fila["fecha"], fila["motivo"], fecha_limite=fila["fecha_limite"])
+    return AvisoReserva.restaurar(ejemplar, socio, fila["fecha"], fecha_limite=fila["fecha_limite"],
+                                  aceptado_el=fila["aceptado_el"])
+
+
+def fila_ajustes_reservas(ajustes: AjustesReservas) -> Fila:
+    """Fila (única, id 1) de ajustes_reservas.
+
+    Args:
+        ajustes: Plazos de la lista de espera.
+
+    Returns:
+        La fila.
+    """
+    return {"id": 1, "dias_para_aceptar": ajustes.dias_para_aceptar, "dias_para_recoger": ajustes.dias_para_recoger}
+
+
+def ajustes_reservas_desde(fila: Mapping[str, Any]) -> AjustesReservas:
+    """Reconstruye los plazos de la lista de espera.
+
+    Args:
+        fila: Fila de ajustes_reservas.
+
+    Returns:
+        Los plazos.
+    """
+    return AjustesReservas(fila["dias_para_aceptar"], fila["dias_para_recoger"])
 
 
 def fila_pago(pago: Pago) -> Fila:

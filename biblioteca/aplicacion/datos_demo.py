@@ -162,7 +162,7 @@ def sembrar(biblioteca: Biblioteca, hoy: date | None = None) -> ResumenDemo:
     biblioteca.devolver(c["SV-0001"], hace(14))
     # Luis tiene El Quijote con retraso (libro: 21 días de plazo).
     biblioteca.prestar(luis, c["QJ-0002"], hace(28))
-    # Alien: Eva se apunta mientras lo tiene Luis; al volver, Eva tiene deuda y se le aparta con aviso.
+    # Alien: Eva se apunta mientras lo tiene Luis; al volver le toca y se le aparta (hoy es su último día).
     biblioteca.prestar(luis, c["AL-0001"], hace(9))
     biblioteca.reservar(eva, alien, hace(8))
     biblioteca.devolver(c["AL-0001"], hace(2))

@@ -26,8 +26,8 @@ class Prestamo:
         ejemplar: Copia que se presta.
         socio: Socio que se la lleva.
         fecha_salida: Día del préstamo; None para hoy en Madrid.
-        desde_lista: True si se hizo solo al quedar libre la copia, para el primero de la lista de
-            espera (el socio no estaba en el mostrador: hay que avisarle).
+        desde_lista: True si es la recogida de una copia apartada al llegarle el turno de la
+            lista de espera (para informes).
 
     Raises:
         TypeError: Si algún argumento no es del tipo esperado.
@@ -76,7 +76,7 @@ class Prestamo:
             fecha_devolucion: Día de devolución, o None si sigue abierto.
             multa: Cargo fijado al cerrar, o None si sigue abierto.
             estado_al_devolver: Estado al devolver, o None si sigue abierto.
-            desde_lista: Si se hizo solo desde la lista de espera.
+            desde_lista: Si vino de un turno de la lista de espera.
 
         Returns:
             El préstamo reconstruido.
@@ -111,7 +111,7 @@ class Prestamo:
 
     @property
     def desde_lista(self) -> bool:
-        """True si se prestó solo, al quedar libre la copia, al primero de la lista de espera."""
+        """True si es la recogida de una copia apartada por un turno de la lista de espera."""
         return self._desde_lista
 
     @property

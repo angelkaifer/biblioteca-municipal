@@ -71,7 +71,14 @@ def test_las_pantallas_de_gestion_cargan(pagina: Page, servidor: str):
 
     pagina.get_by_role("link", name="Avisos").click()
     expect(pagina.get_by_text("AL-0001")).to_be_visible()
+    expect(pagina.get_by_text("Por decidir")).to_be_visible()  # Le tocó a Eva; aún no ha aceptado.
+    expect(pagina.get_by_text("tiene 3 día(s) para aceptar")).to_be_visible()
     capturar(pagina, "08-avisos")
+    pagina.get_by_role("button", name="Entregar o renunciar").click()
+    expect(pagina.get_by_text("Por decidir", exact=True)).to_be_visible()
+    expect(pagina.get_by_text("multas pendientes")).to_be_visible()  # Lo que tendría que resolver.
+    expect(pagina.get_by_role("button", name="La quiere (aceptar)")).to_be_visible()
+    capturar(pagina, "08b-mostrador-apartado")
 
     pagina.get_by_role("link", name="Informes").click()
     expect(pagina.get_by_text("Con retraso")).to_be_visible()
