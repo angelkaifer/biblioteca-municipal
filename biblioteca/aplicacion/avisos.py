@@ -4,7 +4,8 @@ Patrón de bandeja de salida: nadie envía un correo en mitad de una operación.
 estado (préstamos, copias apartadas, cargos) y apunta cada aviso con una clave única; el
 repartidor entrega los pendientes y reintenta los fallos. La ``Biblioteca`` no sabe nada de esto.
 
-- Cada pocos minutos (``barrer``): copias apartadas y cargos nuevos; una vez al día, a la hora
+- Cada pocos minutos (``barrer``): copias apartadas, préstamos hechos solos desde la lista de espera
+  y cargos nuevos; una vez al día, a la hora
   configurada en Madrid, los vencimientos, retrasos y "recoger mañana".
 - ``repartir``: cada pendiente se vuelve a comprobar (¿sigue teniendo sentido?) y se entrega a su
   ``CanalAviso``. Cada envío va en su propia transacción.
@@ -43,6 +44,7 @@ from .puertos import UnidadDeTrabajo
 PANTALLAS = {
     TipoAviso.VENCE_PRONTO: "#/prestamos", TipoAviso.RETRASO: "#/prestamos",
     TipoAviso.COPIA_APARTADA: "#/reservas", TipoAviso.RECOGER_MANANA: "#/reservas",
+    TipoAviso.PRESTADA_DE_LISTA: "#/prestamos",
     TipoAviso.CARGO: "#/multas", TipoAviso.CODIGO_ACCESO: "",
 }
 ENVIOS_POR_TANDA = 30
@@ -210,7 +212,7 @@ class ServicioAvisos:
             diaria = ajustes.toca_diaria(hoy, hora)
             if diaria and self._liberar is not None:
                 self._liberar(hoy)  # Las copias que pasan al siguiente se avisan en este mismo barrido.
-            nuevas = self._apartadas(ajustes, ahora) + self._cargos(ajustes, ahora)
+            nuevas = self._apartadas(ajustes, ahora) + self._prestadas(ajustes, ahora) + self._cargos(ajustes, ahora)
             if diaria:
                 nuevas += self._diaria(ajustes, hoy, ahora)
                 ajustes.anotar_diaria(hoy)
@@ -224,6 +226,16 @@ class ServicioAvisos:
             if aviso.fecha >= ajustes.activo_desde:
                 nuevas += self._apuntar(aviso.socio, TipoAviso.COPIA_APARTADA, self._clave_aviso("apartada", aviso),
                                         self._datos_aviso(aviso), ahora)
+        return nuevas
+
+    def _prestadas(self, ajustes: AjustesAvisos, ahora: datetime) -> int:
+        """Préstamos que se hicieron solos al primero de la lista de espera: no estaba en el mostrador."""
+        nuevas = 0
+        for prestamo in self._uow.prestamos.activos():
+            if prestamo.desde_lista and prestamo.fecha_salida >= ajustes.activo_desde:
+                datos = self._datos_prestamo(prestamo) | {"dias": str(prestamo.plazo)}
+                nuevas += self._apuntar(prestamo.socio, TipoAviso.PRESTADA_DE_LISTA,
+                                        f"prestada:{_referencia(prestamo)}", datos, ahora)
         return nuevas
 
     def _cargos(self, ajustes: AjustesAvisos, ahora: datetime) -> int:
@@ -368,7 +380,7 @@ class ServicioAvisos:
     def _ya_no_vale(self, notificacion: Notificacion) -> str | None:
         """Motivo por el que el aviso ya no tiene sentido, o None si sigue valiendo."""
         datos, tipo = notificacion.datos, notificacion.tipo
-        if tipo in (TipoAviso.VENCE_PRONTO, TipoAviso.RETRASO):
+        if tipo in (TipoAviso.VENCE_PRONTO, TipoAviso.RETRASO, TipoAviso.PRESTADA_DE_LISTA):
             prestamo = self._uow.prestamos.activo_de(datos["_copia"])
             if (prestamo is None or prestamo.socio is not notificacion.socio
                     or prestamo.fecha_salida.isoformat() != datos["_salida"]):

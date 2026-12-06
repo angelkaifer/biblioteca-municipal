@@ -33,6 +33,8 @@ export function elementoPrestamo(prestamo, ctx) {
     h("span.titulo", null, prestamo.titulo),
     h("div.fila", null, h("span", null, `Devolver antes del ${fecha(prestamo.fecha_limite)}`), chapa(v.texto, v.clase),
       prestamo.renovado ? chapa("Renovado", "info") : null),
+    prestamo.desde_lista ? h("span.motivo.suave", null,
+      "Te lo prestamos al quedar libre porque eras el primero de la lista. Si aún no lo tienes, recógelo en el mostrador.") : null,
     prestamo.motivo_no_renovar
       ? h("span.motivo.suave", null, `No se puede renovar. ${prestamo.motivo_no_renovar}.`)
       : boton("Renovar", async () => {

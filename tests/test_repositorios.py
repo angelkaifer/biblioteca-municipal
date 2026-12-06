@@ -420,4 +420,18 @@ def test_prestamos_devueltos_desde(uow, datos):
         antiguo.cerrar(date(2026, 11, 30))
         reciente.cerrar(date(2026, 12, 2))
     assert uow.prestamos.devueltos_desde(date(2026, 12, 1)) == (reciente,)
+    assert not antiguo.desde_lista
     assert uow.prestamos.devueltos_desde(date(2026, 11, 30)) == (antiguo, reciente)
+
+
+def test_prestamo_desde_la_lista_releido(uow, datos):
+    if isinstance(uow, UnidadDeTrabajoEnMemoria):
+        pytest.skip("Solo tiene sentido releer en un almacén SQL")
+    _, _, qj1, _, _, ana, _ = datos
+    with uow:
+        uow.prestamos.agregar(Prestamo(qj1, ana, date(2026, 12, 1), desde_lista=True))
+    otra = f.UnidadDeTrabajoSql(uow._motor)
+    try:
+        assert otra.prestamos.activo_de("QJ-1").desde_lista
+    finally:
+        otra.cerrar()
