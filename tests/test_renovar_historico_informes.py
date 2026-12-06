@@ -108,5 +108,5 @@ def test_demo_se_ejecuta(capsys):
     main.main()
     salida = capsys.readouterr().out
     assert "Error esperado" in salida
-    assert "Aviso para" in salida
+    assert "apartado para Eva" in salida and "Eva la recoge" in salida
     assert "=== Biblioteca del barrio (Madrid) ===" in salida

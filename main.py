@@ -185,12 +185,14 @@ def demo(biblioteca: Biblioteca, d: dict) -> None:
     biblioteca.reservar(d["eva"], d["quijote"])
     biblioteca.reservar(d["leo"], d["quijote"])
 
-    # Ana devuelve con 5 días de retraso. Eva es la primera, pero tiene multas: recibe un aviso.
+    # Ana devuelve con 5 días de retraso. Le toca a Eva: se le aparta la copia (nunca se presta sola).
     print(f"Devolución: {biblioteca.devolver(d['qj1'], date(2026, 2, 5))}")
     for aviso in biblioteca.avisos_de(d["eva"]):
         print(aviso)
-    print(f"Recibo: {biblioteca.pagar_multa(d['eva'], Decimal('5.00'), date(2026, 2, 6))}")
+    # Eva la acepta desde casa; tiene multas, así que paga antes de recogerla en el mostrador.
     print(f"Eva acepta: {biblioteca.aceptar_reserva(d['eva'], d['qj1'], date(2026, 2, 6))}")
+    print(f"Recibo: {biblioteca.pagar_multa(d['eva'], Decimal('5.00'), date(2026, 2, 7))}")
+    print(f"Eva la recoge: {biblioteca.prestar(d['eva'], d['qj1'], date(2026, 2, 7))}")
 
     # Luis devuelve su copia dañada: paga la reposición y la copia no pasa a Leo.
     print(f"Devolución: {biblioteca.devolver(d['qj2'], date(2026, 2, 10), EstadoFisico.DANADO)}")

@@ -107,6 +107,48 @@ def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_desha
     assert "secciones" not in tablas
 
 
+def test_la_migracion_0007_conserva_los_avisos_y_borra_los_de_prestamo_automatico(tmp_path):
+    url = f.url_vacia(tmp_path)
+    command.upgrade(_alembic(url), "0006")
+    bib = _abrir(url)  # Datos de hoy que no tocan las tablas que cambian.
+    f.preparar_secciones(bib)
+    quijote = f.libro(isbn=f.ISBN_QUIJOTE)
+    bib.agregar_obra(quijote)
+    bib.agregar_ejemplar(f.ejemplar(quijote, "QJ-1"))
+    ana = f.socio("Ana")
+    bib.registrar_socio(ana)
+    bib._uow.cerrar()
+    motor = crear_motor(url)
+    with motor.begin() as c:  # Un aviso con motivo y un aviso al socio del tipo que desaparece.
+        c.exec_driver_sql("INSERT INTO avisos (codigo_barras, socio_id, fecha, fecha_limite, motivo) "
+                          "VALUES ('QJ-1', 1, '2026-01-05', '2026-01-08', 'Tiene multas')")
+        c.exec_driver_sql("INSERT INTO notificaciones (socio_id, tipo, canal, clave, datos, destino, estado, intentos, "
+                          "creada) VALUES (1, 'PRESTADA_DE_LISTA', 'EMAIL', 'prestada:1:email', '{}', 'a@b.es', "
+                          "'DESCARTADA', 1, '2026-01-05 10:00:00+00')")
+    motor.dispose()
+
+    command.upgrade(_alembic(url), "head")
+    bib = _abrir(url)
+    (aviso,) = bib.avisos
+    assert (aviso.fecha, aviso.fecha_limite, aviso.aceptado) == (date(2026, 1, 5), date(2026, 1, 8), False)
+    assert (bib.plazos_reserva.dias_para_aceptar, bib.plazos_reserva.dias_para_recoger) == (3, 3)
+    bib.aceptar_reserva(aviso.socio, aviso.ejemplar, date(2026, 1, 6))
+    bib._uow.cerrar()
+    motor = crear_motor(url)
+    with motor.connect() as c:
+        assert c.exec_driver_sql("SELECT count(*) FROM notificaciones").scalar() == 0
+    motor.dispose()
+
+    command.downgrade(_alembic(url), "0006")
+    motor = crear_motor(url)
+    with motor.connect() as c:
+        fila = c.exec_driver_sql("SELECT codigo_barras, motivo FROM avisos").one()
+        tablas = set(inspect(motor).get_table_names())
+    motor.dispose()
+    assert fila == ("QJ-1", "Copia apartada por su turno en la lista de espera")
+    assert "ajustes_reservas" not in tablas
+
+
 # ===================== Persistencia =====================
 def _abrir(url: str) -> Biblioteca:
     return Biblioteca("Biblioteca del barrio", "Madrid", uow=UnidadDeTrabajoSql(crear_motor(url)))
@@ -124,7 +166,9 @@ def test_los_datos_sobreviven_al_cerrar_y_abrir(url):
     bib.registrar_socio(luis)
     bib.prestar(ana, qj1, date(2026, 1, 1))
     bib.reservar(luis, quijote, date(2026, 1, 2))
-    bib.devolver(qj1, date(2026, 1, 25), EstadoFisico.DESGASTADO)  # 3 días tarde: 1,50 €; pasa a Luis.
+    bib.devolver(qj1, date(2026, 1, 25), EstadoFisico.DESGASTADO)  # 3 días tarde: 1,50 €; se aparta a Luis.
+    bib.aceptar_reserva(luis, qj1, date(2026, 1, 25))
+    bib.prestar(luis, qj1, date(2026, 1, 26))  # La recoge.
     bib.pagar_multa(ana, Decimal("1.00"), date(2026, 1, 26))
     informe = bib.informe_completo()
     bib._uow.cerrar()

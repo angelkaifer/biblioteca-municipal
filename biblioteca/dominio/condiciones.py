@@ -15,9 +15,6 @@ from typing import Protocol, runtime_checkable
 from .socios import Socio
 from .validaciones import validar_entero, validar_texto
 
-# Avisos de reserva: margen razonable para pagar o devolver sin bloquear la cola.
-DIAS_PARA_RECOGER = 3
-
 
 @dataclass(frozen=True, slots=True)
 class Condiciones:
@@ -27,7 +24,6 @@ class Condiciones:
         limite_prestamos: Préstamos abiertos a la vez.
         renovaciones: Renovaciones por préstamo. Hoy 0 o 1: el préstamo guarda si se renovó,
             no cuántas veces (admitir más exige guardar un contador).
-        dias_para_recoger: Días que se guarda una copia apartada para el socio.
         motivo: De dónde salen, para explicar un rechazo (p. ej. "socio adulto").
 
     Raises:
@@ -37,13 +33,11 @@ class Condiciones:
 
     limite_prestamos: int
     renovaciones: int
-    dias_para_recoger: int
     motivo: str
 
     def __post_init__(self) -> None:
         validar_entero(self.limite_prestamos, "El límite de préstamos", minimo=0)
         validar_entero(self.renovaciones, "Las renovaciones", minimo=0, maximo=1)
-        validar_entero(self.dias_para_recoger, "Los días para recoger", minimo=1)
         object.__setattr__(self, "motivo", validar_texto(self.motivo, "El motivo"))
 
 
@@ -70,5 +64,4 @@ class PoliticaPorTipo:
     def condiciones(self, socio: Socio, fecha: date) -> Condiciones:
         """Ver PoliticaSocio.condiciones."""
         tipo = socio.tipo(fecha)
-        return Condiciones(limite_prestamos=tipo.limite_prestamos, renovaciones=1,
-                           dias_para_recoger=DIAS_PARA_RECOGER, motivo=f"socio {tipo.etiqueta.lower()}")
+        return Condiciones(limite_prestamos=tipo.limite_prestamos, renovaciones=1, motivo=f"socio {tipo.etiqueta.lower()}")
