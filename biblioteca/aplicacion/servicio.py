@@ -25,7 +25,7 @@ from ..dominio.identificadores import Documento
 from ..dominio.obras import Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
-from ..dominio.reservas import AvisoReserva
+from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
 from ..dominio.socios import EstadoSocio, Socio
 from ..dominio.utilidades import fecha_o_hoy
@@ -72,8 +72,8 @@ class Biblioteca:
         direccion: Dirección postal. Opcional.
         uow: Almacén de datos (unidad de trabajo). Quien crea la Biblioteca decide cuál:
             en memoria, SQLite, Postgres...
-        politica: Quién decide las condiciones de cada socio (límite de préstamos,
-            renovaciones, días para recoger). Por defecto, por tipo de socio.
+        politica: Quién decide las condiciones de cada socio (límite de préstamos y
+            renovaciones). Por defecto, por tipo de socio.
 
     Raises:
         TypeError: Si algún argumento no es del tipo esperado.
@@ -858,7 +858,7 @@ class Biblioteca:
             fecha: Día de la consulta. Por defecto, hoy en Madrid.
 
         Returns:
-            Límite de préstamos, renovaciones y días para recoger.
+            Límite de préstamos y renovaciones.
 
         Raises:
             TypeError: Si el socio no es un Socio.
@@ -964,6 +964,9 @@ class Biblioteca:
     def prestar(self, socio: Socio, ejemplar: Ejemplar, fecha: date | None = None) -> Prestamo:
         """Presta una copia concreta. Todas las reglas se comprueban antes de modificar nada.
 
+        Si la copia está apartada para este socio (le llegó el turno de la lista de espera),
+        es la recogida: se cierra el aviso y el préstamo empieza hoy.
+
         Args:
             socio: Socio registrado.
             ejemplar: Copia del catálogo.
@@ -975,8 +978,9 @@ class Biblioteca:
         Raises:
             TypeError: Si algún argumento no es del tipo esperado.
             ValueError: Si el socio o la copia no son de esta biblioteca, la copia no es
-                prestable, ya está prestada o apartada, o el socio no puede llevársela
-                (baja, suspensión, carnet, multas, límite, ya tiene esa obra o edad).
+                prestable, ya está prestada, está apartada para otro socio o se le pasó
+                el plazo, o el socio no puede llevársela (baja, suspensión, carnet, multas,
+                límite, ya tiene esa obra o edad).
         """
         fecha = fecha_o_hoy(fecha)
         self._comprobar_socio(socio)
@@ -985,14 +989,19 @@ class Biblioteca:
         if self._uow.prestamos.activo_de(ejemplar.codigo_barras) is not None:
             raise ReglaIncumplida(f"{ejemplar} ya está prestado: usa reservar()")
         aviso = self._uow.avisos.de_ejemplar(ejemplar.codigo_barras)
-        if aviso is not None:
+        if aviso is not None and aviso.socio is not socio:
             raise ReglaIncumplida(
                 f"{ejemplar} está apartado para {aviso.socio.nombre_completo} "
                 f"hasta el {aviso.fecha_limite:%d/%m/%Y}"
             )
+        if aviso is not None and aviso.caducado(fecha):
+            raise ReglaIncumplida(f"El plazo de {ejemplar} para {socio.nombre_completo} acabó el {aviso.fecha_limite:%d/%m/%Y}")
         self._exigir(self._motivo_para_no_prestar(socio, ejemplar.obra, fecha))
         with self._uow:
-            return self._registrar_prestamo(socio, ejemplar, fecha)
+            if aviso is not None:
+                # Se la lleva quien la tenía apartada: aceptada y recogida a la vez si aún no había aceptado.
+                self._uow.avisos.quitar(ejemplar.codigo_barras)
+            return self._registrar_prestamo(socio, ejemplar, fecha, desde_lista=aviso is not None)
 
     # --- renovar una sola vez ---
     def renovar(self, ejemplar: Ejemplar, fecha: date | None = None) -> Prestamo:
@@ -1175,10 +1184,11 @@ class Biblioteca:
             raise ReglaIncumplida("La decisión no puede ser anterior al aviso")
         return aviso
 
-    def aceptar_reserva(self, socio: Socio, ejemplar: Ejemplar, fecha: date | None = None) -> Prestamo:
-        """Acepta un aviso: el socio ya puede llevarse la copia apartada.
+    def aceptar_reserva(self, socio: Socio, ejemplar: Ejemplar, fecha: date | None = None) -> AvisoReserva:
+        """El socio dice que quiere la copia apartada: se le guarda para que la recoja.
 
-        Si aún tiene impedimentos, el aviso sigue en pie hasta su fecha límite.
+        No es un préstamo: el préstamo empieza cuando el mostrador se la entrega (``prestar``).
+        Puede aceptar aunque tenga algún impedimento; tendrá que resolverlo para recogerla.
 
         Args:
             socio: Socio con el aviso.
@@ -1186,24 +1196,59 @@ class Biblioteca:
             fecha: Día de la decisión. Por defecto, hoy en Madrid.
 
         Returns:
-            El préstamo creado.
+            El aviso aceptado, con la fecha límite para recogerla.
 
         Raises:
             TypeError: Si algún argumento no es del tipo esperado.
             ValueError: Si no hay aviso para ese socio y copia, la fecha es anterior al
-                aviso, el aviso ha caducado o el socio sigue sin poder llevársela.
+                aviso, ya lo aceptó o se le pasó el plazo.
         """
         fecha = fecha_o_hoy(fecha)
         aviso = self._aviso_de(socio, ejemplar, fecha)
-        if aviso.caducado(fecha):
-            raise ReglaIncumplida(f"El aviso de {ejemplar} caducó el {aviso.fecha_limite:%d/%m/%Y}")
-        motivo = self._motivo_para_no_prestar(socio, ejemplar.obra, fecha)
-        if motivo is not None:
-            # El aviso sigue en pie: aún puede resolverlo dentro del plazo.
-            raise ReglaIncumplida(f"{motivo}. Resuélvelo antes de aceptar")
+        aceptado = aviso.aceptar(fecha, self.plazos_reserva.dias_para_recoger)  # Valida antes de tocar nada.
         with self._uow:
             self._uow.avisos.quitar(ejemplar.codigo_barras)
-            return self._registrar_prestamo(socio, ejemplar, fecha)
+            self._uow.avisos.agregar(aceptado)
+        return aceptado
+
+    def impedimento_para_recoger(self, aviso: AvisoReserva, fecha: date | None = None) -> str | None:
+        """Por qué el socio no podría llevarse hoy la copia apartada (multas, límite...).
+
+        Args:
+            aviso: Aviso pendiente.
+            fecha: Día de la consulta. Por defecto, hoy en Madrid.
+
+        Returns:
+            El motivo, o None si puede recogerla.
+
+        Raises:
+            TypeError: Si `aviso` no es un AvisoReserva o la fecha no es una fecha.
+        """
+        validar_tipo(aviso, AvisoReserva, "El aviso")
+        return self._motivo_para_no_prestar(aviso.socio, aviso.ejemplar.obra, fecha_o_hoy(fecha))
+
+    @property
+    def plazos_reserva(self) -> AjustesReservas:
+        """Días para aceptar y para recoger una copia apartada (datos de la biblioteca)."""
+        return self._uow.avisos.ajustes()
+
+    def cambiar_plazos_reserva(self, **cambios: int) -> AjustesReservas:
+        """Cambia los plazos de la lista de espera. Los avisos ya dados conservan los suyos.
+
+        Args:
+            **cambios: ``dias_para_aceptar`` y/o ``dias_para_recoger``.
+
+        Returns:
+            Los plazos nuevos.
+
+        Raises:
+            TypeError: Si algún valor no es un entero.
+            ValueError: Si no hay cambios, algún campo no existe o un plazo no está entre 1 y 14.
+        """
+        with self._uow:
+            ajustes = self._uow.avisos.ajustes()
+            ajustes.editar(**cambios)
+        return ajustes
 
     def renunciar_reserva(self, socio: Socio, ejemplar: Ejemplar, fecha: date | None = None) -> None:
         """El socio renuncia al aviso: la copia pasa al siguiente de la cola.
@@ -1247,20 +1292,16 @@ class Biblioteca:
         return caducados
 
     def _ofrecer_al_siguiente(self, ejemplar: Ejemplar, fecha: date) -> None:
-        """Da la copia libre al primero de la cola de su obra.
+        """Aparta la copia libre para el primero de la cola de su obra. Sin cola, queda disponible.
 
-        Decisión: si puede llevársela, se le presta directamente. Si no, no pierde el turno:
-        se le aparta la copia con un aviso para que decida. Sin cola, queda disponible.
+        Decisión: nunca se presta sola. El socio puede no enterarse a tiempo y el plazo del
+        préstamo correría con el libro en la estantería: se le aparta y decide en sus días.
         """
         socio = self._uow.esperas.sacar_primero(ejemplar.obra.id)
         if socio is None:
             return
-        motivo = self._motivo_para_no_prestar(socio, ejemplar.obra, fecha)
-        if motivo is None:
-            self._registrar_prestamo(socio, ejemplar, fecha, desde_lista=True)
-        else:
-            dias = self._politica.condiciones(socio, fecha).dias_para_recoger
-            self._uow.avisos.agregar(AvisoReserva(ejemplar, socio, fecha, motivo, dias_para_decidir=dias))
+        dias = self._uow.avisos.ajustes().dias_para_aceptar
+        self._uow.avisos.agregar(AvisoReserva(ejemplar, socio, fecha, dias_para_aceptar=dias))
 
     # --- devoluciones ---
     def devolver(self, ejemplar: Ejemplar, fecha: date | None = None,

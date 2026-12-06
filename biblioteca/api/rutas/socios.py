@@ -23,6 +23,7 @@ from ..esquemas.socios import (
     SocioSalida,
     SuspensionCrear,
 )
+from .operacion import salida_aviso
 
 PLAZOS = {"libro": Libro.PLAZO_PRESTAMO, "revista": Revista.PLAZO_PRESTAMO, "audiovisual": Audiovisual.PLAZO_PRESTAMO}
 TIPO_OBRA = {Libro: "libro", Revista: "revista", Audiovisual: "audiovisual"}
@@ -102,10 +103,10 @@ def prestamos_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual,
 
 @router.get("/{id_socio}/avisos", response_model=list[AvisoSalida], responses=errores(401, 403, 404))
 def avisos_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual) -> list[AvisoSalida]:
-    """Copias apartadas para el socio, pendientes de que decida."""
+    """Copias apartadas para el socio por su turno: por aceptar o por recoger."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
-    return [AvisoSalida.desde(a) for a in biblioteca.avisos_de(socio)]
+    return [salida_aviso(biblioteca, a) for a in biblioteca.avisos_de(socio)]
 
 
 @router.get("/{id_socio}/pagos", response_model=list[PagoSalida], responses=errores(401, 403, 404))
@@ -159,11 +160,11 @@ def condiciones_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual) 
     """Condiciones de préstamo del socio hoy y cuántos préstamos tiene abiertos."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
-    condiciones = biblioteca.condiciones(socio)
+    condiciones, plazos = biblioteca.condiciones(socio), biblioteca.plazos_reserva
     return CondicionesSalida(limite_prestamos=condiciones.limite_prestamos,
                              prestamos_abiertos=len(biblioteca.prestamos_activos_de(socio)),
-                             renovaciones=condiciones.renovaciones, dias_para_recoger=condiciones.dias_para_recoger,
-                             motivo=condiciones.motivo, plazos=PLAZOS)
+                             renovaciones=condiciones.renovaciones, dias_para_aceptar=plazos.dias_para_aceptar,
+                             dias_para_recoger=plazos.dias_para_recoger, motivo=condiciones.motivo, plazos=PLAZOS)
 
 
 @router.patch("/{id_socio}/contacto", response_model=SocioSalida, responses=errores(401, 403, 404, 422))

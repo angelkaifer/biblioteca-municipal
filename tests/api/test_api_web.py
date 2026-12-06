@@ -117,7 +117,8 @@ def test_avisos_pendientes_para_el_personal(api):
 
     avisos = api.cliente.get(f"{URL}/avisos", headers=api.marta).json()
     assert [(a["codigo_barras"], a["socio_nombre"], a["fecha_limite"]) for a in avisos] == [
-        ("QJ-0001", "Luis Martín Ruiz", "2026-03-13")]  # 3 días para decidir.
+        ("QJ-0001", "Luis Martín Ruiz", "2026-03-12")]  # 3 días para aceptar, contando el 10.
+    assert avisos[0]["estado"] == "POR_DECIDIR" and "suspendido" in avisos[0]["impedimento"]
     ficha = api.cliente.get(f"{URL}/ejemplares/QJ-0001", headers=api.marta).json()
     assert ficha["situacion"] == "APARTADO" and ficha["aviso"]["socio_id"] == api.id_luis and ficha["prestamo"] is None
 

@@ -227,7 +227,7 @@ prestamos = Table(
     Column("plazo_dias", Integer, nullable=False),
     Column("fecha_limite", Date, nullable=False),
     Column("renovado", Boolean(create_constraint=True, name="renovado"), nullable=False),
-    # Prestado solo al primero de la lista de espera (el proceso de avisos se lo comunica).
+    # Recogida de una copia apartada por un turno de la lista de espera (para informes).
     Column("desde_lista", Boolean(create_constraint=True, name="desde_lista"), nullable=False, server_default=false()),
     Column("fecha_devolucion", Date),
     Column("multa_cent", Integer),
@@ -269,8 +269,20 @@ avisos = Table(
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
     Column("fecha", Date, nullable=False),
     Column("fecha_limite", Date, nullable=False),
-    Column("motivo", String(limites.MOTIVO), nullable=False),
+    Column("aceptado_el", Date),  # NULL = aún por decidir.
     CheckConstraint("fecha_limite >= fecha", name="fecha_limite"),
+    CheckConstraint("aceptado_el IS NULL OR (aceptado_el >= fecha AND aceptado_el <= fecha_limite)", name="aceptado_el"),
+)
+
+ajustes_reservas = Table(
+    # Una sola fila (id = 1) con los plazos de la lista de espera.
+    "ajustes_reservas", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=False),
+    Column("dias_para_aceptar", Integer, nullable=False),
+    Column("dias_para_recoger", Integer, nullable=False),
+    CheckConstraint("id = 1", name="una_fila"),
+    CheckConstraint("dias_para_aceptar BETWEEN 1 AND 14", name="dias_para_aceptar"),
+    CheckConstraint("dias_para_recoger BETWEEN 1 AND 14", name="dias_para_recoger"),
 )
 
 # ===================== Acceso =====================

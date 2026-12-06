@@ -43,10 +43,13 @@ from .puertos import UnidadDeTrabajo
 # Pantalla de Mi biblioteca que abre cada aviso al tocar el push.
 PANTALLAS = {
     TipoAviso.VENCE_PRONTO: "#/prestamos", TipoAviso.RETRASO: "#/prestamos",
-    TipoAviso.COPIA_APARTADA: "#/reservas", TipoAviso.RECOGER_MANANA: "#/reservas",
-    TipoAviso.PRESTADA_DE_LISTA: "#/prestamos",
+    TipoAviso.COPIA_APARTADA: "#/reservas", TipoAviso.RECORDATORIO_TURNO: "#/reservas",
+    TipoAviso.ULTIMO_DIA_TURNO: "#/reservas", TipoAviso.RECOGER_MANANA: "#/reservas",
     TipoAviso.CARGO: "#/multas", TipoAviso.CODIGO_ACCESO: "",
 }
+# Avisos de una copia apartada: dejan de valer si la recoge, renuncia o (los del turno) la acepta.
+TIPOS_TURNO = frozenset({TipoAviso.COPIA_APARTADA, TipoAviso.RECORDATORIO_TURNO, TipoAviso.ULTIMO_DIA_TURNO,
+                         TipoAviso.RECOGER_MANANA})
 ENVIOS_POR_TANDA = 30
 DIAS_POR_MES = 30
 
@@ -212,7 +215,7 @@ class ServicioAvisos:
             diaria = ajustes.toca_diaria(hoy, hora)
             if diaria and self._liberar is not None:
                 self._liberar(hoy)  # Las copias que pasan al siguiente se avisan en este mismo barrido.
-            nuevas = self._apartadas(ajustes, ahora) + self._prestadas(ajustes, ahora) + self._cargos(ajustes, ahora)
+            nuevas = self._apartadas(ajustes, ahora) + self._cargos(ajustes, ahora)
             if diaria:
                 nuevas += self._diaria(ajustes, hoy, ahora)
                 ajustes.anotar_diaria(hoy)
@@ -221,21 +224,12 @@ class ServicioAvisos:
         return nuevas
 
     def _apartadas(self, ajustes: AjustesAvisos, ahora: datetime) -> int:
+        """Día 1 del turno: se avisa en cuanto se aparta la copia (si aún no la ha aceptado)."""
         nuevas = 0
         for aviso in self._uow.avisos.todos():
-            if aviso.fecha >= ajustes.activo_desde:
+            if aviso.fecha >= ajustes.activo_desde and not aviso.aceptado:
                 nuevas += self._apuntar(aviso.socio, TipoAviso.COPIA_APARTADA, self._clave_aviso("apartada", aviso),
-                                        self._datos_aviso(aviso), ahora)
-        return nuevas
-
-    def _prestadas(self, ajustes: AjustesAvisos, ahora: datetime) -> int:
-        """Préstamos que se hicieron solos al primero de la lista de espera: no estaba en el mostrador."""
-        nuevas = 0
-        for prestamo in self._uow.prestamos.activos():
-            if prestamo.desde_lista and prestamo.fecha_salida >= ajustes.activo_desde:
-                datos = self._datos_prestamo(prestamo) | {"dias": str(prestamo.plazo)}
-                nuevas += self._apuntar(prestamo.socio, TipoAviso.PRESTADA_DE_LISTA,
-                                        f"prestada:{_referencia(prestamo)}", datos, ahora)
+                                        self._datos_aviso(aviso, aviso.fecha), ahora)
         return nuevas
 
     def _cargos(self, ajustes: AjustesAvisos, ahora: datetime) -> int:
@@ -267,12 +261,29 @@ class ServicioAvisos:
                 datos |= {"dias_retraso": str(retraso),
                           "multa": formatear_euros(prestamo.ejemplar.calcular_multa(retraso))}
                 nuevas += self._apuntar(prestamo.socio, TipoAviso.RETRASO, f"retraso:{ref}:{numero}", datos, ahora)
-        if ajustes.avisar_recoger:
-            for aviso in self._uow.avisos.todos():
-                if aviso.fecha_limite == hoy + timedelta(days=1):
-                    nuevas += self._apuntar(aviso.socio, TipoAviso.RECOGER_MANANA,
-                                            self._clave_aviso("recoger", aviso), self._datos_aviso(aviso), ahora)
+        for aviso in self._uow.avisos.todos():
+            nuevas += self._turno(aviso, ajustes, hoy, ahora)
         return nuevas
+
+    def _turno(self, aviso: AvisoReserva, ajustes: AjustesAvisos, hoy: date, ahora: datetime) -> int:
+        """Avisos diarios de una copia apartada: recordatorio el día 2, último aviso el último día
+        para aceptar y, si ya aceptó, "mañana acaba el plazo para recoger"."""
+        if aviso.caducado(hoy):
+            return 0
+        if aviso.aceptado:
+            if ajustes.avisar_recoger and aviso.fecha_limite == hoy + timedelta(days=1):
+                return self._apuntar(aviso.socio, TipoAviso.RECOGER_MANANA, self._clave_aviso("recoger", aviso),
+                                     self._datos_aviso(aviso, hoy), ahora)
+            return 0
+        if hoy == aviso.fecha:
+            return 0  # El día 1 lo cubre COPIA_APARTADA, que sale al momento.
+        if hoy == aviso.fecha_limite:
+            return self._apuntar(aviso.socio, TipoAviso.ULTIMO_DIA_TURNO, self._clave_aviso("ultimo", aviso),
+                                 self._datos_aviso(aviso, hoy), ahora)
+        if hoy == aviso.fecha + timedelta(days=1):
+            return self._apuntar(aviso.socio, TipoAviso.RECORDATORIO_TURNO, self._clave_aviso("recordatorio", aviso),
+                                 self._datos_aviso(aviso, hoy), ahora)
+        return 0
 
     @staticmethod
     def _clave_aviso(prefijo: str, aviso: AvisoReserva) -> str:
@@ -286,10 +297,11 @@ class ServicioAvisos:
                 "_limite": prestamo.fecha_limite.isoformat()}
 
     @staticmethod
-    def _datos_aviso(aviso: AvisoReserva) -> dict[str, str]:
+    def _datos_aviso(aviso: AvisoReserva, hoy: date) -> dict[str, str]:
+        # "_aceptado" distingue las dos fases aunque coincidan las fechas límite.
         return {"titulo": aviso.ejemplar.obra.titulo, "fecha_limite": _fecha(aviso.fecha_limite),
-                "dias": str((aviso.fecha_limite - aviso.fecha).days),
-                "_copia": aviso.ejemplar.codigo_barras, "_limite": aviso.fecha_limite.isoformat()}
+                "dias": str(aviso.dias_restantes(hoy)), "_copia": aviso.ejemplar.codigo_barras,
+                "_limite": aviso.fecha_limite.isoformat(), "_aceptado": "si" if aviso.aceptado else "no"}
 
     def _comunes(self, socio: Socio) -> dict[str, str]:
         return {"nombre": socio.nombre, "biblioteca": self._nombre, "enlace_portal": f"{self._url}/mi/"}
@@ -380,17 +392,19 @@ class ServicioAvisos:
     def _ya_no_vale(self, notificacion: Notificacion) -> str | None:
         """Motivo por el que el aviso ya no tiene sentido, o None si sigue valiendo."""
         datos, tipo = notificacion.datos, notificacion.tipo
-        if tipo in (TipoAviso.VENCE_PRONTO, TipoAviso.RETRASO, TipoAviso.PRESTADA_DE_LISTA):
+        if tipo in (TipoAviso.VENCE_PRONTO, TipoAviso.RETRASO):
             prestamo = self._uow.prestamos.activo_de(datos["_copia"])
             if (prestamo is None or prestamo.socio is not notificacion.socio
                     or prestamo.fecha_salida.isoformat() != datos["_salida"]):
                 return "Ya lo ha devuelto"
             if tipo is TipoAviso.VENCE_PRONTO and prestamo.fecha_limite.isoformat() != datos["_limite"]:
                 return "Lo ha renovado: vence otro día"
-        elif tipo in (TipoAviso.COPIA_APARTADA, TipoAviso.RECOGER_MANANA):
+        elif tipo in TIPOS_TURNO:
             aviso = self._uow.avisos.de_ejemplar(datos["_copia"])
-            if aviso is None or aviso.socio is not notificacion.socio or aviso.fecha_limite.isoformat() != datos["_limite"]:
+            if aviso is None or aviso.socio is not notificacion.socio:
                 return "Ya la ha recogido o ha renunciado"
+            if aviso.fecha_limite.isoformat() != datos["_limite"] or aviso.aceptado != (datos.get("_aceptado", "no") == "si"):
+                return "Ya la ha aceptado"
         if notificacion.socio.estado is EstadoSocio.BAJA:
             return "El socio está de baja"
         return None

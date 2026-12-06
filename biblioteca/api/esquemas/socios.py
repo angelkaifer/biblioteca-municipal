@@ -144,7 +144,8 @@ class CondicionesSalida(Esquema):
     limite_prestamos: int
     prestamos_abiertos: int
     renovaciones: int = Field(description="Renovaciones permitidas por préstamo")
-    dias_para_recoger: int = Field(description="Días que se guarda una copia apartada")
+    dias_para_aceptar: int = Field(description="Días para aceptar una copia apartada, contando el día en que toca")
+    dias_para_recoger: int = Field(description="Días para recogerla tras aceptarla")
     motivo: str = Field(description="De dónde salen, p. ej. 'socio adulto'")
     plazos: dict[str, int] = Field(description="Días de préstamo por tipo de obra")
 

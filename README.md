@@ -131,8 +131,10 @@ Audiovisual 3 días y 1,00 €/día (15 €). Tipos de socio por edad: Infantil 
 - **Renovar** una sola vez: suma otro plazo al límite. No si está vencido, si alguien espera la obra o si el socio
   tiene algún impedimento.
 - **Lista de espera por obra**: solo si no hay copias libres. La primera copia que quede libre (devuelta o nueva)
-  pasa al primero de la cola: si puede llevársela, se le presta; si no, se le aparta con un `AvisoReserva`
-  de 3 días para que lo resuelva y acepte, o renuncie. Al renunciar o caducar pasa al siguiente.
+  se aparta para el primero de la cola con un `AvisoReserva`; **nunca se presta sola**. Tiene 3 días para aceptarla
+  (contando el día en que le toca; desde Mi biblioteca o en el mostrador) y, tras aceptar, 3 más para recogerla. El
+  préstamo empieza cuando el mostrador se la entrega. Si renuncia o deja pasar un plazo, pasa al siguiente. Los dos
+  plazos son datos de la biblioteca (`PATCH /avisos/plazos`).
 - **Pagos**: `biblioteca.pagar_multa(socio, importe, fecha, concepto)` cobra y guarda el recibo.
 
 ## Ejecutar
@@ -143,7 +145,7 @@ python -m venv .venv                              # solo la primera vez
 python -m pip install -r requirements-dev.txt     # dependencias + pytest + httpx
 python main.py                                    # demo de consola sobre una base SQLite temporal
 python main.py demo.db                            # demo guardando la base en demo.db
-python -m pytest -q                               # 626 pruebas (reglas en memoria; la API, sobre SQLite)
+python -m pytest -q                               # 637 pruebas (reglas en memoria; la API, sobre SQLite)
 python -m pytest -q --almacen sqlite              # las mismas pruebas con las reglas sobre SQLite
 # Sobre Postgres: cada prueba trabaja en un esquema propio que se borra al terminar.
 # BIBLIOTECA_PRUEBAS_POSTGRES=postgresql+psycopg://USUARIO:CLAVE@localhost:5432/biblioteca_pruebas
@@ -177,9 +179,14 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > existentes; aun así, copia antes el `.db` (o `pg_dump`). `alembic downgrade 0004` la deshace y **borra el
 > registro de avisos, los textos personalizados y los dispositivos suscritos**.
 
-> La migración **0006** añade `prestamos.desde_lista` (préstamos hechos solos al primero de la lista de espera)
-> y el aviso «Préstamo desde la lista de espera». Copia antes la base. `alembic downgrade 0005` la deshace y
-> borra los avisos y textos de ese tipo.
+> La migración **0006** añade `prestamos.desde_lista` (préstamos que vienen de un turno de la lista de espera).
+> `alembic downgrade 0005` la deshace.
+
+> La migración **0007** cambia el turno de la lista de espera: añade `avisos.aceptado_el` y la tabla
+> `ajustes_reservas` (plazos), quita `avisos.motivo` y cambia los tipos de aviso (fuera «Préstamo desde la lista
+> de espera», con sus envíos registrados; entran el recordatorio del día 2 y el último aviso). Los avisos y
+> préstamos que ya hubiera se conservan. **Copia antes la base** (`.db` o `pg_dump`). `alembic downgrade 0006`
+> la deshace, pero se pierde qué avisos estaban aceptados y los plazos personalizados.
 
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
@@ -213,8 +220,9 @@ uvicorn biblioteca.api.app:create_app --factory --reload
 - **Sesión**: `POST /api/v1/auth/token` (formulario `username`=email, `password`) devuelve un JWT de 30 min.
   Se envía como `Authorization: Bearer …`. Contraseñas solo como hash argon2.
 - **Roles**: el **bibliotecario** gestiona todo; el **socio** ve y gestiona solo lo suyo (ficha, préstamos, avisos,
-  recibos, renovar, reservar, renunciar, su email y teléfono). Pedir lo de otro da 403. Entregar una copia
-  apartada (`POST /avisos/{codigo}/aceptar`) es solo del personal: el préstamo empieza en el mostrador.
+  recibos, renovar, reservar, aceptar o renunciar a su copia apartada, su email y teléfono). Pedir lo de otro da
+  403. Aceptar (`POST /avisos/{codigo}/aceptar`) no es un préstamo: el préstamo empieza cuando el personal se la
+  entrega en el mostrador (`POST /prestamos`).
 - **Cuentas de socio sin contraseñas puestas por el personal**: `POST /socios/{id}/codigo-acceso` (personal) da un
   código de un solo uso (`XXXX-XXXX`, 72 h, se guarda solo su hash y anula los anteriores). El socio lo usa en
   `POST /auth/activar` con su carnet y una contraseña nueva: crea la cuenta o, si olvidó la contraseña, la cambia.

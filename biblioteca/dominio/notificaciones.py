@@ -47,8 +47,9 @@ class TipoAviso(Enum):
 
     VENCE_PRONTO = ("Préstamo que vence pronto", True, ("titulo", "fecha_limite", "dias"))
     RETRASO = ("Préstamo vencido", False, ("titulo", "fecha_limite", "dias_retraso", "multa"))
-    COPIA_APARTADA = ("Copia apartada para recoger", False, ("titulo", "fecha_limite", "dias"))
-    PRESTADA_DE_LISTA = ("Préstamo desde la lista de espera", False, ("titulo", "fecha_limite", "dias"))
+    COPIA_APARTADA = ("Te toca en la lista de espera", False, ("titulo", "fecha_limite", "dias"))
+    RECORDATORIO_TURNO = ("Recordatorio para aceptar", False, ("titulo", "fecha_limite", "dias"))
+    ULTIMO_DIA_TURNO = ("Último día para aceptar", False, ("titulo", "fecha_limite"))
     RECOGER_MANANA = ("Mañana acaba el plazo para recoger", True, ("titulo", "fecha_limite"))
     CARGO = ("Cargo al devolver", False, ("titulo", "importe", "motivo"))
     CODIGO_ACCESO = ("Código de acceso", False, ("codigo", "caduca"))
@@ -482,26 +483,34 @@ TEXTOS_POR_DEFECTO: Mapping[TipoAviso, tuple[str, str, str]] = MappingProxyType(
         "«{titulo}» lleva {dias_retraso} días de retraso. Multa hasta hoy: {multa}.",
     ),
     TipoAviso.COPIA_APARTADA: (
-        "Te hemos apartado «{titulo}»",
-        "Hola, {nombre}:\n\nLa copia de «{titulo}» que esperabas ya está en el mostrador. "
-        "Te la guardamos {dias} días, hasta el {fecha_limite}. Ven con tu carnet a recogerla.\n\n"
-        "Si ya no la quieres, puedes renunciar desde Mi biblioteca para que pase al siguiente:\n"
-        "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "Te hemos apartado «{titulo}». Recógela antes del {fecha_limite}.",
+        "Te toca: «{titulo}» te espera",
+        "Hola, {nombre}:\n\nHa quedado libre una copia de «{titulo}» y eres el primero de la lista de espera. "
+        "Te la hemos apartado en el mostrador.\n\nTienes {dias} días para aceptarla, hasta el {fecha_limite} incluido. "
+        "Cuando la aceptes te la guardamos unos días más para que pases a recogerla; el préstamo empieza el día que "
+        "te la lleves.\n\nAcéptala, o dinos que ya no la quieres, en Mi biblioteca:\n{enlace_portal}\n\n"
+        "Si no respondes a tiempo, pasará a la siguiente persona de la lista.\n\nUn saludo,\n{biblioteca}",
+        "Te toca: «{titulo}» te espera. Acéptala antes del {fecha_limite}.",
     ),
-    TipoAviso.PRESTADA_DE_LISTA: (
-        "Ya tienes «{titulo}»: te lo hemos prestado",
-        "Hola, {nombre}:\n\nHa quedado libre una copia de «{titulo}» y, como eras el primero de la lista de espera, "
-        "ya está prestada a tu nombre. Pasa a recogerla al mostrador con tu carnet.\n\n"
-        "El plazo de {dias} días ya ha empezado: hay que devolverla antes del {fecha_limite}. "
-        "Si ya no la quieres, devuélvela cuanto antes para que pase al siguiente.\n\n"
-        "Tienes el detalle en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "Ya tienes «{titulo}»: recógelo en el mostrador. Devuélvelo antes del {fecha_limite}.",
+    TipoAviso.RECORDATORIO_TURNO: (
+        "Recuerda: tienes «{titulo}» apartada para ti",
+        "Hola, {nombre}:\n\nTe recordamos que tienes apartada «{titulo}» y aún no nos has dicho si la quieres. "
+        "Te quedan {dias} días para aceptarla, hasta el {fecha_limite} incluido.\n\n"
+        "Puedes aceptarla o renunciar en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+        "Te quedan {dias} días para aceptar «{titulo}».",
+    ),
+    TipoAviso.ULTIMO_DIA_TURNO: (
+        "ÚLTIMO DÍA: acepta hoy «{titulo}» o perderás tu turno",
+        "Hola, {nombre}:\n\nHOY, {fecha_limite}, ES EL ÚLTIMO DÍA para aceptar «{titulo}».\n\n"
+        "Si no la aceptas hoy, PERDERÁS TU TURNO: la copia pasará a la siguiente persona de la lista de espera "
+        "y, si la quieres más adelante, tendrás que volver a apuntarte al final.\n\n"
+        "Acéptala ahora en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+        "ÚLTIMO DÍA: si no aceptas hoy «{titulo}», perderás tu turno.",
     ),
     TipoAviso.RECOGER_MANANA: (
         "Mañana acaba el plazo para recoger «{titulo}»",
-        "Hola, {nombre}:\n\nTe recordamos que tienes apartada «{titulo}» hasta mañana, {fecha_limite}. "
-        "Si no pasas a recogerla, pasará a la siguiente persona de la lista.\n\nUn saludo,\n{biblioteca}",
+        "Hola, {nombre}:\n\nAceptaste «{titulo}» y te la guardamos en el mostrador hasta mañana, {fecha_limite}. "
+        "Ven con tu carnet a recogerla: si no pasas, pasará a la siguiente persona de la lista.\n\n"
+        "Un saludo,\n{biblioteca}",
         "Mañana ({fecha_limite}) acaba el plazo para recoger «{titulo}».",
     ),
     TipoAviso.CARGO: (

@@ -191,18 +191,28 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
       h("h2", null, "Apartado"),
       h("dl.datos", null,
         h("dt", null, "Para"), h("dd", null, h("button.enlace", { type: "button", onclick: () => ctx.ir(`/socios/${a.socio_id}`) }, a.socio_nombre)),
-        h("dt", null, "Desde"), h("dd", null, fecha(a.fecha)),
-        h("dt", null, "Recoger antes de"), h("dd", null, `${fecha(a.fecha_limite)} `, chapa(plazo.texto, plazo.clase)),
-        h("dt", null, "Motivo"), h("dd", null, a.motivo)),
+        h("dt", null, "Le tocó el"), h("dd", null, fecha(a.fecha)),
+        h("dt", null, "Estado"), h("dd", null, a.estado === "ACEPTADO" ? `Aceptada el ${fecha(a.aceptado_el)}` : "Por decidir"),
+        h("dt", null, a.estado === "ACEPTADO" ? "Recoger hasta" : "Aceptar hasta"),
+        h("dd", null, `${fecha(a.fecha_limite)} `, chapa(plazo.texto, plazo.clase)),
+        h("dt", null, "Para llevársela"), h("dd", null, a.impedimento ?? "Puede llevársela")),
       h("div.acciones", null,
         boton(`Entregar a ${a.socio_nombre}`, async () => {
           try {
-            const prestamo = await api.post(`/avisos/${encodeURIComponent(copia.codigo_barras)}/aceptar`);
+            const prestamo = await api.post("/prestamos", { socio_id: a.socio_id, codigo_barras: copia.codigo_barras });
             await hecho({ titulo: `Entregado a ${a.socio_nombre}`, texto: `Devolver antes del ${fecha(prestamo.fecha_limite)}.` });
           } catch (error) {
             fallo(error);
           }
         }, "primario"),
+        a.estado === "POR_DECIDIR" ? boton("La quiere (aceptar)", async () => {
+          try {
+            const aceptado = await api.post(`/avisos/${encodeURIComponent(copia.codigo_barras)}/aceptar`);
+            await hecho({ titulo: "Aceptada", texto: `Se la guardamos hasta el ${fecha(aceptado.fecha_limite)}.` });
+          } catch (error) {
+            fallo(error);
+          }
+        }) : null,
         h("button", {
           type: "button",
           onclick: () => dialogoFormulario("Renunciar al apartado",
