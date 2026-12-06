@@ -26,7 +26,7 @@ from .ajustes import Ajustes
 from .dependencias import PREFIJO
 from .errores import registrar_manejadores
 from .limitador import LimitadorIntentos, LimitadorPeticiones
-from .rutas import auth, ejemplares, fidelidad, informes, mensajes, obras, operacion, secciones, socios
+from .rutas import actividades, auth, ejemplares, fidelidad, informes, mensajes, obras, operacion, secciones, socios
 from .seguridad import CifradorArgon2
 from .web import montar_web
 
@@ -79,7 +79,7 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
     registrar_manejadores(app)
     for router in (auth.router, obras.router, obras.materias, obras.vocabularios, secciones.router, ejemplares.router, socios.router,
                    operacion.prestamos, operacion.reservas, operacion.avisos, mensajes.router, mensajes.push, mensajes.del_socio,
-                   informes.informes, informes.salud, fidelidad.router):
+                   informes.informes, informes.salud, fidelidad.router, actividades.router, actividades.del_socio):
         app.include_router(router, prefix=PREFIJO)
     montar_web(app)
     return app

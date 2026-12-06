@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import calendar
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
@@ -64,6 +64,21 @@ def fecha_local(instante: datetime) -> date:
     if instante.tzinfo is None or instante.utcoffset() is None:
         raise ValueError("El instante debe llevar zona horaria (p. ej. timezone.utc)")
     return instante.astimezone(ZONA_HORARIA).date()
+
+
+def inicio_del_dia(fecha: date) -> datetime:
+    """Primer instante (00:00 en Madrid) de un día, en UTC.
+
+    Args:
+        fecha: Día de la biblioteca.
+
+    Returns:
+        Ese instante en UTC; sirve para filtrar por día cosas guardadas con hora.
+
+    Raises:
+        TypeError: Si no es una fecha.
+    """
+    return datetime.combine(validar_fecha(fecha, "La fecha"), time(), ZONA_HORARIA).astimezone(timezone.utc)
 
 
 def ahora_utc() -> datetime:

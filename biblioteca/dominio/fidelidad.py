@@ -5,7 +5,7 @@ Un solo número decide el nivel y suma dos cosas:
 - **Antigüedad**: puntos por cada año completo como socio (con tope). Nunca se pierden:
   quien lleva muchos años sube aunque lea poco.
 - **Uso**: puntos de lo que ha hecho en los últimos meses (12 por defecto): devolver a
-  tiempo, recoger una reserva... Una semana no puede sumar más de un tope, para premiar
+  tiempo, recoger una reserva, asistir a una actividad y valorarla... Una semana no puede sumar más de un tope, para premiar
   la constancia y no los atracones.
 
 Los puntos de uso son apuntes inmutables (``MovimientoPuntos``) que se guardan en la
@@ -23,6 +23,7 @@ from datetime import date, timedelta
 from enum import Enum
 from typing import Callable, Iterable
 
+from .actividades import Inscripcion
 from .condiciones import MAX_DIAS_EXTRA_RECOGER, Condiciones, PoliticaSocio
 from .entidad import Editable
 from .prestamos import MAX_RENOVACIONES, Prestamo
@@ -135,10 +136,13 @@ NIVELES_DE_FABRICA = (
 
 
 class MotivoPuntos(Enum):
-    """Por qué se ganan puntos de uso. Nunca los apunta el personal a mano."""
+    """Por qué se ganan (o se anulan) puntos de uso. Nunca los apunta el personal a mano."""
 
     DEVOLUCION = "Devolución a tiempo"
     RESERVA = "Reserva recogida"
+    ASISTENCIA = "Asistencia"
+    VALORACION = "Valoración"
+    ANULACION = "Asistencia anulada"  # Se desmarcó una asistencia: sus puntos, en negativo.
 
     @property
     def etiqueta(self) -> str:
@@ -156,17 +160,18 @@ class AjustesFidelidad(Editable):
     """
 
     CAMPOS_EDITABLES = frozenset({
-        "puntos_por_anio", "tope_anios", "puntos_devolucion", "puntos_reserva", "tope_semanal", "meses_uso",
-        "anios_por_sello", "niveles",
+        "puntos_por_anio", "tope_anios", "puntos_devolucion", "puntos_reserva", "puntos_valoracion", "tope_semanal",
+        "meses_uso", "anios_por_sello", "niveles",
     })
 
     def __init__(self, *, puntos_por_anio: int = 25, tope_anios: int = 20, puntos_devolucion: int = 10,
-                 puntos_reserva: int = 5, tope_semanal: int = 100, meses_uso: int = 12, anios_por_sello: int = 5,
+                 puntos_reserva: int = 5, puntos_valoracion: int = 5, tope_semanal: int = 100, meses_uso: int = 12, anios_por_sello: int = 5,
                  niveles: Iterable[NivelFidelidad] = NIVELES_DE_FABRICA) -> None:
         self.puntos_por_anio = puntos_por_anio
         self.tope_anios = tope_anios
         self.puntos_devolucion = puntos_devolucion
         self.puntos_reserva = puntos_reserva
+        self.puntos_valoracion = puntos_valoracion
         self.tope_semanal = tope_semanal
         self.meses_uso = meses_uso
         self.anios_por_sello = anios_por_sello
@@ -227,6 +232,20 @@ class AjustesFidelidad(Editable):
     @puntos_reserva.setter
     def puntos_reserva(self, valor: int) -> None:
         self._puntos_reserva = validar_entero(valor, "Los puntos por reserva", minimo=0, maximo=100)
+
+    @property
+    def puntos_valoracion(self) -> int:
+        """Puntos por valorar una actividad a la que asistió (0 a 100).
+
+        Raises:
+            TypeError: Si se asigna algo que no es un entero.
+            ValueError: Si no está entre 0 y 100.
+        """
+        return self._puntos_valoracion
+
+    @puntos_valoracion.setter
+    def puntos_valoracion(self, valor: int) -> None:
+        self._puntos_valoracion = validar_entero(valor, "Los puntos por valoración", minimo=0, maximo=100)
 
     @property
     def tope_semanal(self) -> int:
@@ -299,16 +318,24 @@ class AjustesFidelidad(Editable):
         self._niveles = niveles
 
     def puntos_por(self, motivo: MotivoPuntos) -> int:
-        """Puntos que da cada motivo.
+        """Puntos que da cada motivo con cantidad fija (la asistencia la decide cada actividad).
 
         Args:
-            motivo: Motivo del apunte.
+            motivo: DEVOLUCION, RESERVA o VALORACION.
 
         Returns:
             Los puntos configurados (0 si ese motivo no da puntos).
+
+        Raises:
+            TypeError: Si el motivo no es un MotivoPuntos.
+            ValueError: Si es un motivo sin cantidad fija.
         """
         validar_tipo(motivo, MotivoPuntos, "El motivo")
-        return {MotivoPuntos.DEVOLUCION: self._puntos_devolucion, MotivoPuntos.RESERVA: self._puntos_reserva}[motivo]
+        fijos = {MotivoPuntos.DEVOLUCION: self._puntos_devolucion, MotivoPuntos.RESERVA: self._puntos_reserva,
+                 MotivoPuntos.VALORACION: self._puntos_valoracion}
+        if motivo not in fijos:
+            raise ValueError(f"«{motivo.etiqueta}» no tiene una cantidad fija")
+        return fijos[motivo]
 
     def inicio_uso(self, fecha: date) -> date:
         """Primer día que cuenta para los puntos de uso en una fecha.
@@ -369,7 +396,7 @@ class AjustesFidelidad(Editable):
         for movimiento in validar_coleccion(movimientos, MovimientoPuntos, "Los movimientos"):
             if desde <= movimiento.fecha <= fecha:
                 por_semana[movimiento.fecha.isocalendar()[:2]] += movimiento.puntos
-        uso = sum(min(puntos, self._tope_semanal) for puntos in por_semana.values())
+        uso = sum(max(0, min(puntos, self._tope_semanal)) for puntos in por_semana.values())
         nivel = self.nivel_de(antiguedad + uso)
         sellos = tuple(range(self._anios_por_sello, anios + 1, self._anios_por_sello))
         return Puntuacion(fecha, anios, antiguedad, uso, desde, nivel, self.siguiente(nivel), sellos)
@@ -378,29 +405,46 @@ class AjustesFidelidad(Editable):
 class MovimientoPuntos:
     """Apunte de puntos de uso de un socio. Inmutable: nunca se edita ni se borra.
 
+    Un error se corrige con otro apunte (ANULACION, en negativo), así el historial explica cada cambio.
+
     Args:
         socio: Socio que gana los puntos.
         fecha: Día del hecho que los da.
         motivo: Por qué.
-        puntos: Cuántos, 1 o más.
-        prestamo: Préstamo que los originó, si viene de uno.
+        puntos: Cuántos: positivos, salvo en ANULACION, que van en negativo.
+        prestamo: Préstamo que los originó (devolución o reserva).
+        inscripcion: Inscripción que los originó (asistencia, valoración o anulación).
 
     Raises:
         TypeError: Si algún dato no es del tipo esperado.
-        ValueError: Si los puntos no son al menos 1 o el préstamo es de otro socio.
+        ValueError: Si los puntos son 0 o no tienen el signo de su motivo, o el origen no
+            corresponde al motivo o es de otro socio.
     """
 
-    __slots__ = ("_socio", "_fecha", "_motivo", "_puntos", "_prestamo")
+    __slots__ = ("_socio", "_fecha", "_motivo", "_puntos", "_prestamo", "_inscripcion")
+
+    DE_PRESTAMO = frozenset({MotivoPuntos.DEVOLUCION, MotivoPuntos.RESERVA})
 
     def __init__(self, socio: Socio, fecha: date, motivo: MotivoPuntos, puntos: int,
-                 prestamo: Prestamo | None = None) -> None:
+                 prestamo: Prestamo | None = None, inscripcion: Inscripcion | None = None) -> None:
         self._socio = validar_tipo(socio, Socio, "El socio")
         self._fecha = validar_fecha(fecha, "La fecha")
         self._motivo = validar_tipo(motivo, MotivoPuntos, "El motivo")
-        self._puntos = validar_entero(puntos, "Los puntos", minimo=1)
+        puntos = validar_entero(puntos, "Los puntos")
+        if puntos == 0 or (puntos < 0) != (motivo is MotivoPuntos.ANULACION):
+            raise ValueError("Los puntos van en positivo, salvo en una anulación, que va en negativo")
+        self._puntos = puntos
         self._prestamo = validar_opcional(prestamo, validar_tipo, Prestamo, "El préstamo")
-        if prestamo is not None and prestamo.socio is not socio:
-            raise ValueError("El préstamo es de otro socio")
+        self._inscripcion = validar_opcional(inscripcion, validar_tipo, Inscripcion, "La inscripción")
+        if prestamo is not None and inscripcion is not None:
+            raise ValueError("Un apunte viene de un préstamo o de una inscripción, no de los dos")
+        if inscripcion is not None and motivo in self.DE_PRESTAMO:
+            raise ValueError(f"«{motivo.etiqueta}» sale de un préstamo, no de una actividad")
+        if prestamo is not None and motivo not in self.DE_PRESTAMO:
+            raise ValueError(f"«{motivo.etiqueta}» sale de una actividad, no de un préstamo")
+        origen = prestamo or inscripcion
+        if origen is not None and origen.socio is not socio:
+            raise ValueError("El préstamo es de otro socio" if prestamo else "La inscripción es de otro socio")
 
     @property
     def socio(self) -> Socio:
@@ -428,14 +472,21 @@ class MovimientoPuntos:
         return self._prestamo
 
     @property
+    def inscripcion(self) -> Inscripcion | None:
+        """Inscripción que los originó, o None."""
+        return self._inscripcion
+
+    @property
     def detalle(self) -> str:
         """Texto para el socio, p. ej. "Devolución a tiempo: «Platero y yo»"."""
-        if self._prestamo is None:
-            return self._motivo.etiqueta
-        return f"{self._motivo.etiqueta}: «{self._prestamo.obra.titulo}»"
+        if self._prestamo is not None:
+            return f"{self._motivo.etiqueta}: «{self._prestamo.obra.titulo}»"
+        if self._inscripcion is not None:
+            return f"{self._motivo.etiqueta}: «{self._inscripcion.actividad.titulo}»"
+        return self._motivo.etiqueta
 
     def __str__(self) -> str:
-        return f"{self._fecha:%d/%m/%Y} +{self._puntos} {self.detalle}"
+        return f"{self._fecha:%d/%m/%Y} {self._puntos:+d} {self.detalle}"
 
 
 @dataclass(frozen=True, slots=True)

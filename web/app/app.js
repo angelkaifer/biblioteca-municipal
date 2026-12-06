@@ -15,6 +15,7 @@ import * as secciones from "./pantallas/secciones.js";
 import * as socios from "./pantallas/socios.js";
 import * as avisos from "./pantallas/avisos.js";
 import * as fidelidad from "./pantallas/fidelidad.js";
+import * as actividades from "./pantallas/actividades.js";
 import * as mensajes from "./pantallas/mensajes.js";
 import * as informes from "./pantallas/informes.js";
 
@@ -28,6 +29,8 @@ const RUTAS = [
   [/^\/socios\/(?<id>\d+)$/, "socios", socios.mostrarSocio],
   [/^\/socios$/, "socios", socios.mostrar],
   [/^\/avisos$/, "avisos", avisos.mostrar],
+  [/^\/actividades\/(?<id>\d+)$/, "actividades", actividades.mostrarActividad],
+  [/^\/actividades$/, "actividades", actividades.mostrar],
   [/^\/fidelidad$/, "fidelidad", fidelidad.mostrar],
   [/^\/mensajes$/, "mensajes", mensajes.mostrar],
   [/^\/informes$/, "informes", informes.mostrar],
