@@ -2,14 +2,15 @@
 
 Incluye unas secciones de ejemplo con plantas inventadas: cada biblioteca real da de alta
 las suyas y las cambia en la pantalla Secciones. Las fechas se calculan desde "hoy", así que al cargarlos siempre hay un préstamo con
-retraso, socios con multas y una copia apartada esperando a su socia. No crea cuentas
-de acceso: las contraseñas solo las pone una persona.
+retraso, socios con multas, una copia apartada esperando a su socia y actividades (una ya
+celebrada con asistencia y valoraciones, otra completa con lista de espera, una cancelada...).
+No crea cuentas de acceso: las contraseñas solo las pone una persona.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from ..dominio.contacto import Contacto, Direccion
@@ -18,7 +19,8 @@ from ..dominio.errores import ReglaIncumplida
 from ..dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Revista, RolAutoria
 from ..dominio.secciones import Seccion
 from ..dominio.socios import Socio
-from ..dominio.utilidades import fecha_o_hoy, sumar_anios
+from ..dominio.utilidades import ZONA_HORARIA, fecha_o_hoy, sumar_anios
+from .actividades import ServicioActividades
 from .servicio import Biblioteca
 
 
@@ -32,14 +34,18 @@ class ResumenDemo:
     socios: int
     prestamos_abiertos: int
     avisos: int
+    actividades: int = 0
 
 
-def sembrar(biblioteca: Biblioteca, hoy: date | None = None) -> ResumenDemo:
+def sembrar(biblioteca: Biblioteca, hoy: date | None = None,
+            actividades: ServicioActividades | None = None) -> ResumenDemo:
     """Carga los datos de ejemplo en una biblioteca vacía.
 
     Args:
         biblioteca: Biblioteca sin secciones, obras ni socios.
         hoy: Fecha de referencia. Por defecto, hoy en Madrid.
+        actividades: Servicio de actividades sobre el mismo almacén, para programar las de
+            ejemplo. None = sin actividades.
 
     Returns:
         Resumen de lo cargado.
@@ -157,7 +163,7 @@ def sembrar(biblioteca: Biblioteca, hoy: date | None = None) -> ResumenDemo:
     luis = socio("Luis", "Martín Ruiz", "X1234567L", date(1958, 3, 2), anios=18)  # Gran lector.
     eva = socio("Eva", "Sánchez Gil", "00000023T", date(2001, 9, 30), "600333444")
     leo = socio("Leo", "Pérez Gil", "10000000Z", date(2013, 11, 20))
-    socio("Carmen", "Ortega Díaz", "Y2345678Z", date(1949, 7, 8), "600555666", anios=30)  # 20 años cuentan: 500.
+    carmen = socio("Carmen", "Ortega Díaz", "Y2345678Z", date(1949, 7, 8), "600555666", anios=30)  # 20 cuentan: 500.
     socio("Pablo", "Ruiz Gil", "11111111H", date(1985, 2, 1))
 
     # Eva devolvió tarde La sombra del viento: debe la multa.
@@ -173,5 +179,34 @@ def sembrar(biblioteca: Biblioteca, hoy: date | None = None) -> ResumenDemo:
     biblioteca.prestar(ana, c["CA-0001"], hace(5))
     biblioteca.prestar(leo, c["PR-0001"], hace(1))
 
+    programadas = _actividades(actividades, h, ana, luis, carmen) if actividades is not None else 0
     return ResumenDemo(secciones=len(secciones), obras=len(obras), ejemplares=len(c), socios=6, prestamos_abiertos=len(biblioteca.prestamos_activos),
-                       avisos=len(biblioteca.avisos))
+                       avisos=len(biblioteca.avisos), actividades=programadas)
+
+
+def _actividades(servicio: ServicioActividades, hoy: date, ana: Socio, luis: Socio, carmen: Socio) -> int:
+    """Programa las actividades de ejemplo alrededor de hoy. Devuelve cuántas."""
+    def a_las(dias: int, hora: int, minuto: int = 0) -> datetime:
+        return datetime.combine(hoy + timedelta(days=dias), time(hora, minuto), ZONA_HORARIA)
+
+    # Ya celebrada: Ana y Luis vinieron (suman sus puntos) y la valoraron.
+    tertulia = servicio.crear("Tertulia: La sombra del viento", "Club de lectura", a_las(-7, 18), a_las(-7, 19, 30),
+                              "Sala polivalente", aforo=12, descripcion="Comentamos la novela de Carlos Ruiz Zafón.")
+    for socio in (ana, luis):
+        servicio.inscribir(tertulia, socio, a_las(-12, 10))
+        servicio.marcar_asistencia(tertulia, socio, True, a_las(-7, 18, 5))
+    servicio.valorar(tertulia, ana, 5, "Muy buen ambiente; repetiré.", a_las(-6, 11))
+    servicio.valorar(tertulia, luis, 4, None, a_las(-6, 12))
+    # Completa: Carmen espera plaza.
+    club = servicio.crear("Club de lectura: Nada", "Club de lectura", a_las(4, 18), a_las(4, 19, 30), "Sala polivalente",
+                          aforo=2, descripcion="Primera novela de Carmen Laforet, Premio Nadal 1944.",
+                          accesibilidad="Sala accesible en silla de ruedas.")
+    for socio in (ana, luis, carmen):
+        servicio.inscribir(club, socio, a_las(0, 9) - timedelta(days=1))
+    servicio.crear("Cuentacuentos: el bosque", "Infantil", a_las(6, 17, 30), a_las(6, 18, 15), "Sala infantil",
+                   publico="Familias con niños de 4 a 8 años", aforo=20, puntos_asistencia=10)
+    servicio.crear("Charla: cómo buscar en el catálogo", "Formación", a_las(10, 12), a_las(10, 13), "Salón de actos",
+                   con_inscripcion=False, publico="Adultos")
+    servicio.cancelar(servicio.crear("Taller de encuadernación", "Taller", a_las(3, 17), a_las(3, 19), "Aula 2", aforo=8),
+                      "La monitora no puede venir; lo repetiremos el mes que viene.", a_las(0, 8) - timedelta(days=1))
+    return 5

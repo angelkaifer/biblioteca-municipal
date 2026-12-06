@@ -422,3 +422,73 @@ def test_conservar_borra_el_registro_antiguo(esc, avisos, prestado):
     avisos.barrer(a_las(date(2027, 1, 20)))  # 31 días: se borra.
     assert registro(avisos) == ()
 
+
+
+# ------------------------------------------------------------ actividades
+# Club de lectura el viernes 11/12/2026 a las 18:00 con 1 plaza; Ana se apunta el 07/12 y Luis espera.
+@pytest.fixture
+def club(esc):
+    from biblioteca.aplicacion.actividades import ServicioActividades
+
+    act = ServicioActividades(esc.bib._uow)
+    actividad = act.crear("Club de lectura: Nada", "Club de lectura", a_las(date(2026, 12, 11), 18, 0),
+                          a_las(date(2026, 12, 11), 19, 30), "Sala polivalente", aforo=1)
+    act.inscribir(actividad, esc.ana, a_las(date(2026, 12, 7), 10))
+    act.inscribir(actividad, esc.luis, a_las(date(2026, 12, 7), 11))
+    return act, actividad
+
+
+def test_inscripcion_confirmada_al_momento(esc, avisos, club, email):
+    assert _tipos_del_dia(avisos, date(2026, 12, 7)) == [TipoAviso.ACTIVIDAD_INSCRITO]  # Solo Ana: Luis espera.
+    avisos.repartir(a_las(date(2026, 12, 7)))
+    (destino, mensaje), = email.enviados
+    assert mensaje.asunto == "Inscripción confirmada: Club de lectura: Nada"
+    assert "Tienes plaza en «Club de lectura: Nada», el 11/12/2026 a las 18:00, en Sala polivalente." in mensaje.texto
+    assert mensaje.enlace.endswith("/mi/#/actividades")
+
+
+def test_plaza_desde_la_espera_y_baja_descarta_lo_pendiente(esc, avisos, club, email):
+    act, actividad = club
+    avisos.barrer(a_las(date(2026, 12, 7), 12))
+    act.desapuntar(actividad, esc.ana, a_las(date(2026, 12, 7), 13))  # Antes del reparto.
+    avisos.barrer(a_las(date(2026, 12, 7), 14))
+    reparto = avisos.repartir(a_las(date(2026, 12, 7), 14))
+    assert (reparto.enviadas, reparto.descartadas) == (1, 1)
+    (n_luis,) = [n for n in registro(avisos) if n.estado is EstadoAviso.ENVIADA]
+    assert (n_luis.tipo, n_luis.socio) == (TipoAviso.PLAZA_ACTIVIDAD, esc.luis)
+    (n_ana,) = [n for n in registro(avisos) if n.estado is EstadoAviso.DESCARTADA]
+    assert n_ana.ultimo_error == "Ya no tiene plaza: se dio de baja"
+
+
+def test_cancelada_avisa_a_inscritos_y_espera_con_motivo(esc, avisos, club, email):
+    act, actividad = club
+    act.cancelar(actividad, "Enfermedad de la ponente", a_las(date(2026, 12, 8), 9))
+    avisos.barrer(a_las(date(2026, 12, 8), 10))
+    tipos = sorted((n.socio.nombre, n.tipo.name) for n in registro(avisos))
+    assert tipos == [("Ana", "ACTIVIDAD_CANCELADA"), ("Luis", "ACTIVIDAD_CANCELADA")]  # Ni la inscripción de Ana.
+    avisos.repartir(a_las(date(2026, 12, 8), 10))
+    asuntos = [m.asunto for _, m in email.enviados]
+    assert asuntos == ["Cancelada: Club de lectura: Nada (11/12/2026)"] * 2
+    assert "Motivo: Enfermedad de la ponente" in email.enviados[0][1].texto
+
+
+def test_recordatorio_la_vispera_y_valorar_al_dia_siguiente(esc, avisos, club, email):
+    act, actividad = club
+    avisos.barrer(a_las(date(2026, 12, 7)))
+    assert _tipos_del_dia(avisos, date(2026, 12, 9)) == []
+    assert _tipos_del_dia(avisos, date(2026, 12, 10)) == [TipoAviso.RECUERDA_ACTIVIDAD]
+    avisos.repartir(a_las(date(2026, 12, 10)))
+    assert email.enviados[-1][1].texto_push == "Mañana a las 18:00: «Club de lectura: Nada» en Sala polivalente."
+    act.marcar_asistencia(actividad, esc.ana, True, a_las(date(2026, 12, 11), 18))
+    assert _tipos_del_dia(avisos, date(2026, 12, 11)) == []
+    assert _tipos_del_dia(avisos, date(2026, 12, 12)) == [TipoAviso.VALORAR_ACTIVIDAD]
+    act.valorar(actividad, esc.ana, 5, None, a_las(date(2026, 12, 12), 9, 45))
+    reparto = avisos.repartir(a_las(date(2026, 12, 12), 10))
+    assert reparto.descartadas == 1  # Valoró antes de que saliera el aviso.
+
+
+def test_recordatorio_y_valorar_se_pueden_desactivar(esc, avisos, club):
+    act, actividad = club
+    avisos.cambiar_recordatorios(esc.ana, False)
+    assert _tipos_del_dia(avisos, date(2026, 12, 7)) == [TipoAviso.ACTIVIDAD_INSCRITO]  # Este no es opcional.
+    assert _tipos_del_dia(avisos, date(2026, 12, 10)) == []

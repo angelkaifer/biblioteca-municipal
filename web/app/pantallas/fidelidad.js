@@ -16,6 +16,7 @@ const REGLAS = [
   ["tope_anios", "Años de antigüedad que cuentan como mucho", 0, 50],
   ["puntos_devolucion", "Puntos por devolver a tiempo y sin cargo", 0, 100],
   ["puntos_reserva", "Puntos por recoger una reserva de la lista de espera", 0, 100],
+  ["puntos_valoracion", "Puntos por valorar una actividad a la que se vino", 0, 100],
   ["tope_semanal", "Puntos de uso que cuentan como mucho en una semana", 1, 1000],
   ["meses_uso", "Meses que cuentan para los puntos de uso", 1, 36],
   ["anios_por_sello", "Un sello de antigüedad cada (años)", 1, 25],

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Hashable
 from sqlalchemy import Select, delete, func, insert, or_, select, update
 
 from ...aplicacion.puertos import CampoBusqueda, FiltroObras
+from ...dominio.actividades import Actividad, Inscripcion, Valoracion
 from ...dominio.cuentas import CodigoAcceso, Cuenta
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
 from ...dominio.entidad import EntidadConId
@@ -711,7 +712,8 @@ class RepositorioFidelidadSql(_RepositorioSql):
         if movimiento is not None:
             return movimiento
         prestamo = None if fila["prestamo_id"] is None else self._uow.prestamos._cargar(fila["prestamo_id"])
-        movimiento = tr.movimiento_desde(fila, self._uow.socios.obtener(fila["socio_id"]), prestamo)
+        inscripcion = None if fila["inscripcion_id"] is None else self._uow.actividades.inscripcion(fila["inscripcion_id"])
+        movimiento = tr.movimiento_desde(fila, self._uow.socios.obtener(fila["socio_id"]), prestamo, inscripcion)
         return self._uow.registrar(self.TIPO, fila["id"], movimiento)
 
     def de_socio(self, id_socio: int, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
@@ -736,6 +738,153 @@ class RepositorioFidelidadSql(_RepositorioSql):
         if antes.get("niveles") != ahora["niveles"]:
             self._ejecutar(delete(t.niveles_fidelidad))
             self._ejecutar(insert(t.niveles_fidelidad), ahora["niveles"])
+
+
+# ===================== Actividades =====================
+class RepositorioActividadesSql(_RepositorioSql):
+    """Actividades, inscripciones y valoraciones. Claves en el mapa: ("a", id), ("i", id) y ("v", id de inscripción)."""
+
+    TIPO = "actividad"
+
+    # --- actividades ---
+    def agregar(self, actividad: Actividad) -> None:
+        """Ver RepositorioActividades.agregar."""
+        self._sin_id(actividad, "La actividad")
+        fila = tr.fila_actividad(actividad)
+        actividad.asignar_id(self._ejecutar(insert(t.actividades).values(**fila)).inserted_primary_key[0])
+        self._uow.registrar(self.TIPO, ("a", actividad.id), actividad, fila, nuevo=True)
+
+    def obtener(self, id_actividad: int) -> Actividad | None:
+        """Ver RepositorioActividades.obtener."""
+        actividad = self._uow.buscar(self.TIPO, ("a", id_actividad))
+        if actividad is not None:
+            return actividad
+        fila = self._ejecutar(select(t.actividades).where(t.actividades.c.id == id_actividad)).mappings().first()
+        if fila is None:
+            return None
+        actividad = tr.actividad_desde(fila)
+        return self._uow.registrar(self.TIPO, ("a", actividad.id), actividad, tr.fila_actividad(actividad))
+
+    @staticmethod
+    def _intervalo(consulta: Select, desde: datetime | None, hasta: datetime | None) -> Select:
+        c = t.actividades.c
+        if desde is not None:
+            consulta = consulta.where(c.inicio >= desde)
+        if hasta is not None:
+            consulta = consulta.where(c.inicio < hasta)
+        return consulta
+
+    def entre(self, desde: datetime | None = None, hasta: datetime | None = None, *, al_reves: bool = False,
+              saltar: int = 0, limite: int | None = None) -> tuple[Actividad, ...]:
+        """Ver RepositorioActividades.entre."""
+        c = t.actividades.c
+        orden = (c.inicio.desc(), c.id.desc()) if al_reves else (c.inicio, c.id)
+        ids = self._pagina(self._intervalo(select(c.id), desde, hasta).order_by(*orden), saltar, limite)
+        return tuple(self.obtener(i) for i in ids)
+
+    def contar_entre(self, desde: datetime | None = None, hasta: datetime | None = None) -> int:
+        """Ver RepositorioActividades.contar_entre."""
+        return self._contar(self._intervalo(select(t.actividades.c.id), desde, hasta))
+
+    def canceladas_desde(self, instante: datetime) -> tuple[Actividad, ...]:
+        """Ver RepositorioActividades.canceladas_desde."""
+        c = t.actividades.c
+        ids = self._claves(select(c.id).where(c.cancelada_el >= instante).order_by(c.cancelada_el, c.id))
+        return tuple(self.obtener(i) for i in ids)
+
+    def categorias(self) -> tuple[str, ...]:
+        """Ver RepositorioActividades.categorias."""
+        return tuple(sorted(set(self._claves(select(t.actividades.c.categoria).distinct())), key=str.casefold))
+
+    # --- inscripciones ---
+    def agregar_inscripcion(self, inscripcion: Inscripcion) -> None:
+        """Ver RepositorioActividades.agregar_inscripcion."""
+        self._sin_id(inscripcion, "La inscripción")
+        self._uow.volcar()  # Una baja pendiente debe llegar antes (una fila por socio y actividad).
+        fila = tr.fila_inscripcion(inscripcion)
+        inscripcion.asignar_id(self._ejecutar(insert(t.inscripciones).values(**fila)).inserted_primary_key[0])
+        self._uow.registrar(self.TIPO, ("i", inscripcion.id), inscripcion, fila, nuevo=True)
+
+    def _cargar_inscripcion(self, fila: Any) -> Inscripcion:
+        inscripcion = self._uow.buscar(self.TIPO, ("i", fila["id"]))
+        if inscripcion is not None:
+            return inscripcion
+        inscripcion = tr.inscripcion_desde(fila, self.obtener(fila["actividad_id"]),
+                                           self._uow.socios.obtener(fila["socio_id"]))
+        return self._uow.registrar(self.TIPO, ("i", inscripcion.id), inscripcion, tr.fila_inscripcion(inscripcion))
+
+    def _inscripciones(self, *condiciones: Any, orden: tuple[Any, ...] = ()) -> tuple[Inscripcion, ...]:
+        c = t.inscripciones.c
+        consulta = select(t.inscripciones).where(*condiciones).order_by(*orden, c.id)
+        self._uow.volcar()
+        return tuple(self._cargar_inscripcion(f) for f in self._ejecutar(consulta).mappings().all())
+
+    def inscripcion(self, id_inscripcion: int) -> Inscripcion | None:
+        """Ver RepositorioActividades.inscripcion."""
+        encontradas = self._inscripciones(t.inscripciones.c.id == id_inscripcion)
+        return encontradas[0] if encontradas else None
+
+    def inscripcion_de(self, id_actividad: int, id_socio: int) -> Inscripcion | None:
+        """Ver RepositorioActividades.inscripcion_de."""
+        c = t.inscripciones.c
+        encontradas = self._inscripciones(c.actividad_id == id_actividad, c.socio_id == id_socio)
+        return encontradas[0] if encontradas else None
+
+    def inscripciones(self, id_actividad: int) -> tuple[Inscripcion, ...]:
+        """Ver RepositorioActividades.inscripciones."""
+        c = t.inscripciones.c
+        return self._inscripciones(c.actividad_id == id_actividad, orden=(c.creada,))
+
+    def inscripciones_de_socio(self, id_socio: int) -> tuple[Inscripcion, ...]:
+        """Ver RepositorioActividades.inscripciones_de_socio."""
+        inscripciones = self._inscripciones(t.inscripciones.c.socio_id == id_socio)
+        return tuple(sorted(inscripciones, key=lambda i: (i.actividad.inicio, i.id)))
+
+    def con_plaza_desde(self, instante: datetime) -> tuple[Inscripcion, ...]:
+        """Ver RepositorioActividades.con_plaza_desde."""
+        c = t.inscripciones.c
+        return self._inscripciones(c.plaza_desde >= instante, orden=(c.plaza_desde,))
+
+    # --- valoraciones ---
+    def agregar_valoracion(self, valoracion: Valoracion) -> None:
+        """Ver RepositorioActividades.agregar_valoracion."""
+        self._uow.volcar()
+        self._ejecutar(insert(t.valoraciones).values(**tr.fila_valoracion(valoracion)))
+        self._uow.registrar(self.TIPO, ("v", valoracion.inscripcion.id), valoracion, nuevo=True)
+
+    def _cargar_valoracion(self, fila: Any) -> Valoracion:
+        valoracion = self._uow.buscar(self.TIPO, ("v", fila["inscripcion_id"]))
+        if valoracion is not None:
+            return valoracion
+        valoracion = tr.valoracion_desde(fila, self.inscripcion(fila["inscripcion_id"]))
+        return self._uow.registrar(self.TIPO, ("v", fila["inscripcion_id"]), valoracion)
+
+    def valoracion_de(self, id_inscripcion: int) -> Valoracion | None:
+        """Ver RepositorioActividades.valoracion_de."""
+        self._uow.volcar()
+        fila = self._ejecutar(select(t.valoraciones).where(t.valoraciones.c.inscripcion_id == id_inscripcion)
+                              ).mappings().first()
+        return None if fila is None else self._cargar_valoracion(fila)
+
+    def valoraciones(self, id_actividad: int | None = None) -> tuple[Valoracion, ...]:
+        """Ver RepositorioActividades.valoraciones."""
+        v, i = t.valoraciones.c, t.inscripciones.c
+        consulta = select(t.valoraciones).order_by(v.fecha, v.inscripcion_id)
+        if id_actividad is not None:
+            consulta = consulta.join(t.inscripciones, i.id == v.inscripcion_id).where(i.actividad_id == id_actividad)
+        self._uow.volcar()
+        return tuple(self._cargar_valoracion(f) for f in self._ejecutar(consulta).mappings().all())
+
+    # --- cambios ---
+    def _filas(self, objeto: Actividad | Inscripcion) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_actividad(objeto) if isinstance(objeto, Actividad) else tr.fila_inscripcion(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        tipo, id_bd = clave
+        tabla = t.actividades if tipo == "a" else t.inscripciones
+        self._ejecutar(update(tabla).where(tabla.c.id == id_bd).values(**ahora))
 
 
 # ===================== Cuentas =====================

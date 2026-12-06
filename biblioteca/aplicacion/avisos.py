@@ -4,9 +4,10 @@ Patrón de bandeja de salida: nadie envía un correo en mitad de una operación.
 estado (préstamos, copias apartadas, cargos) y apunta cada aviso con una clave única; el
 repartidor entrega los pendientes y reintenta los fallos. La ``Biblioteca`` no sabe nada de esto.
 
-- Cada pocos minutos (``barrer``): copias apartadas, préstamos hechos solos desde la lista de espera
-  y cargos nuevos; una vez al día, a la hora
-  configurada en Madrid, los vencimientos, retrasos y "recoger mañana".
+- Cada pocos minutos (``barrer``): copias apartadas, cargos nuevos, plazas en actividades
+  (inscripción o desde la lista de espera) y actividades canceladas; una vez al día, a la hora
+  configurada en Madrid, los vencimientos, retrasos, "recoger mañana", "mañana tienes una
+  actividad" y "¿qué te pareció?".
 - ``repartir``: cada pendiente se vuelve a comprobar (¿sigue teniendo sentido?) y se entrega a su
   ``CanalAviso``. Cada envío va en su propia transacción.
 - El código de acceso no pasa por la cola: se envía al momento y el registro no guarda el código.
@@ -20,6 +21,7 @@ from datetime import date, datetime, timedelta
 from typing import Protocol
 
 from ..dominio import utilidades
+from ..dominio.actividades import Actividad, EstadoInscripcion, Inscripcion
 from ..dominio.cuentas import CodigoAcceso
 from ..dominio.ejemplares import EstadoFisico
 from ..dominio.errores import NoEncontrado, ReglaIncumplida
@@ -35,7 +37,7 @@ from ..dominio.notificaciones import (
 from ..dominio.prestamos import Prestamo
 from ..dominio.reservas import AvisoReserva
 from ..dominio.socios import EstadoSocio, Socio
-from ..dominio.utilidades import ZONA_HORARIA, fecha_local, formatear_euros
+from ..dominio.utilidades import ZONA_HORARIA, fecha_local, formatear_euros, inicio_del_dia
 from ..dominio.validaciones import validar_email, validar_instante, validar_texto, validar_tipo
 from .paginacion import LIMITE_POR_DEFECTO, Pagina, validar_pagina
 from .puertos import UnidadDeTrabajo
@@ -46,18 +48,25 @@ PANTALLAS = {
     TipoAviso.COPIA_APARTADA: "#/reservas", TipoAviso.RECORDATORIO_TURNO: "#/reservas",
     TipoAviso.ULTIMO_DIA_TURNO: "#/reservas", TipoAviso.RECOGER_MANANA: "#/reservas",
     TipoAviso.CARGO: "#/multas", TipoAviso.CODIGO_ACCESO: "",
+    TipoAviso.ACTIVIDAD_INSCRITO: "#/actividades", TipoAviso.PLAZA_ACTIVIDAD: "#/actividades",
+    TipoAviso.ACTIVIDAD_CANCELADA: "#/actividades", TipoAviso.RECUERDA_ACTIVIDAD: "#/actividades",
+    TipoAviso.VALORAR_ACTIVIDAD: "#/actividades",
 }
+# Avisos de una plaza en una actividad: dejan de valer si se da de baja, se cancela o ya empezó.
+TIPOS_PLAZA = frozenset({TipoAviso.ACTIVIDAD_INSCRITO, TipoAviso.PLAZA_ACTIVIDAD, TipoAviso.RECUERDA_ACTIVIDAD})
 # Avisos de una copia apartada: dejan de valer si la recoge, renuncia o (los del turno) la acepta.
 TIPOS_TURNO = frozenset({TipoAviso.COPIA_APARTADA, TipoAviso.RECORDATORIO_TURNO, TipoAviso.ULTIMO_DIA_TURNO,
                          TipoAviso.RECOGER_MANANA})
 ENVIOS_POR_TANDA = 30
+DIAS_RECIENTES = 7  # Plazas y cancelaciones se miran solo en la última semana: el barrido corre cada pocos minutos.
 DIAS_POR_MES = 30
 
 # Datos inventados para la vista previa de las plantillas.
 EJEMPLO = {
     "nombre": "Ana", "titulo": "Don Quijote de la Mancha", "fecha_limite": "09/12/2026", "dias": "2",
     "dias_retraso": "3", "multa": "0,60 €", "importe": "0,60 €", "motivo": "3 días de retraso",
-    "codigo": "K7M2-Q9XD", "caduca": "09/12/2026 a las 14:30",
+    "codigo": "K7M2-Q9XD", "caduca": "09/12/2026 a las 14:30", "fecha": "11/12/2026", "hora": "18:00",
+    "lugar": "Sala polivalente",
 }
 
 
@@ -215,7 +224,8 @@ class ServicioAvisos:
             diaria = ajustes.toca_diaria(hoy, hora)
             if diaria and self._liberar is not None:
                 self._liberar(hoy)  # Las copias que pasan al siguiente se avisan en este mismo barrido.
-            nuevas = self._apartadas(ajustes, ahora) + self._cargos(ajustes, ahora)
+            nuevas = (self._apartadas(ajustes, ahora) + self._cargos(ajustes, ahora)
+                      + self._plazas(ajustes, ahora) + self._canceladas(ajustes, ahora))
             if diaria:
                 nuevas += self._diaria(ajustes, hoy, ahora)
                 ajustes.anotar_diaria(hoy)
@@ -263,7 +273,71 @@ class ServicioAvisos:
                 nuevas += self._apuntar(prestamo.socio, TipoAviso.RETRASO, f"retraso:{ref}:{numero}", datos, ahora)
         for aviso in self._uow.avisos.todos():
             nuevas += self._turno(aviso, ajustes, hoy, ahora)
+        return nuevas + self._actividades_del_dia(hoy, ahora)
+
+    # ------------------------------------------------------------ actividades
+    def _plazas(self, ajustes: AjustesAvisos, ahora: datetime) -> int:
+        """Plaza conseguida (al apuntarse o desde la lista de espera) en una actividad que aún no empezó."""
+        nuevas = 0
+        for inscripcion in self._uow.actividades.con_plaza_desde(self._reciente(ajustes, ahora)):
+            actividad = inscripcion.actividad
+            if actividad.cancelada or actividad.empezada(ahora):
+                continue
+            tipo, prefijo = ((TipoAviso.PLAZA_ACTIVIDAD, "plaza") if inscripcion.desde_espera
+                             else (TipoAviso.ACTIVIDAD_INSCRITO, "inscrito"))
+            nuevas += self._apuntar(inscripcion.socio, tipo, self._clave_plaza(prefijo, inscripcion),
+                                    self._datos_inscripcion(inscripcion), ahora)
         return nuevas
+
+    def _canceladas(self, ajustes: AjustesAvisos, ahora: datetime) -> int:
+        """Actividad cancelada: a quien tenía plaza y a quien esperaba, con el motivo."""
+        nuevas = 0
+        for actividad in self._uow.actividades.canceladas_desde(self._reciente(ajustes, ahora)):
+            if actividad.terminada(ahora):
+                continue
+            datos = self._datos_actividad(actividad) | {"motivo": actividad.motivo_cancelacion}
+            for inscripcion in self._uow.actividades.inscripciones(actividad.id):
+                if inscripcion.estado is not EstadoInscripcion.BAJA:
+                    nuevas += self._apuntar(inscripcion.socio, TipoAviso.ACTIVIDAD_CANCELADA,
+                                            f"cancelada:{actividad.id}:{inscripcion.socio.id}", datos, ahora)
+        return nuevas
+
+    def _actividades_del_dia(self, hoy: date, ahora: datetime) -> int:
+        """Tarea diaria: "mañana tienes..." a quien tiene plaza y "¿qué te pareció?" a quien vino ayer."""
+        nuevas, repo = 0, self._uow.actividades
+        manana = inicio_del_dia(hoy + timedelta(days=1))
+        for actividad in repo.entre(manana, inicio_del_dia(hoy + timedelta(days=2))):
+            for inscripcion in repo.inscripciones(actividad.id) if not actividad.cancelada else ():
+                if inscripcion.con_plaza:
+                    nuevas += self._apuntar(inscripcion.socio, TipoAviso.RECUERDA_ACTIVIDAD,
+                                            self._clave_plaza("recuerda", inscripcion),
+                                            self._datos_inscripcion(inscripcion), ahora)
+        for actividad in repo.entre(inicio_del_dia(hoy - timedelta(days=1)), inicio_del_dia(hoy)):
+            for inscripcion in repo.inscripciones(actividad.id) if not actividad.cancelada else ():
+                if inscripcion.asistio and repo.valoracion_de(inscripcion.id) is None:
+                    nuevas += self._apuntar(inscripcion.socio, TipoAviso.VALORAR_ACTIVIDAD,
+                                            f"valorar:{inscripcion.id}", self._datos_inscripcion(inscripcion), ahora)
+        return nuevas
+
+    @staticmethod
+    def _reciente(ajustes: AjustesAvisos, ahora: datetime) -> datetime:
+        """Desde cuándo mirar: la última semana, y nunca antes de activar los avisos."""
+        return max(inicio_del_dia(ajustes.activo_desde), ahora - timedelta(days=DIAS_RECIENTES))
+
+    @staticmethod
+    def _clave_plaza(prefijo: str, inscripcion: Inscripcion) -> str:
+        # La hora de la plaza distingue una nueva plaza si se dio de baja y volvió a apuntarse.
+        return f"{prefijo}:{inscripcion.id}:{int(inscripcion.plaza_desde.timestamp())}"
+
+    @staticmethod
+    def _datos_actividad(actividad: Actividad) -> dict[str, str]:
+        inicio = actividad.inicio.astimezone(ZONA_HORARIA)
+        return {"titulo": actividad.titulo, "fecha": _fecha(inicio.date()), "hora": inicio.strftime("%H:%M"),
+                "lugar": actividad.lugar, "_actividad": str(actividad.id)}
+
+    def _datos_inscripcion(self, inscripcion: Inscripcion) -> dict[str, str]:
+        plaza = inscripcion.plaza_desde.isoformat() if inscripcion.plaza_desde else ""
+        return self._datos_actividad(inscripcion.actividad) | {"_inscripcion": str(inscripcion.id), "_plaza": plaza}
 
     def _turno(self, aviso: AvisoReserva, ajustes: AjustesAvisos, hoy: date, ahora: datetime) -> int:
         """Avisos diarios de una copia apartada: recordatorio el día 2, último aviso el último día
@@ -354,7 +428,7 @@ class ServicioAvisos:
                        fallidas=cuenta[EstadoAviso.FALLIDA], descartadas=cuenta[EstadoAviso.DESCARTADA])
 
     def _entregar(self, notificacion: Notificacion, ahora: datetime) -> None:
-        motivo = self._ya_no_vale(notificacion)
+        motivo = self._ya_no_vale(notificacion, ahora)
         canal = self._canales.get(notificacion.canal)
         if motivo is None and canal is None:
             motivo = f"El canal {notificacion.canal.value.lower()} no está configurado"
@@ -389,7 +463,7 @@ class ServicioAvisos:
                 raise error_temporal
             notificacion.descartar("El socio ya no tiene dispositivos con las notificaciones activadas")
 
-    def _ya_no_vale(self, notificacion: Notificacion) -> str | None:
+    def _ya_no_vale(self, notificacion: Notificacion, ahora: datetime) -> str | None:
         """Motivo por el que el aviso ya no tiene sentido, o None si sigue valiendo."""
         datos, tipo = notificacion.datos, notificacion.tipo
         if tipo in (TipoAviso.VENCE_PRONTO, TipoAviso.RETRASO):
@@ -405,6 +479,18 @@ class ServicioAvisos:
                 return "Ya la ha recogido o ha renunciado"
             if aviso.fecha_limite.isoformat() != datos["_limite"] or aviso.aceptado != (datos.get("_aceptado", "no") == "si"):
                 return "Ya la ha aceptado"
+        elif tipo in TIPOS_PLAZA:
+            inscripcion = self._uow.actividades.inscripcion(int(datos["_inscripcion"]))
+            if (inscripcion is None or not inscripcion.con_plaza
+                    or inscripcion.plaza_desde.isoformat() != datos["_plaza"]):
+                return "Ya no tiene plaza: se dio de baja"
+            if inscripcion.actividad.cancelada:
+                return "La actividad se ha cancelado"
+            if inscripcion.actividad.empezada(ahora):
+                return "La actividad ya ha empezado"
+        elif tipo is TipoAviso.VALORAR_ACTIVIDAD:
+            if self._uow.actividades.valoracion_de(int(datos["_inscripcion"])) is not None:
+                return "Ya la ha valorado"
         if notificacion.socio.estado is EstadoSocio.BAJA:
             return "El socio está de baja"
         return None

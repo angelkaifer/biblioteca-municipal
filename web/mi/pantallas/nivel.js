@@ -53,6 +53,8 @@ function comoSeGanan(reglas) {
       + (reglas.tope_anios ? ` (cuentan hasta ${plural(reglas.tope_anios, "año")}). Nunca se pierden.` : ".") : null,
     reglas.puntos_devolucion ? `${plural(reglas.puntos_devolucion, "punto")} cada vez que devuelves algo a tiempo y sin cargos.` : null,
     reglas.puntos_reserva ? `${plural(reglas.puntos_reserva, "punto")} cuando recoges una reserva de la lista de espera.` : null,
+    "Los puntos que indique cada actividad cuando vienes a ella (los ves en su ficha).",
+    reglas.puntos_valoracion ? `${plural(reglas.puntos_valoracion, "punto")} cuando nos cuentas qué te pareció una actividad a la que viniste.` : null,
   ].filter(Boolean);
   return tarjeta("Cómo se ganan los puntos",
     h("p", null, "Participas desde el día que te hiciste socio, sin apuntarte ni pagar nada. Tu nivel suma dos cosas: "
@@ -94,7 +96,7 @@ export async function mostrarNivel(contenedor, ctx) {
       h("p.suave", null, `El próximo, al cumplir ${plural(proximoSello, "año")} como socio.`)),
     tarjeta("Tus puntos por uso",
       lista(p.movimientos, (m) => h("div.elemento", null,
-        h("div.fila.separada", null, h("span", null, m.detalle), h("strong", null, `+${m.puntos}`)),
+        h("div.fila.separada", null, h("span", null, m.detalle), h("strong", null, m.puntos > 0 ? `+${m.puntos}` : String(m.puntos))),
         h("span.suave", null, fecha(m.fecha))), "Aún no tienes puntos por uso en este periodo.")),
     comoSeGanan(reglas),
     tablaNiveles(reglas, p.nivel.nombre));

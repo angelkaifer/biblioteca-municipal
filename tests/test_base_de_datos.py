@@ -1,8 +1,9 @@
 """Base de datos: migraciones de Alembic, persistencia real y reglas que vigila el esquema."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from alembic import command
@@ -14,13 +15,16 @@ from sqlalchemy.exc import IntegrityError
 
 import fabricas as f
 from biblioteca import Biblioteca, EstadoFisico, Prestamo
+from biblioteca.aplicacion.actividades import ServicioActividades
 from biblioteca.aplicacion.puertos import CampoBusqueda, FiltroObras
-from biblioteca.dominio.fidelidad import Beneficios, NivelFidelidad
+from biblioteca.dominio.actividades import EstadoInscripcion
+from biblioteca.dominio.fidelidad import Beneficios, MotivoPuntos, NivelFidelidad
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
 from biblioteca.infraestructura.sql import tablas as t
 from biblioteca.infraestructura.sql import traductores as tr
 
 RAIZ = Path(__file__).resolve().parent.parent
+MADRID = ZoneInfo("Europe/Madrid")
 
 
 def _alembic(url: str) -> Config:
@@ -220,6 +224,64 @@ def test_el_plan_de_fidelidad_sobrevive_al_cerrar_y_abrir(url):
     otra.cambiar_fidelidad(niveles=[NivelFidelidad("Único", 0)])  # Se reescriben enteros.
     otra._uow.cerrar()
     assert [n.nombre for n in _abrir(url).ajustes_fidelidad.niveles] == ["Único"]
+
+
+def _con_actividad(url: str):
+    """Club del viernes 11/12/2026 con Ana (vino y valoró) y Luis (en espera); Ana además devolvió un libro."""
+    bib = _abrir(url)
+    f.preparar_secciones(bib)
+    quijote = f.libro(isbn=f.ISBN_QUIJOTE)
+    bib.agregar_obra(quijote)
+    qj1 = f.ejemplar(quijote, "QJ-1")
+    bib.agregar_ejemplar(qj1)
+    ana, luis = f.socio("Ana"), f.socio("Luis")
+    bib.registrar_socio(ana)
+    bib.registrar_socio(luis)
+    bib.prestar(ana, qj1, date(2026, 12, 1))
+    bib.devolver(qj1, date(2026, 12, 2))
+    act = ServicioActividades(bib._uow)
+    club = act.crear("Club de lectura", "Club", datetime(2026, 12, 11, 18, tzinfo=MADRID),
+                     datetime(2026, 12, 11, 19, tzinfo=MADRID), "Sala", aforo=1, descripcion="Nada")
+    act.inscribir(club, ana, datetime(2026, 12, 6, 10, tzinfo=MADRID))
+    act.inscribir(club, luis, datetime(2026, 12, 6, 11, tzinfo=MADRID))
+    act.marcar_asistencia(club, ana, True, datetime(2026, 12, 11, 18, tzinfo=MADRID))
+    act.valorar(club, ana, 4, "Bien", datetime(2026, 12, 12, 10, tzinfo=MADRID))
+    act.cancelar(act.crear("Taller", "Taller", datetime(2026, 12, 20, 17, tzinfo=MADRID),
+                           datetime(2026, 12, 20, 18, tzinfo=MADRID), "Sala"), "Sin ponente",
+                 datetime(2026, 12, 7, 9, tzinfo=MADRID))
+    bib._uow.cerrar()
+
+
+def test_las_actividades_sobreviven_al_cerrar_y_abrir(url):
+    _con_actividad(url)
+    bib = _abrir(url)
+    act = ServicioActividades(bib._uow)
+    club, taller = act.proximas(datetime(2026, 12, 6, 9, tzinfo=MADRID)).elementos
+    assert (club.titulo, club.aforo, club.descripcion, club.inicio) == (
+        "Club de lectura", 1, "Nada", datetime(2026, 12, 11, 17, tzinfo=timezone.utc))
+    assert taller.cancelada and taller.motivo_cancelacion == "Sin ponente"
+    ana, luis = act.inscripciones(club)
+    assert (ana.asistio, ana.con_plaza, luis.estado) == (True, True, EstadoInscripcion.EN_ESPERA)
+    (valoracion,) = act.valoraciones(club)
+    assert valoracion.inscripcion is ana and (valoracion.estrellas, valoracion.comentario) == (4, "Bien")
+    apuntes = bib.movimientos_de(ana.socio)
+    assert [(m.motivo, m.puntos) for m in apuntes] == [
+        (MotivoPuntos.DEVOLUCION, 10), (MotivoPuntos.ASISTENCIA, 20), (MotivoPuntos.VALORACION, 5)]
+    assert apuntes[1].inscripcion is ana and apuntes[0].prestamo is bib.historico[0]
+    act.marcar_asistencia(club, ana.socio, False, datetime(2026, 12, 12, 9, tzinfo=MADRID))
+    assert [m.puntos for m in bib.movimientos_de(ana.socio)] == [10, 20, -20, 5]  # Por fecha: la anulación va al día 11.
+    bib._uow.cerrar()
+
+
+def test_la_migracion_0009_se_deshace_conservando_los_puntos_de_prestamos(url):
+    _con_actividad(url)
+    command.downgrade(_alembic(url), "0008")
+    motor = crear_motor(url)
+    with motor.connect() as conexion:
+        assert conexion.execute(text("SELECT motivo, puntos FROM movimientos_puntos")).all() == [("DEVOLUCION", 10)]
+        assert "actividades" not in inspect(conexion).get_table_names()
+    motor.dispose()
+    command.upgrade(_alembic(url), "head")
 
 
 # ===================== Persistencia =====================
