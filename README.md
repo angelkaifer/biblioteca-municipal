@@ -19,7 +19,7 @@ bibliotecaMunicipal/
 ├── web/                      # Interfaz: HTML + CSS + JavaScript sin compilar, cliente de la API
 │   ├── comun/                # api.js (fetch + token + errores), formato.js (fechas, euros, DOM seguro), signatura.js, estilos.css
 │   ├── app/                  # Personal: index.html, app.js (sesión y router #/…), ui.js, pantallas/
-│   │   └── pantallas/        # mostrador, catalogo, secciones, socios, avisos, informes (+ comunes.js)
+│   │   └── pantallas/        # mostrador, catalogo, secciones, socios, avisos, mensajes, informes (+ comunes.js)
 │   └── quiosco/              # Catálogo público: búsqueda con filtros, novedades, ficha, letra grande, inactividad
 ├── biblioteca/
 │   ├── __init__.py               # API pública: from biblioteca import Biblioteca, Libro, Socio...
@@ -40,22 +40,27 @@ bibliotecaMunicipal/
 │   │   ├── pagos.py              # Pago: recibo de una multa
 │   │   ├── prestamos.py          # Prestamo de un ejemplar a un socio
 │   │   ├── reservas.py           # AvisoReserva: copia apartada pendiente de decisión
+│   │   ├── notificaciones.py     # Avisos al socio: Notificacion, PlantillaAviso, AjustesAvisos, SuscripcionPush
 │   │   └── historico.py          # Historico: inmutable, iterable, ordenable por retraso
 │   ├── aplicacion/               # Casos de uso. Depende del dominio y de los contratos
-│   │   ├── puertos.py            # Contratos (Protocol): 10 repositorios y UnidadDeTrabajo
+│   │   ├── puertos.py            # Contratos (Protocol): 13 repositorios y UnidadDeTrabajo
 │   │   ├── servicio.py           # Biblioteca: reglas de negocio sobre el almacén que recibe
 │   │   ├── cuentas.py            # ServicioCuentas: alta, autenticación, contraseñas, códigos de acceso (Cifrador inyectado)
+│   │   ├── avisos.py             # ServicioAvisos: barrido, reparto con reintentos, código por email, plantillas (CanalAviso)
 │   │   ├── paginacion.py         # Pagina y límites (máx. 100 por página)
 │   │   ├── datos_demo.py         # Datos de ejemplo con fechas relativas a hoy (solo en base vacía, sin cuentas)
 │   │   └── informes.py           # Informes como funciones puras: datos ordenados y texto
 │   ├── infraestructura/          # Almacenes que cumplen los contratos
 │   │   ├── memoria.py            # UnidadDeTrabajoEnMemoria (pruebas rápidas)
+│   │   ├── canales.py            # Envío de avisos: SMTP, Web Push (VAPID), consola y memoria
 │   │   └── sql/                  # Base de datos con SQLAlchemy 2.0 (Core)
-│   │       ├── tablas.py         # Las 15 tablas: claves, CHECK e índices
+│   │       ├── tablas.py         # Las 19 tablas: claves, CHECK e índices
 │   │       ├── traductores.py    # Fila <-> objeto del dominio (dinero en céntimos)
-│   │       ├── repositorios.py   # Los 10 repositorios sobre SQL (con paginación LIMIT/OFFSET)
+│   │       ├── repositorios.py   # Los 13 repositorios sobre SQL (con paginación LIMIT/OFFSET)
 │   │       ├── unidad.py         # UnidadDeTrabajoSql: transacción + mapa de identidad
+│   │       ├── cerrojo.py        # Cerrojo entre procesos (advisory lock de Postgres)
 │   │       └── conexion.py       # crear_motor() y DATABASE_URL
+│   ├── avisos/                   # Proceso de avisos: python -m biblioteca.avisos trabajar | una-vez | prueba | claves-push
 │   └── api/                      # Transporte HTTP (FastAPI). Nadie de dentro lo importa
 │       ├── app.py                # create_app(): rutas, errores, CORS, objetos compartidos
 │       ├── __main__.py           # python -m biblioteca.api crear-bibliotecario
@@ -138,7 +143,7 @@ python -m venv .venv                              # solo la primera vez
 python -m pip install -r requirements-dev.txt     # dependencias + pytest + httpx
 python main.py                                    # demo de consola sobre una base SQLite temporal
 python main.py demo.db                            # demo guardando la base en demo.db
-python -m pytest -q                               # 501 pruebas (reglas en memoria; la API, sobre SQLite)
+python -m pytest -q                               # 621 pruebas (reglas en memoria; la API, sobre SQLite)
 python -m pytest -q --almacen sqlite              # las mismas pruebas con las reglas sobre SQLite
 # Sobre Postgres: cada prueba trabaja en un esquema propio que se borra al terminar.
 # BIBLIOTECA_PRUEBAS_POSTGRES=postgresql+psycopg://USUARIO:CLAVE@localhost:5432/biblioteca_pruebas
@@ -166,6 +171,11 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > La migración **0004** (portal del socio) crea la tabla `codigos_acceso` y añade `version_sesion` a las
 > cuentas: no toca datos existentes, pero haz la copia igualmente (`.db` o `pg_dump`). `alembic downgrade 0003`
 > la deshace y borra los códigos de acceso pendientes.
+
+> La migración **0005** (avisos) crea `notificaciones`, `plantillas_aviso`, `ajustes_avisos` y
+> `suscripciones_push`, y añade `recordatorios` a los socios (todos empiezan con `true`). No cambia datos
+> existentes; aun así, copia antes el `.db` (o `pg_dump`). `alembic downgrade 0004` la deshace y **borra el
+> registro de avisos, los textos personalizados y los dispositivos suscritos**.
 
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
@@ -232,9 +242,11 @@ uvicorn biblioteca.api.app:create_app --factory --reload
 
 ## Docker
 
-`compose.yaml` levanta tres servicios: **db** (Postgres 18, sin puerto hacia fuera), **migrar** (aplica
-`alembic upgrade head` y termina) y **api** (la API con la interfaz web, en `http://127.0.0.1:8000/`).
-La API arranca solo cuando la base está sana y la migración ha terminado bien.
+`compose.yaml` levanta cuatro servicios: **db** (Postgres 18, sin puerto hacia fuera), **migrar** (aplica
+`alembic upgrade head` y termina), **api** (la API con la interfaz web, en `http://127.0.0.1:8000/`) y
+**avisos** (barrido cada 5 minutos y reparto cada minuto de los emails y notificaciones; misma imagen, sin
+puertos). Ambos arrancan solo cuando la base está sana y la migración ha terminado bien. Con
+`--profile correo` se añade **mailpit**, un buzón falso para desarrollo en `http://127.0.0.1:8025/`.
 
 ```bash
 cp .env.example .env            # Windows: copy .env.example .env
@@ -260,6 +272,21 @@ docker compose logs -f api
   red, ponla detrás de un proxy con HTTPS y pon su IP en `BIBLIOTECA_PROXY_IPS`.
 - Imagen publicada por el CI en cada push a `main`: `ghcr.io/angelkaifer/biblioteca-municipal:main`
   (úsala con `BIBLIOTECA_IMAGEN=... docker compose up -d --no-build`).
+
+**Avisos por email y en el móvil**
+
+1. En `.env`: `BIBLIOTECA_CORREO=smtp`, el servidor (`BIBLIOTECA_SMTP_*`), el remitente y
+   `BIBLIOTECA_URL_PUBLICA` (ver `.env.example`). Para probar sin enviar nada de verdad, usa Mailpit
+   (instrucciones al principio de `compose.yaml`) y `docker compose --profile correo up -d`.
+2. Para el móvil: `docker compose run --rm api python -m biblioteca.avisos claves-push` y copia las tres líneas
+   en `.env`. La privada es secreta y solo la recibe el contenedor `avisos`. El push necesita la web en **https**.
+3. `docker compose run --rm avisos python -m biblioteca.avisos prueba --para tu@email.es` comprueba el correo.
+4. En la pantalla **Mensajes** pulsa «Activar avisos». Solo se avisa de lo ocurrido desde ese día.
+
+- El dominio del remitente necesita **SPF y DKIM** (lo da el proveedor de correo) o los avisos acabarán en spam.
+- La contraseña SMTP la reciben `api` (envía al momento el código de acceso y el correo de prueba) y `avisos`.
+- Dos contenedores `avisos` a la vez no duplican nada: un cerrojo de Postgres deja trabajar solo a uno y la
+  clave única de cada aviso impide enviarlo dos veces.
 
 **Copia de seguridad** (hazla antes de actualizar):
 
@@ -377,5 +404,10 @@ Las reglas de un solo caso (p. ej. "el pago debe ser mayor que 0") siguen en su 
 - **Edición atómica** (`Editable.editar`): cada clase declara qué campos se corrigen sueltos; la identidad (ISBN,
   código de barras, documento) y lo que tiene reglas (estado, multas) no está en la lista. Si un valor falla, no cambia ninguno.
 - **Deshacer un alta quita el id** al objeto: tras un error, se puede volver a guardar.
-- **Para más adelante**: Docker Compose + CI, y plazos, tarifas y límites en una
-  `PoliticaPrestamo` configurable.
+- **Avisos con bandeja de salida**: la `Biblioteca` no
+  envía nada; un barrido lee el estado y apunta cada aviso con una clave única por aviso y canal (no se repite
+  aunque se barra dos veces) y el repartidor lo entrega, comprobando antes que siga teniendo sentido (si ya lo
+  devolvió, se descarta) y reintentando a 1, 5, 30 y 120 minutos. El código de acceso sale al momento y el
+  registro no lo guarda. Canales tras el puerto `CanalAviso`: email (SMTP) y Web Push; otro canal (p. ej. la API
+  oficial de WhatsApp) es un adaptador más.
+- **Para más adelante**: plazos, tarifas y límites en una `PoliticaPrestamo` configurable.

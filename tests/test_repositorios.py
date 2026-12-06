@@ -14,6 +14,7 @@ import fabricas as f
 from biblioteca import AvisoReserva, Biblioteca, Documento, EstadoFisico, Pago, Prestamo, UnidadDeTrabajoEnMemoria
 from biblioteca.aplicacion.puertos import CampoBusqueda, FiltroObras, UnidadDeTrabajo
 from biblioteca.dominio.cuentas import CodigoAcceso, Cuenta, Rol
+from biblioteca.dominio.notificaciones import Canal, EstadoAviso, Notificacion, SuscripcionPush, TipoAviso
 
 
 @pytest.fixture(params=["memoria", "sql"])
@@ -288,3 +289,135 @@ def test_codigo_de_acceso_releido_de_la_base_de_datos(uow, datos):
         assert codigo.socio.id == ana.id and codigo.creado_por is None and codigo.vigente(codigo.creado)
     finally:
         otra.cerrar()
+
+
+# ===================== Avisos =====================
+INSTANTE = datetime(2026, 12, 20, 8, 30, tzinfo=timezone.utc)
+
+
+def _notificacion(socio, clave, creada=INSTANTE, canal=Canal.EMAIL):
+    return Notificacion(socio, TipoAviso.VENCE_PRONTO, canal, clave, {"titulo": "El Quijote", "_copia": "QJ-1"},
+                        "socio@ejemplo.es", creada)
+
+
+def test_notificaciones_clave_unica_y_pendientes_por_hora(uow, datos):
+    *_, ana, luis = datos
+    with uow:
+        primera = _notificacion(ana, "a:email", INSTANTE + timedelta(minutes=5))
+        segunda = _notificacion(luis, "b:email")
+        uow.notificaciones.agregar(primera)
+        uow.notificaciones.agregar(segunda)
+    assert (primera.id, segunda.id) == (1, 2)
+    assert uow.notificaciones.existe("a:email") and not uow.notificaciones.existe("c:email")
+    with pytest.raises(ValueError, match="ya está apuntado"):
+        with uow:
+            uow.notificaciones.agregar(_notificacion(ana, "a:email"))
+    assert uow.notificaciones.obtener(1) is primera and uow.notificaciones.obtener(9) is None
+    # Pendientes: las que ya tocan, por hora de intento.
+    assert uow.notificaciones.pendientes(INSTANTE, 10) == (segunda,)
+    assert uow.notificaciones.pendientes(INSTANTE + timedelta(hours=1), 10) == (segunda, primera)
+    assert uow.notificaciones.pendientes(INSTANTE + timedelta(hours=1), 1) == (segunda,)
+    with uow:
+        segunda.marcar_enviada(INSTANTE)
+    assert uow.notificaciones.pendientes(INSTANTE + timedelta(hours=1), 10) == (primera,)
+
+
+def test_notificaciones_listar_contar_y_borrar_antiguas(uow, datos):
+    *_, ana, luis = datos
+    with uow:
+        vieja = _notificacion(ana, "vieja:email", INSTANTE - timedelta(days=400))
+        vieja_pendiente = _notificacion(ana, "pendiente:email", INSTANTE - timedelta(days=400))
+        nueva = _notificacion(luis, "nueva:email")
+        for n in (vieja, vieja_pendiente, nueva):
+            uow.notificaciones.agregar(n)
+        vieja.marcar_enviada(INSTANTE - timedelta(days=400))
+    assert uow.notificaciones.listar() == (nueva, vieja_pendiente, vieja)  # La última apuntada primero.
+    assert uow.notificaciones.listar(id_socio=ana.id, limite=1) == (vieja_pendiente,)
+    assert uow.notificaciones.listar(estado=EstadoAviso.ENVIADA) == (vieja,)
+    assert uow.notificaciones.listar(desde=1) == (vieja_pendiente, vieja)
+    assert uow.notificaciones.contar() == 3 and uow.notificaciones.contar(EstadoAviso.PENDIENTE) == 2
+    assert uow.notificaciones.contar(creadas_desde=INSTANTE - timedelta(days=1)) == 1
+    with uow:
+        assert uow.notificaciones.borrar_anteriores(INSTANTE - timedelta(days=30)) == 1  # La pendiente se queda.
+    assert uow.notificaciones.listar() == (nueva, vieja_pendiente)
+
+
+def test_notificacion_releida_de_la_base_de_datos(uow, datos):
+    if isinstance(uow, UnidadDeTrabajoEnMemoria):
+        pytest.skip("Solo tiene sentido releer en un almacén SQL")
+    *_, ana, _ = datos
+    with uow:
+        n = _notificacion(ana, "a:email")
+        uow.notificaciones.agregar(n)
+        n.anotar_fallo("Servidor caído", INSTANTE)
+    otra = f.UnidadDeTrabajoSql(uow._motor)
+    try:
+        leida = otra.notificaciones.obtener(n.id)
+        assert leida.datos == {"titulo": "El Quijote", "_copia": "QJ-1"} and leida.socio.id == ana.id
+        assert (leida.estado, leida.intentos, leida.ultimo_error) == (EstadoAviso.PENDIENTE, 1, "Servidor caído")
+        assert leida.proximo_intento == INSTANTE + timedelta(minutes=1) and leida.creada == INSTANTE
+    finally:
+        otra.cerrar()
+
+
+def test_ajustes_y_plantillas_de_avisos(uow, datos):
+    assert not uow.config_avisos.ajustes().activo
+    with uow:
+        ajustes = uow.config_avisos.ajustes()
+        ajustes.activar(date(2026, 12, 1))
+        ajustes.editar(hora_envio=8, pie="Biblioteca del barrio")
+    assert uow.config_avisos.ajustes() is ajustes
+    assert not uow.config_avisos.personalizada(TipoAviso.CARGO)
+    with uow:
+        plantilla = uow.config_avisos.plantilla(TipoAviso.CARGO)
+        plantilla.editar(asunto="Cargo de {importe}")
+        uow.config_avisos.guardar_plantilla(plantilla)
+    with uow:
+        plantilla.editar(activa=False)  # Ya guardada: el cambio se guarda solo.
+    assert uow.config_avisos.personalizada(TipoAviso.CARGO)
+    if not isinstance(uow, UnidadDeTrabajoEnMemoria):
+        otra = f.UnidadDeTrabajoSql(uow._motor)
+        try:
+            leidos = otra.config_avisos.ajustes()
+            assert (leidos.activo, leidos.activo_desde, leidos.hora_envio, leidos.pie) == (
+                True, date(2026, 12, 1), 8, "Biblioteca del barrio")
+            leida = otra.config_avisos.plantilla(TipoAviso.CARGO)
+            assert (leida.asunto, leida.activa) == ("Cargo de {importe}", False)
+        finally:
+            otra.cerrar()
+    with uow:
+        uow.config_avisos.restaurar_plantilla(TipoAviso.CARGO)
+    assert not uow.config_avisos.personalizada(TipoAviso.CARGO)
+    assert uow.config_avisos.plantilla(TipoAviso.CARGO).asunto == "Cargo de {importe} por «{titulo}»"
+
+
+def test_suscripciones_push(uow, datos):
+    *_, ana, luis = datos
+    with uow:
+        movil = SuscripcionPush(ana, "https://push.es/1", "BN", "au", "Android", INSTANTE)
+        tablet = SuscripcionPush(ana, "https://push.es/2", "BN", "au", "iPad", INSTANTE)
+        uow.suscripciones_push.agregar(movil)
+        uow.suscripciones_push.agregar(tablet)
+    assert uow.suscripciones_push.de_socio(ana.id) == (movil, tablet)
+    assert uow.suscripciones_push.de_socio(luis.id) == ()
+    assert uow.suscripciones_push.por_endpoint("https://push.es/2") is tablet
+    with pytest.raises(ValueError, match="dispositivo"):
+        with uow:
+            uow.suscripciones_push.agregar(SuscripcionPush(luis, "https://push.es/1", "BN", "au", "Otro", INSTANTE))
+    with uow:
+        uow.suscripciones_push.quitar(movil)
+    assert uow.suscripciones_push.de_socio(ana.id) == (tablet,)
+    assert uow.suscripciones_push.por_endpoint("https://push.es/1") is None
+
+
+def test_prestamos_devueltos_desde(uow, datos):
+    _, _, qj1, qj2, _, ana, luis = datos
+    with uow:
+        antiguo = Prestamo(qj1, ana, date(2026, 11, 1))
+        reciente = Prestamo(qj2, luis, date(2026, 11, 20))
+        uow.prestamos.agregar(antiguo)
+        uow.prestamos.agregar(reciente)
+        antiguo.cerrar(date(2026, 11, 30))
+        reciente.cerrar(date(2026, 12, 2))
+    assert uow.prestamos.devueltos_desde(date(2026, 12, 1)) == (reciente,)
+    assert uow.prestamos.devueltos_desde(date(2026, 11, 30)) == (antiguo, reciente)

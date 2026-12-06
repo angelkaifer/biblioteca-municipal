@@ -16,6 +16,7 @@ Convenciones comunes:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
 from enum import Enum
 from types import TracebackType
 from typing import Protocol, runtime_checkable
@@ -23,6 +24,14 @@ from typing import Protocol, runtime_checkable
 from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
 from ..dominio.identificadores import Documento
+from ..dominio.notificaciones import (
+    AjustesAvisos,
+    EstadoAviso,
+    Notificacion,
+    PlantillaAviso,
+    SuscripcionPush,
+    TipoAviso,
+)
 from ..dominio.obras import Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
@@ -342,6 +351,17 @@ class RepositorioPrestamos(Protocol):
         """
         ...
 
+    def devueltos_desde(self, fecha: date) -> tuple[Prestamo, ...]:
+        """Préstamos devueltos desde un día (incluido).
+
+        Args:
+            fecha: Primer día.
+
+        Returns:
+            Los préstamos cerrados ese día o después, por fecha de devolución.
+        """
+        ...
+
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Prestamo, ...]:
         """Devuelve los préstamos, o una página de ellos.
 
@@ -576,6 +596,190 @@ class RepositorioCodigosAcceso(Protocol):
         ...
 
 
+class RepositorioNotificaciones(Protocol):
+    """Registro de avisos al socio (bandeja de salida): lo que hay que enviar y lo enviado."""
+
+    def agregar(self, notificacion: Notificacion) -> None:
+        """Apunta una notificación nueva y le asigna su id.
+
+        Args:
+            notificacion: Notificación sin id.
+
+        Raises:
+            ValueError: Si ya tiene id o su clave ya está apuntada (ver ``existe``).
+        """
+        ...
+
+    def existe(self, clave: str) -> bool:
+        """Indica si un aviso ya está apuntado.
+
+        Args:
+            clave: Clave única del aviso en su canal.
+
+        Returns:
+            True si ya hay una notificación con esa clave.
+        """
+        ...
+
+    def obtener(self, id_notificacion: int) -> Notificacion | None:
+        """Busca una notificación.
+
+        Args:
+            id_notificacion: Su id.
+
+        Returns:
+            La notificación, o None si no existe.
+        """
+        ...
+
+    def pendientes(self, hasta: datetime, limite: int) -> tuple[Notificacion, ...]:
+        """Notificaciones pendientes cuyo próximo intento ya ha llegado.
+
+        Args:
+            hasta: Instante actual.
+            limite: Cuántas como mucho.
+
+        Returns:
+            Las más antiguas primero (por próximo intento).
+        """
+        ...
+
+    def listar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
+               desde: int = 0, limite: int | None = None) -> tuple[Notificacion, ...]:
+        """Lista el registro, la más reciente primero.
+
+        Args:
+            estado: Solo las de ese estado, o todas.
+            id_socio: Solo las de ese socio, o de todos.
+            desde: Cuántas saltar.
+            limite: Cuántas como mucho. None = todas.
+
+        Returns:
+            La página.
+        """
+        ...
+
+    def contar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
+               creadas_desde: datetime | None = None) -> int:
+        """Cuenta notificaciones.
+
+        Args:
+            estado: Solo las de ese estado, o todas.
+            id_socio: Solo las de ese socio, o de todos.
+            creadas_desde: Solo las apuntadas desde ese instante, o todas.
+
+        Returns:
+            El número.
+        """
+        ...
+
+    def borrar_anteriores(self, instante: datetime) -> int:
+        """Borra las ya resueltas (no pendientes) apuntadas antes de un instante.
+
+        Args:
+            instante: Límite: se borran las creadas antes.
+
+        Returns:
+            Cuántas se han borrado.
+        """
+        ...
+
+
+class RepositorioSuscripcionesPush(Protocol):
+    """Dispositivos en los que los socios activaron las notificaciones."""
+
+    def agregar(self, suscripcion: SuscripcionPush) -> None:
+        """Guarda una suscripción nueva y le asigna su id.
+
+        Args:
+            suscripcion: Suscripción sin id.
+
+        Raises:
+            ValueError: Si ya tiene id.
+        """
+        ...
+
+    def por_endpoint(self, endpoint: str) -> SuscripcionPush | None:
+        """Busca la suscripción de un endpoint.
+
+        Args:
+            endpoint: Dirección del servicio push.
+
+        Returns:
+            La suscripción, o None.
+        """
+        ...
+
+    def de_socio(self, id_socio: int) -> tuple[SuscripcionPush, ...]:
+        """Suscripciones de un socio.
+
+        Args:
+            id_socio: Id del socio.
+
+        Returns:
+            Sus suscripciones, la más antigua primero.
+        """
+        ...
+
+    def quitar(self, suscripcion: SuscripcionPush) -> None:
+        """Borra una suscripción.
+
+        Args:
+            suscripcion: Suscripción guardada.
+        """
+        ...
+
+
+class RepositorioConfigAvisos(Protocol):
+    """Ajustes y textos de los avisos de la biblioteca."""
+
+    def ajustes(self) -> AjustesAvisos:
+        """Los ajustes guardados, o los de fábrica si nunca se guardaron (se guardan al confirmar).
+
+        Returns:
+            Los ajustes.
+        """
+        ...
+
+    def plantilla(self, tipo: TipoAviso) -> PlantillaAviso:
+        """El texto de un tipo de aviso: el editado por la biblioteca o el original.
+
+        Args:
+            tipo: Tipo de aviso.
+
+        Returns:
+            La plantilla. Si es la original, cambiarla no se guarda hasta ``guardar_plantilla``.
+        """
+        ...
+
+    def personalizada(self, tipo: TipoAviso) -> bool:
+        """Indica si la biblioteca ha cambiado el texto original de un tipo.
+
+        Args:
+            tipo: Tipo de aviso.
+
+        Returns:
+            True si hay un texto guardado.
+        """
+        ...
+
+    def guardar_plantilla(self, plantilla: PlantillaAviso) -> None:
+        """Guarda un texto editado (si ya estaba guardado, sus cambios se confirman solos).
+
+        Args:
+            plantilla: Plantilla.
+        """
+        ...
+
+    def restaurar_plantilla(self, tipo: TipoAviso) -> None:
+        """Borra el texto editado: vuelve el original.
+
+        Args:
+            tipo: Tipo de aviso.
+        """
+        ...
+
+
 @runtime_checkable
 class UnidadDeTrabajo(Protocol):
     """Agrupa los repositorios y guarda los cambios de una operación todos juntos o ninguno.
@@ -594,6 +798,9 @@ class UnidadDeTrabajo(Protocol):
     pagos: RepositorioPagos
     cuentas: RepositorioCuentas
     codigos_acceso: RepositorioCodigosAcceso
+    notificaciones: RepositorioNotificaciones
+    suscripciones_push: RepositorioSuscripcionesPush
+    config_avisos: RepositorioConfigAvisos
 
     def __enter__(self) -> UnidadDeTrabajo:
         """Abre la transacción (o se une a la que ya está abierta).

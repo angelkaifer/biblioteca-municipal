@@ -29,6 +29,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from ..aplicacion.avisos import ErrorEnvio
 from ..dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
 
 registro = logging.getLogger("biblioteca.api")
@@ -119,6 +120,7 @@ def registrar_manejadores(app: FastAPI) -> None:
     """
     # Se registran de más concreto a más general; FastAPI elige por la clase del error.
     traducciones: tuple[tuple[type[Exception], int, str], ...] = (
+        (ErrorEnvio, 502, "ENVIO_FALLIDO"),
         (NoEncontrado, 404, "NO_ENCONTRADO"),
         (ReglaIncumplida, 409, "REGLA_INCUMPLIDA"),
         (Duplicado, 409, "DUPLICADO"),

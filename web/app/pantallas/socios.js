@@ -4,9 +4,12 @@
  */
 
 import { api } from "../../comun/api.js";
-import { TIPOS_SOCIO, chapa, euros, fecha, h, poner, vencimiento } from "../../comun/formato.js";
-import { avisar, cajaError, campo, confirmarEscribiendo, dialogoFormulario, leerFormulario, paginador, tabla } from "../../comun/ui.js";
+import { TIPOS_SOCIO, chapa, euros, fecha, fechaHora, h, poner, vencimiento } from "../../comun/formato.js";
+import {
+  avisar, cajaError, campo, casilla, confirmarEscribiendo, dialogoFormulario, leerFormulario, paginador, tabla,
+} from "../../comun/ui.js";
 import { buscarSocio, chapaSocio, cobrar } from "./comunes.js";
+import { tablaMensajes } from "./mensajes.js";
 
 let desdeLista = 0;
 
@@ -56,8 +59,9 @@ export async function mostrar(contenedor, ctx) {
 // ---------------------------------------------------------------- ficha
 
 export async function mostrarSocio(contenedor, ctx, { id }) {
-  const [socio, prestamos, avisos, pagos] = await Promise.all([
+  const [socio, prestamos, avisos, pagos, mensajes] = await Promise.all([
     api.get(`/socios/${id}`), api.get(`/socios/${id}/prestamos`), api.get(`/socios/${id}/avisos`), api.get(`/socios/${id}/pagos`),
+    api.get(`/socios/${id}/mensajes`, { limite: 5 }),
   ]);
   const recargar = () => mostrarSocio(contenedor, ctx, { id });
   const deuda = Number(socio.multas_pendientes);
@@ -69,7 +73,7 @@ export async function mostrarSocio(contenedor, ctx, { id }) {
 
   const acciones = activo ? h("div.acciones", null,
     h("button", { type: "button", onclick: () => editar(socio).then((r) => r && recargar()) }, "Editar"),
-    h("button", { type: "button", onclick: () => darCodigoAcceso(socio) }, "Código de acceso…"),
+    h("button", { type: "button", onclick: () => darCodigoAcceso(socio).then((r) => r && recargar()) }, "Código de acceso…"),
     socio.estado === "SUSPENDIDO"
       ? h("button", {
         type: "button",
@@ -102,6 +106,7 @@ export async function mostrarSocio(contenedor, ctx, { id }) {
         h("dt", null, "Carnet caduca"), h("dd", null, fecha(socio.caducidad_carnet)),
         h("dt", null, "Email"), h("dd", null, c.email),
         h("dt", null, "Teléfono"), h("dd", null, c.telefono || "—"),
+        h("dt", null, "Recordatorios"), h("dd", null, socio.recordatorios ? "Sí" : "No (solo avisos obligatorios)"),
         h("dt", null, "Dirección"), h("dd", null, direccion)),
       acciones),
     h("div.tarjeta.pila", null, h("h2", null, "Préstamos en curso"),
@@ -122,12 +127,10 @@ export async function mostrarSocio(contenedor, ctx, { id }) {
         p.cargo && Number(p.cargo) > 0 ? h("span.texto-mal", null, euros(p.cargo)) : "—",
       ])),
     h("div.tarjeta.pila", null, h("h2", null, "Recibos"),
-      tabla(["Fecha", "Concepto", "Importe"], [...pagos].reverse(), (p) => [fecha(p.fecha), p.concepto, euros(p.importe)])));
-}
-
-/** Muestra fecha y hora de un instante ISO en la hora local del navegador. */
-function fechaHora(iso) {
-  return new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+      tabla(["Fecha", "Concepto", "Importe"], [...pagos].reverse(), (p) => [fecha(p.fecha), p.concepto, euros(p.importe)])),
+    h("div.tarjeta.pila", null,
+      h("h2", null, "Últimos mensajes", mensajes.total > 5 ? h("span.suave", null, ` (5 de ${mensajes.total})`) : null),
+      tablaMensajes(mensajes.elementos, ctx, recargar, false)));
 }
 
 /**
@@ -138,18 +141,24 @@ function darCodigoAcceso(socio) {
   return dialogoFormulario("Código de acceso al portal",
     h("div.pila", null,
       h("p", null, `${socio.nombre} podrá crear su cuenta, o poner contraseña nueva si la olvidó, en ${location.origin}/mi/.`),
-      h("p.suave", null, "Sirve una sola vez durante 72 horas. Si ya tenía uno sin usar, deja de valer.")),
-    () => api.post(`/socios/${socio.id}/codigo-acceso`), { textoBoton: "Crear código" })
-    .then((r) => r && mostrarCodigo(r));
+      h("p.suave", null, "Sirve una sola vez durante 72 horas. Si ya tenía uno sin usar, deja de valer."),
+      casilla(`Enviarlo también por email a ${socio.contacto.email}`, "enviar_email", false)),
+    (datos) => api.post(`/socios/${socio.id}/codigo-acceso`, { enviar_email: datos.enviar_email }), { textoBoton: "Crear código" })
+    .then((r) => r && mostrarCodigo(r, socio));
 }
 
-function mostrarCodigo({ codigo, caduca, numero_carnet }) {
+function mostrarCodigo({ codigo, caduca, numero_carnet, email_enviado, error_email }, socio) {
+  const email = email_enviado
+    ? h("div.mensaje.ok", null, `Enviado también a ${socio.contacto.email}.`)
+    : error_email ? h("div.mensaje.aviso", null, h("strong", null, "No se ha podido enviar el email. "), error_email,
+      " El código vale igual: entrégaselo en mano.") : null;
   return dialogoFormulario("Entrégale estos datos",
     h("div.pila", null,
       h("dl.datos", null,
         h("dt", null, "Carnet"), h("dd.mono", null, numero_carnet),
         h("dt", null, "Código"), h("dd.mono.codigo-acceso", null, codigo),
         h("dt", null, "Válido hasta"), h("dd", null, fechaHora(caduca))),
+      email,
       h("p.suave", null, "No se volverá a mostrar. Apúntalo o imprímelo para el socio.")),
     () => true, { textoBoton: "Hecho" });
 }

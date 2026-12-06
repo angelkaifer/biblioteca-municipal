@@ -7,14 +7,21 @@ con los códigos de acceso que el mostrador entrega a los socios.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from enum import Enum
 
 from . import limites
 from .entidad import EntidadConId
 from .errores import ReglaIncumplida
 from .socios import Socio
-from .validaciones import validar_email, validar_entero, validar_opcional, validar_texto, validar_tipo
+from .validaciones import (
+    validar_email,
+    validar_entero,
+    validar_instante,
+    validar_opcional,
+    validar_texto,
+    validar_tipo,
+)
 
 
 class Rol(Enum):
@@ -182,7 +189,7 @@ class CodigoAcceso(EntidadConId):
                  creado_por: Cuenta | None = None) -> None:
         self._socio = validar_tipo(socio, Socio, "El socio")
         self._hash = validar_texto(hash_codigo, "El hash del código", limites.HASH_CONTRASENA)
-        self._creado = _instante(creado, "La creación")
+        self._creado = validar_instante(creado, "La creación")
         self._caduca = self._creado + timedelta(hours=validar_entero(horas, "Las horas de validez", minimo=1))
         self._creado_por = validar_opcional(creado_por, validar_tipo, Cuenta, "Quien lo crea")
         self._usado: datetime | None = None
@@ -211,10 +218,10 @@ class CodigoAcceso(EntidadConId):
             ValueError: Si algún dato no es válido.
         """
         codigo = cls(socio, hash_codigo, creado, 1, creado_por)
-        codigo._caduca = _instante(caduca, "La caducidad")
+        codigo._caduca = validar_instante(caduca, "La caducidad")
         if codigo._caduca <= codigo._creado:
             raise ValueError("La caducidad debe ser posterior a la creación")
-        codigo._usado = validar_opcional(usado, _instante, "El uso")
+        codigo._usado = validar_opcional(usado, validar_instante, "El uso")
         codigo._anulado = validar_tipo(anulado, bool, "Anulado")
         return codigo
 
@@ -262,7 +269,7 @@ class CodigoAcceso(EntidadConId):
         Returns:
             True si no se ha usado, ni anulado, ni ha caducado.
         """
-        return self._usado is None and not self._anulado and _instante(ahora, "Ahora") < self._caduca
+        return self._usado is None and not self._anulado and validar_instante(ahora, "Ahora") < self._caduca
 
     def usar(self, ahora: datetime) -> None:
         """Marca el código como usado.
@@ -275,7 +282,7 @@ class CodigoAcceso(EntidadConId):
         """
         if not self.vigente(ahora):
             raise ReglaIncumplida("El código de acceso ya no es válido")
-        self._usado = _instante(ahora, "Ahora")
+        self._usado = validar_instante(ahora, "Ahora")
 
     def anular(self) -> None:
         """Lo deja sin efecto (al entregar otro). Anular uno ya usado o anulado no cambia nada."""
@@ -285,22 +292,3 @@ class CodigoAcceso(EntidadConId):
     def __str__(self) -> str:
         return f"{self._prefijo_id()}código de acceso de {self._socio.nombre_completo} hasta {self._caduca:%d/%m/%Y %H:%M} UTC"
 
-
-def _instante(valor: datetime, campo: str) -> datetime:
-    """Comprueba que un instante lleva zona horaria y lo pasa a UTC.
-
-    Args:
-        valor: Instante.
-        campo: Nombre para el mensaje de error.
-
-    Returns:
-        El instante en UTC.
-
-    Raises:
-        TypeError: Si no es un datetime.
-        ValueError: Si no lleva zona horaria (sería ambiguo).
-    """
-    validar_tipo(valor, datetime, campo)
-    if valor.tzinfo is None:
-        raise ValueError(f"{campo} debe llevar zona horaria")
-    return valor.astimezone(timezone.utc)

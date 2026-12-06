@@ -41,3 +41,10 @@ kbd { border: 1px solid var(--linea); border-bottom-width: 2px; border-radius: 4
 .ayuda { font-size: 0.85rem; margin: -0.4rem 0 0; }
 @media (max-width: 560px) { .fila-autoria { grid-template-columns: 1fr; } }
 .codigo-acceso { font-size: 1.6rem; font-weight: 700; letter-spacing: 0.1em; }
+
+/* Mensajes */
+.pestanas-personal { gap: 0.3rem; border-bottom: 1px solid var(--linea); }
+.pestanas-personal button { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-weight: 600; }
+.pestanas-personal button.activa { border-bottom-color: var(--marca); color: var(--marca); }
+.texto-email { white-space: pre-wrap; font-family: inherit; margin: 0; padding: 0.8rem; background: var(--fondo); border-radius: var(--radio); }
+.vista-previa:empty { display: none; }
