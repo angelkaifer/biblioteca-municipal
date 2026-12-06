@@ -59,3 +59,5 @@ html.letra-grande .cabecera #letra { background: light-dark(#fff, #0f1220); colo
 .aviso-inactividad h2 { font-size: 2rem; margin: 0; }
 .aviso-inactividad strong { font-size: 1.6rem; }
 .aviso-inactividad button { justify-content: center; text-align: center; }
+.actividad { display: grid; gap: 0.35rem; align-content: start; }
+.actividad .titulo { font-size: 1.15rem; }

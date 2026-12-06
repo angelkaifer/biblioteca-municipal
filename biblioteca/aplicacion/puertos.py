@@ -21,6 +21,7 @@ from enum import Enum
 from types import TracebackType
 from typing import Protocol, runtime_checkable
 
+from ..dominio.actividades import Actividad, Inscripcion, Valoracion
 from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
 from ..dominio.fidelidad import AjustesFidelidad, MovimientoPuntos
@@ -563,6 +564,170 @@ class RepositorioFidelidad(Protocol):
         ...
 
 
+class RepositorioActividades(Protocol):
+    """Actividades, sus inscripciones y sus valoraciones."""
+
+    def agregar(self, actividad: Actividad) -> None:
+        """Guarda una actividad nueva y le asigna id.
+
+        Args:
+            actividad: Actividad sin id.
+        """
+        ...
+
+    def obtener(self, id_actividad: int) -> Actividad | None:
+        """Busca una actividad.
+
+        Args:
+            id_actividad: Id.
+
+        Returns:
+            La actividad, o None si no existe.
+        """
+        ...
+
+    def entre(self, desde: datetime | None = None, hasta: datetime | None = None, *, al_reves: bool = False,
+              saltar: int = 0, limite: int | None = None) -> tuple[Actividad, ...]:
+        """Actividades que empiezan en un intervalo, ordenadas por comienzo.
+
+        Args:
+            desde: Comienzo mínimo (incluido). None = sin mínimo.
+            hasta: Comienzo máximo (excluido). None = sin máximo.
+            al_reves: True para la más reciente primero.
+            saltar: Cuántas saltar (paginación).
+            limite: Cuántas como mucho. None = todas.
+
+        Returns:
+            Las actividades.
+        """
+        ...
+
+    def contar_entre(self, desde: datetime | None = None, hasta: datetime | None = None) -> int:
+        """Cuántas actividades empiezan en el intervalo (ver ``entre``).
+
+        Args:
+            desde: Comienzo mínimo (incluido).
+            hasta: Comienzo máximo (excluido).
+
+        Returns:
+            El número.
+        """
+        ...
+
+    def canceladas_desde(self, instante: datetime) -> tuple[Actividad, ...]:
+        """Actividades canceladas en ese instante o después.
+
+        Args:
+            instante: Desde cuándo.
+
+        Returns:
+            Las actividades.
+        """
+        ...
+
+    def categorias(self) -> tuple[str, ...]:
+        """Categorías usadas, por orden alfabético (para proponerlas al crear otra).
+
+        Returns:
+            Las categorías.
+        """
+        ...
+
+    def agregar_inscripcion(self, inscripcion: Inscripcion) -> None:
+        """Guarda una inscripción nueva y le asigna id.
+
+        Args:
+            inscripcion: Inscripción sin id.
+        """
+        ...
+
+    def inscripcion(self, id_inscripcion: int) -> Inscripcion | None:
+        """Busca una inscripción por id.
+
+        Args:
+            id_inscripcion: Id.
+
+        Returns:
+            La inscripción, o None.
+        """
+        ...
+
+    def inscripcion_de(self, id_actividad: int, id_socio: int) -> Inscripcion | None:
+        """La inscripción de un socio en una actividad (una como mucho, de cualquier estado).
+
+        Args:
+            id_actividad: Id de la actividad.
+            id_socio: Id del socio.
+
+        Returns:
+            La inscripción, o None si nunca se apuntó.
+        """
+        ...
+
+    def inscripciones(self, id_actividad: int) -> tuple[Inscripcion, ...]:
+        """Inscripciones de una actividad, por orden de llegada (creada, id).
+
+        Args:
+            id_actividad: Id de la actividad.
+
+        Returns:
+            Todas, de cualquier estado.
+        """
+        ...
+
+    def inscripciones_de_socio(self, id_socio: int) -> tuple[Inscripcion, ...]:
+        """Inscripciones de un socio, por comienzo de la actividad.
+
+        Args:
+            id_socio: Id del socio.
+
+        Returns:
+            Todas, de cualquier estado.
+        """
+        ...
+
+    def con_plaza_desde(self, instante: datetime) -> tuple[Inscripcion, ...]:
+        """Inscripciones que tienen plaza desde ese instante o después (para avisar).
+
+        Args:
+            instante: Desde cuándo.
+
+        Returns:
+            Las inscripciones, por momento de la plaza.
+        """
+        ...
+
+    def agregar_valoracion(self, valoracion: Valoracion) -> None:
+        """Guarda una valoración.
+
+        Args:
+            valoracion: Valoración nueva (una por inscripción).
+        """
+        ...
+
+    def valoracion_de(self, id_inscripcion: int) -> Valoracion | None:
+        """La valoración de una inscripción.
+
+        Args:
+            id_inscripcion: Id de la inscripción.
+
+        Returns:
+            La valoración, o None si no valoró.
+        """
+        ...
+
+    def valoraciones(self, id_actividad: int | None = None) -> tuple[Valoracion, ...]:
+        """Valoraciones de una actividad, o de todas.
+
+        Args:
+            id_actividad: Id de la actividad; None = todas.
+
+        Returns:
+            Las valoraciones, de la más antigua a la más reciente.
+        """
+        ...
+
+
 class RepositorioCuentas(Protocol):
     """Cuentas de acceso (bibliotecarios y socios)."""
 
@@ -838,6 +1003,7 @@ class UnidadDeTrabajo(Protocol):
     avisos: RepositorioAvisos
     pagos: RepositorioPagos
     fidelidad: RepositorioFidelidad
+    actividades: RepositorioActividades
     cuentas: RepositorioCuentas
     codigos_acceso: RepositorioCodigosAcceso
     notificaciones: RepositorioNotificaciones

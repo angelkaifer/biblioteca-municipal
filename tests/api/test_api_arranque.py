@@ -91,7 +91,7 @@ def test_sembrar_demo_en_base_vacia_y_no_repetir(base, monkeypatch):
     # Préstamos abiertos: Quijote (Luis, con retraso), Cien años (Ana), El principito (Leo).
     # Alien vuelve con Eva en la cola, pero Eva debe dinero: se le aparta con aviso.
     assert (resumen.secciones, resumen.obras, resumen.ejemplares, resumen.socios, resumen.prestamos_abiertos,
-            resumen.avisos) == (8, 20, 30, 6, 3, 1)
+            resumen.avisos, resumen.actividades) == (8, 20, 30, 6, 3, 1, 5)
     motor = crear_motor(base)
     uow = UnidadDeTrabajoSql(motor)
     try:
@@ -101,6 +101,9 @@ def test_sembrar_demo_en_base_vacia_y_no_repetir(base, monkeypatch):
         assert uow.cuentas.por_email("ana@ejemplo.es") is None  # Sin cuentas ni contraseñas fijas.
         assert bib.obtener_ejemplar("BH-0001").ubicacion == "5 HAW bre"
         assert bib.obtener_seccion("5").nombre == "Ciencias"
+        # La tertulia de hace una semana: Ana vino (+20) y la valoró (+5).
+        ana = bib.buscar_socio_por_documento("12345678Z")
+        assert [m.motivo.name for m in bib.movimientos_de(ana)][-2:] == ["ASISTENCIA", "VALORACION"]
     finally:
         uow.cerrar()
         motor.dispose()
