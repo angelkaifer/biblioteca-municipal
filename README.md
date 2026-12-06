@@ -143,7 +143,7 @@ python -m venv .venv                              # solo la primera vez
 python -m pip install -r requirements-dev.txt     # dependencias + pytest + httpx
 python main.py                                    # demo de consola sobre una base SQLite temporal
 python main.py demo.db                            # demo guardando la base en demo.db
-python -m pytest -q                               # 621 pruebas (reglas en memoria; la API, sobre SQLite)
+python -m pytest -q                               # 626 pruebas (reglas en memoria; la API, sobre SQLite)
 python -m pytest -q --almacen sqlite              # las mismas pruebas con las reglas sobre SQLite
 # Sobre Postgres: cada prueba trabaja en un esquema propio que se borra al terminar.
 # BIBLIOTECA_PRUEBAS_POSTGRES=postgresql+psycopg://USUARIO:CLAVE@localhost:5432/biblioteca_pruebas
@@ -176,6 +176,10 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > `suscripciones_push`, y añade `recordatorios` a los socios (todos empiezan con `true`). No cambia datos
 > existentes; aun así, copia antes el `.db` (o `pg_dump`). `alembic downgrade 0004` la deshace y **borra el
 > registro de avisos, los textos personalizados y los dispositivos suscritos**.
+
+> La migración **0006** añade `prestamos.desde_lista` (préstamos hechos solos al primero de la lista de espera)
+> y el aviso «Préstamo desde la lista de espera». Copia antes la base. `alembic downgrade 0005` la deshace y
+> borra los avisos y textos de ese tipo.
 
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.

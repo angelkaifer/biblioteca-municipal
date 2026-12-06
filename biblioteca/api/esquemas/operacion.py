@@ -41,6 +41,7 @@ class PrestamoSalida(Esquema):
     fecha_salida: date
     fecha_limite: date
     renovado: bool
+    desde_lista: bool = Field(description="Prestado solo al quedar libre, por ser el primero de la lista de espera")
     fecha_devolucion: date | None
     estado_al_devolver: nombres(EstadoFisico) | None  # type: ignore[valid-type]
     cargo: Dinero | None = Field(description="Multa o reposición cobrada al devolver")
@@ -61,7 +62,7 @@ class PrestamoSalida(Esquema):
         estado = prestamo.estado_al_devolver
         return cls(codigo_barras=prestamo.ejemplar.codigo_barras, obra_id=prestamo.obra.id,
                    titulo=prestamo.obra.titulo, socio_id=prestamo.socio.id, fecha_salida=prestamo.fecha_salida,
-                   fecha_limite=prestamo.fecha_limite, renovado=prestamo.renovado,
+                   fecha_limite=prestamo.fecha_limite, renovado=prestamo.renovado, desde_lista=prestamo.desde_lista,
                    fecha_devolucion=prestamo.fecha_devolucion, estado_al_devolver=None if estado is None else estado.name,
                    cargo=prestamo.multa, motivo_no_renovar=motivo_no_renovar)
 

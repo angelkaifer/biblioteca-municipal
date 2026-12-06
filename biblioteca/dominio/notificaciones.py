@@ -48,6 +48,7 @@ class TipoAviso(Enum):
     VENCE_PRONTO = ("Préstamo que vence pronto", True, ("titulo", "fecha_limite", "dias"))
     RETRASO = ("Préstamo vencido", False, ("titulo", "fecha_limite", "dias_retraso", "multa"))
     COPIA_APARTADA = ("Copia apartada para recoger", False, ("titulo", "fecha_limite", "dias"))
+    PRESTADA_DE_LISTA = ("Préstamo desde la lista de espera", False, ("titulo", "fecha_limite", "dias"))
     RECOGER_MANANA = ("Mañana acaba el plazo para recoger", True, ("titulo", "fecha_limite"))
     CARGO = ("Cargo al devolver", False, ("titulo", "importe", "motivo"))
     CODIGO_ACCESO = ("Código de acceso", False, ("codigo", "caduca"))
@@ -487,6 +488,15 @@ TEXTOS_POR_DEFECTO: Mapping[TipoAviso, tuple[str, str, str]] = MappingProxyType(
         "Si ya no la quieres, puedes renunciar desde Mi biblioteca para que pase al siguiente:\n"
         "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
         "Te hemos apartado «{titulo}». Recógela antes del {fecha_limite}.",
+    ),
+    TipoAviso.PRESTADA_DE_LISTA: (
+        "Ya tienes «{titulo}»: te lo hemos prestado",
+        "Hola, {nombre}:\n\nHa quedado libre una copia de «{titulo}» y, como eras el primero de la lista de espera, "
+        "ya está prestada a tu nombre. Pasa a recogerla al mostrador con tu carnet.\n\n"
+        "El plazo de {dias} días ya ha empezado: hay que devolverla antes del {fecha_limite}. "
+        "Si ya no la quieres, devuélvela cuanto antes para que pase al siguiente.\n\n"
+        "Tienes el detalle en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+        "Ya tienes «{titulo}»: recógelo en el mostrador. Devuélvelo antes del {fecha_limite}.",
     ),
     TipoAviso.RECOGER_MANANA: (
         "Mañana acaba el plazo para recoger «{titulo}»",
