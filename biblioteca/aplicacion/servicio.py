@@ -20,6 +20,7 @@ from ..dominio.condiciones import Condiciones, PoliticaPorTipo, PoliticaSocio
 from ..dominio.contacto import Contacto, Direccion
 from ..dominio.ejemplares import Ejemplar, EstadoFisico
 from ..dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
+from ..dominio.fidelidad import AjustesFidelidad, MotivoPuntos, MovimientoPuntos, PoliticaFidelidad, Puntuacion
 from ..dominio.historico import Historico
 from ..dominio.identificadores import Documento
 from ..dominio.obras import Obra
@@ -73,7 +74,8 @@ class Biblioteca:
         uow: Almacén de datos (unidad de trabajo). Quien crea la Biblioteca decide cuál:
             en memoria, SQLite, Postgres...
         politica: Quién decide las condiciones de cada socio (límite de préstamos y
-            renovaciones). Por defecto, por tipo de socio.
+            renovaciones). Por defecto, las de su tipo de socio más los beneficios de su
+            nivel en el plan de fidelidad.
 
     Raises:
         TypeError: Si algún argumento no es del tipo esperado.
@@ -87,8 +89,9 @@ class Biblioteca:
         self.direccion = direccion
         # Se recibe, no se crea: así la aplicación no depende de ningún almacén concreto.
         self._uow = validar_tipo(uow, UnidadDeTrabajo, "La unidad de trabajo")
-        # Igual con las condiciones: un plan de membresía será otra política, sin tocar las reglas.
-        self._politica = validar_tipo(politica or PoliticaPorTipo(), PoliticaSocio, "La política")
+        # Igual con las condiciones: el plan de fidelidad envuelve la política de siempre, sin tocar las reglas.
+        self._politica = validar_tipo(politica or PoliticaFidelidad(PoliticaPorTipo(), self._puntuacion),
+                                      PoliticaSocio, "La política")
 
     # --- datos de la biblioteca ---
     @property
@@ -1001,11 +1004,14 @@ class Biblioteca:
             if aviso is not None:
                 # Se la lleva quien la tenía apartada: aceptada y recogida a la vez si aún no había aceptado.
                 self._uow.avisos.quitar(ejemplar.codigo_barras)
-            return self._registrar_prestamo(socio, ejemplar, fecha, desde_lista=aviso is not None)
+            prestamo = self._registrar_prestamo(socio, ejemplar, fecha, desde_lista=aviso is not None)
+            if aviso is not None:
+                self._sumar_puntos(MotivoPuntos.RESERVA, prestamo, fecha)
+            return prestamo
 
-    # --- renovar una sola vez ---
+    # --- renovar (cuántas veces lo deciden las condiciones del socio) ---
     def renovar(self, ejemplar: Ejemplar, fecha: date | None = None) -> Prestamo:
-        """Suma otro plazo al préstamo abierto de esa copia. Solo una vez por préstamo.
+        """Suma otro plazo al préstamo abierto de esa copia, si le quedan renovaciones.
 
         Args:
             ejemplar: Copia prestada.
@@ -1017,7 +1023,7 @@ class Biblioteca:
         Raises:
             TypeError: Si algún argumento no es del tipo esperado.
             ValueError: Si la copia no está prestada, su obra tiene lista de espera, el
-                socio tiene impedimentos o el préstamo ya se renovó o ha vencido.
+                socio tiene impedimentos o el préstamo agotó sus renovaciones o ha vencido.
         """
         fecha = fecha_o_hoy(fecha)
         self._comprobar_ejemplar(ejemplar)
@@ -1025,8 +1031,9 @@ class Biblioteca:
         if prestamo is None:
             raise ReglaIncumplida(f"{ejemplar} no está prestado")
         self._exigir(self.motivo_para_no_renovar(prestamo, fecha))
+        permitidas = self._politica.condiciones(prestamo.socio, fecha).renovaciones
         with self._uow:
-            prestamo.renovar(fecha)  # Valida (cerrado, ya renovado, vencido) antes de modificar.
+            prestamo.renovar(fecha, permitidas)  # Valida (cerrado, agotadas, vencido) antes de modificar.
         return prestamo
 
     def motivo_para_no_renovar(self, prestamo: Prestamo, fecha: date | None = None) -> str | None:
@@ -1045,11 +1052,10 @@ class Biblioteca:
         validar_tipo(prestamo, Prestamo, "El préstamo")
         fecha = fecha_o_hoy(fecha)
         try:
-            prestamo.validar_renovacion(fecha)  # cerrado, ya renovado, vencido
+            # cerrado, sin renovaciones o agotadas, vencido
+            prestamo.validar_renovacion(fecha, self._politica.condiciones(prestamo.socio, fecha).renovaciones)
         except ValueError as error:
             return str(error)
-        if self._politica.condiciones(prestamo.socio, fecha).renovaciones < 1:
-            return f"Las condiciones de {prestamo.socio.nombre_completo} no permiten renovar"
         # Decisión: si alguien espera la obra, renovar le quitaría el turno.
         if self._uow.esperas.en_cola(prestamo.ejemplar.obra.id):
             return f"'{prestamo.ejemplar.obra.titulo}' tiene socios en lista de espera"
@@ -1205,7 +1211,9 @@ class Biblioteca:
         """
         fecha = fecha_o_hoy(fecha)
         aviso = self._aviso_de(socio, ejemplar, fecha)
-        aceptado = aviso.aceptar(fecha, self.plazos_reserva.dias_para_recoger)  # Valida antes de tocar nada.
+        # Su nivel puede darle días extra para recogerla (si no tiene impedimentos).
+        dias = self.plazos_reserva.dias_para_recoger + self._politica.condiciones(socio, fecha).dias_extra_recoger
+        aceptado = aviso.aceptar(fecha, dias)  # Valida antes de tocar nada.
         with self._uow:
             self._uow.avisos.quitar(ejemplar.codigo_barras)
             self._uow.avisos.agregar(aceptado)
@@ -1335,9 +1343,83 @@ class Biblioteca:
             ejemplar.estado_fisico = prestamo.estado_al_devolver
             if cargo > 0:
                 prestamo.socio.cargar_multa(cargo)
+            elif prestamo.retraso() == 0:
+                self._sumar_puntos(MotivoPuntos.DEVOLUCION, prestamo, fecha)
             if ejemplar.prestable:
                 self._ofrecer_al_siguiente(ejemplar, fecha)
         return prestamo
+
+    # --- plan de fidelidad ---
+    def _sumar_puntos(self, motivo: MotivoPuntos, prestamo: Prestamo, fecha: date) -> None:
+        """Apunta los puntos de uso de un préstamo, dentro de la transacción que los produce."""
+        puntos = self._uow.fidelidad.ajustes().puntos_por(motivo)
+        if puntos > 0:  # 0 = la biblioteca no da puntos por ese motivo.
+            self._uow.fidelidad.agregar(MovimientoPuntos(prestamo.socio, fecha, motivo, puntos, prestamo))
+
+    def _puntuacion(self, socio: Socio, fecha: date) -> Puntuacion:
+        """Puntuación sin comprobaciones (la usa la política de condiciones)."""
+        ajustes = self._uow.fidelidad.ajustes()
+        return ajustes.puntuacion(socio, self._uow.fidelidad.de_socio(socio.id, ajustes.inicio_uso(fecha)), fecha)
+
+    def puntuacion(self, socio: Socio, fecha: date | None = None) -> Puntuacion:
+        """Puntuación y nivel del socio en el plan de fidelidad: antigüedad más uso reciente.
+
+        Args:
+            socio: Socio registrado.
+            fecha: Día del cálculo. Por defecto, hoy en Madrid.
+
+        Returns:
+            Su puntuación, nivel, siguiente nivel y sellos por años.
+
+        Raises:
+            TypeError: Si el socio no es un Socio.
+            NoEncontrado: Si no está registrado.
+        """
+        self._comprobar_socio(socio)
+        return self._puntuacion(socio, fecha_o_hoy(fecha))
+
+    def movimientos_de(self, socio: Socio, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
+        """Apuntes de puntos de uso del socio.
+
+        Args:
+            socio: Socio registrado.
+            desde: Solo los de ese día en adelante. None = todos.
+
+        Returns:
+            Sus apuntes, del más antiguo al más reciente.
+
+        Raises:
+            TypeError: Si el socio no es un Socio o `desde` no es una fecha.
+            NoEncontrado: Si no está registrado.
+        """
+        self._comprobar_socio(socio)
+        desde = validar_opcional(desde, validar_fecha, "La fecha")
+        return self._uow.fidelidad.de_socio(socio.id, desde)
+
+    @property
+    def ajustes_fidelidad(self) -> AjustesFidelidad:
+        """Reglas del plan de fidelidad: puntos, topes y niveles (datos de la biblioteca)."""
+        return self._uow.fidelidad.ajustes()
+
+    def cambiar_fidelidad(self, **cambios: Any) -> AjustesFidelidad:
+        """Cambia las reglas del plan de fidelidad. Se aplican al momento a todos los socios.
+
+        Los apuntes ya hechos conservan sus puntos; las nuevas cantidades valen para los siguientes.
+
+        Args:
+            **cambios: Cualquier campo de ``AjustesFidelidad.CAMPOS_EDITABLES``.
+
+        Returns:
+            Las reglas nuevas.
+
+        Raises:
+            TypeError: Si algún valor no es del tipo esperado.
+            ValueError: Si no hay cambios, algún campo no existe o algún valor no es válido.
+        """
+        with self._uow:
+            ajustes = self._uow.fidelidad.ajustes()
+            ajustes.editar(**cambios)
+        return ajustes
 
     @property
     def historico(self) -> Historico:

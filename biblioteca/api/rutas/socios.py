@@ -13,6 +13,7 @@ from ...dominio.obras import Audiovisual, Libro, Revista
 from ..dependencias import Avisos, Bib, Bibliotecario, CuentaActual, Cuentas, exigir_propio
 from ..esquemas.auth import CodigoAccesoEntrada, CodigoAccesoSalida
 from ..esquemas.comunes import PaginaSalida, errores
+from ..esquemas.fidelidad import PuntuacionSalida
 from ..esquemas.operacion import AvisoSalida, PagoCrear, PagoSalida, PrestamoSalida
 from ..esquemas.socios import (
     CondicionesSalida,
@@ -164,7 +165,17 @@ def condiciones_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual) 
     return CondicionesSalida(limite_prestamos=condiciones.limite_prestamos,
                              prestamos_abiertos=len(biblioteca.prestamos_activos_de(socio)),
                              renovaciones=condiciones.renovaciones, dias_para_aceptar=plazos.dias_para_aceptar,
-                             dias_para_recoger=plazos.dias_para_recoger, motivo=condiciones.motivo, plazos=PLAZOS)
+                             dias_para_recoger=plazos.dias_para_recoger + condiciones.dias_extra_recoger, motivo=condiciones.motivo,
+                             nivel=condiciones.nivel, plazos=PLAZOS)
+
+
+@router.get("/{id_socio}/fidelidad", response_model=PuntuacionSalida, responses=errores(401, 403, 404))
+def fidelidad_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual) -> PuntuacionSalida:
+    """Nivel del socio en el plan de fidelidad: puntos por antigüedad y por uso, sellos y apuntes recientes."""
+    socio = biblioteca.obtener_socio(id_socio)
+    exigir_propio(cuenta, socio)
+    puntuacion = biblioteca.puntuacion(socio)
+    return PuntuacionSalida.desde(puntuacion, biblioteca.movimientos_de(socio, puntuacion.uso_desde))
 
 
 @router.patch("/{id_socio}/contacto", response_model=SocioSalida, responses=errores(401, 403, 404, 422))

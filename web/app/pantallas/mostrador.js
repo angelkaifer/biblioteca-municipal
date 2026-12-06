@@ -119,7 +119,8 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
           poner(zonaSocio, h("div.mensaje.aviso", null, "No hay ningún socio con ese carnet o documento."));
           return;
         }
-        const activos = (await api.get(`/socios/${socio.id}/prestamos`, { activos: true })).length;
+        const [condiciones, nivel] = await Promise.all([
+          api.get(`/socios/${socio.id}/condiciones`), api.get(`/socios/${socio.id}/fidelidad`)]);
         const prestar = boton("Prestar", async () => {
           try {
             const prestamo = await api.post("/prestamos", { socio_id: socio.id, codigo_barras: copia.codigo_barras });
@@ -133,7 +134,7 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
             })) : null);
           }
         }, "primario");
-        poner(zonaSocio, resumenSocio(socio, activos, ctx.ir), h("div.acciones", null, prestar));
+        poner(zonaSocio, resumenSocio(socio, condiciones, nivel, ctx.ir), h("div.acciones", null, prestar));
         prestar.focus();
       } catch (error) {
         poner(zonaSocio, cajaError(error));
@@ -168,7 +169,7 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
         h("dt", null, "A"), h("dd", null, h("button.enlace", { type: "button", onclick: () => ctx.ir(`/socios/${p.socio_id}`) }, p.socio_nombre)),
         h("dt", null, "Desde"), h("dd", null, fecha(p.fecha_salida)),
         h("dt", null, "Vence"), h("dd", null, `${fecha(p.fecha_limite)} `, chapa(plazo.texto, plazo.clase)),
-        h("dt", null, "Renovado"), h("dd", null, p.renovado ? "Sí (ya no se puede renovar)" : "No")),
+        h("dt", null, "Renovaciones"), h("dd", null, p.renovaciones ? String(p.renovaciones) : "Ninguna")),
       cargo ? h("div.mensaje.aviso", null,
         `Cargo si se devuelve hoy: ${euros(cargo.multa)} (${cargo.dias} días × ${euros(cargo.porDia)}, con tope en el valor de la copia).`) : null,
       h("div.acciones", null,
