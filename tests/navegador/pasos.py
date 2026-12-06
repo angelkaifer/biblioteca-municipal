@@ -33,3 +33,16 @@ def entrar(pagina: Page, servidor: str) -> None:
     capturar(pagina, "01-entrar")
     pagina.get_by_role("button", name="Entrar").click()
     expect(pagina.get_by_role("heading", name="Mostrador")).to_be_visible()
+
+
+def pestana(pagina: Page, nombre: str) -> None:
+    """Abre una pestaña del portal del socio."""
+    pagina.get_by_role("navigation", name="Secciones").get_by_role("link", name=nombre).click()
+
+
+def entrar_socio(pagina: Page, servidor: str, email: str, clave: str) -> None:
+    """Entra en el portal del socio con email y contraseña."""
+    pagina.goto(f"{servidor}/mi/")
+    pagina.get_by_label("Email", exact=True).fill(email)
+    pagina.get_by_label("Contraseña", exact=True).fill(clave)
+    pagina.get_by_role("button", name="Entrar").click()

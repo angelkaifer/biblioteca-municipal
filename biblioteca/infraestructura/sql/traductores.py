@@ -13,6 +13,15 @@ from typing import Any, Mapping
 from ...dominio.contacto import Contacto, Direccion
 from ...dominio.cuentas import CodigoAcceso, Cuenta, Rol
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
+from ...dominio.notificaciones import (
+    AjustesAvisos,
+    Canal,
+    EstadoAviso,
+    Notificacion,
+    PlantillaAviso,
+    SuscripcionPush,
+    TipoAviso,
+)
 from ...dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Obra, Revista, RolAutoria
 from ...dominio.pagos import Pago
 from ...dominio.prestamos import Prestamo
@@ -203,6 +212,7 @@ def fila_socio(socio: Socio) -> Fila:
         "dir_provincia": direccion.provincia if direccion else None,
         "fecha_alta": socio.fecha_alta, "caducidad_carnet": socio.caducidad_carnet, "estado": socio.estado.name,
         "suspendido_hasta": socio.suspendido_hasta, "multas_pendientes_cent": a_centimos(socio.multas_pendientes),
+        "recordatorios": socio.recordatorios,
     }
 
 
@@ -230,6 +240,7 @@ def socio_desde(fila: Mapping[str, Any]) -> Socio:
         socio.suspender(fila["suspendido_hasta"])
     if fila["multas_pendientes_cent"]:
         socio.cargar_multa(a_euros(fila["multas_pendientes_cent"]))
+    socio.recordatorios = fila["recordatorios"]
     return socio
 
 
@@ -392,3 +403,122 @@ def codigo_acceso_desde(fila: Mapping[str, Any], socio: Socio, creado_por: Cuent
                                     creado_por, usado=_utc(fila["usado"]), anulado=fila["anulado"])
     codigo.asignar_id(fila["id"])
     return codigo
+
+
+# ===================== Avisos al socio =====================
+def fila_notificacion(notificacion: Notificacion) -> Fila:
+    """Fila de notificaciones (sin el id).
+
+    Args:
+        notificacion: Notificación.
+
+    Returns:
+        La fila, con los instantes en UTC y los datos como JSON.
+    """
+    return {"socio_id": notificacion.socio.id, "tipo": notificacion.tipo.name, "canal": notificacion.canal.name,
+            "clave": notificacion.clave, "datos": dict(notificacion.datos), "destino": notificacion.destino,
+            "creada": notificacion.creada, "estado": notificacion.estado.name, "intentos": notificacion.intentos,
+            "proximo_intento": notificacion.proximo_intento, "ultimo_error": notificacion.ultimo_error,
+            "enviada": notificacion.enviada}
+
+
+def notificacion_desde(fila: Mapping[str, Any], socio: Socio) -> Notificacion:
+    """Reconstruye una notificación.
+
+    Args:
+        fila: Fila de notificaciones.
+        socio: Su socio, ya cargado.
+
+    Returns:
+        La notificación, con su id.
+    """
+    notificacion = Notificacion.restaurar(
+        socio, TipoAviso[fila["tipo"]], Canal[fila["canal"]], fila["clave"], fila["datos"], fila["destino"],
+        _utc(fila["creada"]), estado=EstadoAviso[fila["estado"]], intentos=fila["intentos"],
+        proximo_intento=_utc(fila["proximo_intento"]), ultimo_error=fila["ultimo_error"],
+        enviada=_utc(fila["enviada"]))
+    notificacion.asignar_id(fila["id"])
+    return notificacion
+
+
+def fila_plantilla(plantilla: PlantillaAviso) -> Fila:
+    """Fila de plantillas_aviso.
+
+    Args:
+        plantilla: Plantilla.
+
+    Returns:
+        La fila.
+    """
+    return {"tipo": plantilla.tipo.name, "asunto": plantilla.asunto, "cuerpo": plantilla.cuerpo,
+            "texto_push": plantilla.texto_push, "activa": plantilla.activa}
+
+
+def plantilla_desde(fila: Mapping[str, Any]) -> PlantillaAviso:
+    """Reconstruye una plantilla.
+
+    Args:
+        fila: Fila de plantillas_aviso.
+
+    Returns:
+        La plantilla.
+    """
+    return PlantillaAviso(TipoAviso[fila["tipo"]], fila["asunto"], fila["cuerpo"], fila["texto_push"], fila["activa"])
+
+
+CAMPOS_AJUSTES = tuple(sorted(AjustesAvisos.CAMPOS_EDITABLES))
+
+
+def fila_ajustes(ajustes: AjustesAvisos) -> Fila:
+    """Fila (única, id 1) de ajustes_avisos.
+
+    Args:
+        ajustes: Ajustes.
+
+    Returns:
+        La fila.
+    """
+    return {"id": 1, "activo": ajustes.activo, "activo_desde": ajustes.activo_desde,
+            "ultima_diaria": ajustes.ultima_diaria} | {c: getattr(ajustes, c) for c in CAMPOS_AJUSTES}
+
+
+def ajustes_desde(fila: Mapping[str, Any]) -> AjustesAvisos:
+    """Reconstruye los ajustes.
+
+    Args:
+        fila: Fila de ajustes_avisos.
+
+    Returns:
+        Los ajustes.
+    """
+    return AjustesAvisos.restaurar(activo=fila["activo"], activo_desde=fila["activo_desde"],
+                                   ultima_diaria=fila["ultima_diaria"], **{c: fila[c] for c in CAMPOS_AJUSTES})
+
+
+def fila_suscripcion(suscripcion: SuscripcionPush) -> Fila:
+    """Fila de suscripciones_push (sin el id).
+
+    Args:
+        suscripcion: Suscripción.
+
+    Returns:
+        La fila.
+    """
+    return {"socio_id": suscripcion.socio.id, "endpoint": suscripcion.endpoint, "p256dh": suscripcion.p256dh,
+            "auth": suscripcion.auth, "dispositivo": suscripcion.dispositivo, "creada": suscripcion.creada}
+
+
+def suscripcion_desde(fila: Mapping[str, Any], socio: Socio) -> SuscripcionPush:
+    """Reconstruye una suscripción.
+
+    Args:
+        fila: Fila de suscripciones_push.
+        socio: Su socio, ya cargado.
+
+    Returns:
+        La suscripción, con su id.
+    """
+    suscripcion = SuscripcionPush(socio, fila["endpoint"], fila["p256dh"], fila["auth"], fila["dispositivo"],
+                                  _utc(fila["creada"]))
+    suscripcion.asignar_id(fila["id"])
+    return suscripcion

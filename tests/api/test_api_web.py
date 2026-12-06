@@ -38,6 +38,15 @@ def test_las_pantallas_se_sirven_con_cabeceras_de_seguridad(api):
     assert "javascript" in api.cliente.get("/app/app.js").headers["content-type"]
 
 
+def test_el_portal_se_puede_instalar_y_recibir_avisos(api):
+    manifiesto = api.cliente.get("/mi/manifest.json")
+    assert manifiesto.headers["content-type"].startswith("application/json")
+    assert manifiesto.json()["display"] == "standalone" and manifiesto.json()["scope"] == "/mi/"
+    sw = api.cliente.get("/mi/sw.js")
+    assert "javascript" in sw.headers["content-type"] and "notificationclick" in sw.text
+    assert api.cliente.get("/mi/icono-192.png").headers["content-type"] == "image/png"
+
+
 def test_la_politica_no_permite_scripts_ajenos_ni_en_linea(api):
     assert "script-src 'self';" in CSP_WEB and "unsafe-inline" not in CSP_WEB and "frame-ancestors 'none'" in CSP_WEB
 

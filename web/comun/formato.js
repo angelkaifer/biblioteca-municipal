@@ -20,6 +20,12 @@ export function euros(importe) {
   return EUROS.format(Number(importe));
 }
 
+/** Instante ISO → "06/12/2026, 14:30" en la hora de la biblioteca (Madrid), sea cual sea la del equipo. */
+export function fechaHora(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
+}
+
 /** Días entre dos fechas ISO (b - a), sin horas. */
 export function diasEntre(a, b) {
   const utc = (iso) => {

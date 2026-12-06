@@ -54,11 +54,19 @@ def test_la_migracion_se_puede_deshacer(url):
     motor.dispose()
 
 
+def _fila_socio_antigua(socio):
+    """Fila del socio tal como era antes de la migración 0005 (sin recordatorios)."""
+    fila = tr.fila_socio(socio)
+    del fila["recordatorios"]
+    return fila
+
+
 def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_deshacer(tmp_path):
     url = f.url_vacia(tmp_path)
     command.upgrade(_alembic(url), "0002")
     # Datos como los guardaba la versión anterior: ubicación en texto libre. Las demás tablas no
-    # cambian en 0003, así que sus filas se escriben con los traductores de hoy.
+    # cambian en 0003, así que sus filas se escriben con los traductores de hoy (sin las
+    # columnas que llegaron después).
     quijote, ana = f.libro(isbn=f.ISBN_QUIJOTE), f.socio("Ana")
     quijote.asignar_id(1)
     ana.asignar_id(1)
@@ -68,7 +76,7 @@ def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_desha
         filas = tr.filas_obra(quijote)
         c.execute(insert(t.obras).values(**filas["obras"]))
         c.execute(insert(t.metadata.tables[filas["detalle"][0]]).values(**filas["detalle"][1]))
-        c.execute(insert(t.socios).values(**tr.fila_socio(ana)))
+        c.execute(insert(t.socios).values(**_fila_socio_antigua(ana)))
         for codigo, ubicacion in copias.items():
             c.execute(text("INSERT INTO ejemplares (codigo_barras, obra_id, ubicacion, estado_fisico, solo_sala, "
                            "fecha_alta, valor_reposicion_cent, de_baja) VALUES (:codigo, 1, :ubicacion, 'BUENO', "

@@ -1,5 +1,5 @@
 /**
- * Mi cuenta: datos del carnet, contacto (email y teléfono), contraseña y salir.
+ * Mi cuenta: datos del carnet, contacto (email y teléfono), avisos, contraseña y salir.
  *
  * El nombre, el documento y la dirección se cambian en el mostrador, con el DNI delante.
  */
@@ -8,6 +8,7 @@ import { api, sesion } from "../../comun/api.js";
 import { TIPOS_SOCIO, euros, fecha, h, poner } from "../../comun/formato.js";
 import { avisar, campo, dialogoFormulario } from "../../comun/ui.js";
 import { tarjeta } from "./comunes.js";
+import { tarjetaAvisos } from "./avisos.js";
 import { tarjetaCondiciones } from "./inicio.js";
 
 function cambiarContacto(socio) {
@@ -40,9 +41,10 @@ function cambiarContrasena() {
 export async function mostrarCuenta(contenedor, ctx) {
   const id = ctx.socioId;
   const [socio, condiciones] = await Promise.all([api.get(`/socios/${id}`), api.get(`/socios/${id}/condiciones`)]);
+  const avisos = await tarjetaAvisos(socio, ctx);
   const c = socio.contacto;
   const deuda = Number(socio.multas_pendientes);
-  poner(contenedor, 
+  poner(contenedor,
     h("h1", null, "Mi cuenta"),
     tarjeta(`${socio.nombre} ${socio.apellidos}`,
       h("dl.datos", null,
@@ -59,6 +61,7 @@ export async function mostrarCuenta(contenedor, ctx) {
         onclick: () => cambiarContacto(socio).then((r) => { if (r) { avisar("Contacto actualizado"); ctx.recargar(); } }),
       }, "Cambiar email o teléfono")),
       h("p.suave", null, "Para cambiar tu nombre o tu dirección, pásate por el mostrador.")),
+    avisos,
     tarjeta("Multas y recibos",
       h("p", { clase: deuda > 0 ? "texto-mal" : "texto-ok" }, deuda > 0 ? `Debes ${euros(deuda)}` : "No debes nada."),
       h("a.enlace-flecha", { href: "#/multas" }, "Ver multas y recibos →")),
