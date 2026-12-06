@@ -257,7 +257,7 @@ def fila_prestamo(prestamo: Prestamo) -> Fila:
     return {
         "codigo_barras": prestamo.ejemplar.codigo_barras, "socio_id": prestamo.socio.id,
         "fecha_salida": prestamo.fecha_salida, "plazo_dias": prestamo.plazo, "fecha_limite": prestamo.fecha_limite,
-        "renovado": prestamo.renovado, "fecha_devolucion": prestamo.fecha_devolucion,
+        "renovado": prestamo.renovado, "desde_lista": prestamo.desde_lista, "fecha_devolucion": prestamo.fecha_devolucion,
         "multa_cent": None if prestamo.multa is None else a_centimos(prestamo.multa),
         "estado_al_devolver": None if prestamo.estado_al_devolver is None else prestamo.estado_al_devolver.name,
     }
@@ -279,7 +279,7 @@ def prestamo_desde(fila: Mapping[str, Any], ejemplar: Ejemplar, socio: Socio) ->
         ejemplar, socio, fila["fecha_salida"], plazo=fila["plazo_dias"], fecha_limite=fila["fecha_limite"],
         renovado=bool(fila["renovado"]), fecha_devolucion=fila["fecha_devolucion"],
         multa=None if fila["multa_cent"] is None else a_euros(fila["multa_cent"]),
-        estado_al_devolver=None if estado is None else EstadoFisico[estado],
+        estado_al_devolver=None if estado is None else EstadoFisico[estado], desde_lista=bool(fila["desde_lista"]),
     )
 
 

@@ -955,9 +955,9 @@ class Biblioteca:
         if motivo is not None:
             raise ReglaIncumplida(motivo)
 
-    def _registrar_prestamo(self, socio: Socio, ejemplar: Ejemplar, fecha: date) -> Prestamo:
+    def _registrar_prestamo(self, socio: Socio, ejemplar: Ejemplar, fecha: date, desde_lista: bool = False) -> Prestamo:
         """Único punto que modifica el estado al prestar (ya validado)."""
-        prestamo = Prestamo(ejemplar, socio, fecha)
+        prestamo = Prestamo(ejemplar, socio, fecha, desde_lista=desde_lista)
         self._uow.prestamos.agregar(prestamo)
         return prestamo
 
@@ -1257,7 +1257,7 @@ class Biblioteca:
             return
         motivo = self._motivo_para_no_prestar(socio, ejemplar.obra, fecha)
         if motivo is None:
-            self._registrar_prestamo(socio, ejemplar, fecha)
+            self._registrar_prestamo(socio, ejemplar, fecha, desde_lista=True)
         else:
             dias = self._politica.condiciones(socio, fecha).dias_para_recoger
             self._uow.avisos.agregar(AvisoReserva(ejemplar, socio, fecha, motivo, dias_para_decidir=dias))

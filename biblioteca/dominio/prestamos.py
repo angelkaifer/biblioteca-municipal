@@ -26,12 +26,14 @@ class Prestamo:
         ejemplar: Copia que se presta.
         socio: Socio que se la lleva.
         fecha_salida: Día del préstamo; None para hoy en Madrid.
+        desde_lista: True si se hizo solo al quedar libre la copia, para el primero de la lista de
+            espera (el socio no estaba en el mostrador: hay que avisarle).
 
     Raises:
         TypeError: Si algún argumento no es del tipo esperado.
     """
 
-    def __init__(self, ejemplar: Ejemplar, socio: Socio, fecha_salida: date) -> None:
+    def __init__(self, ejemplar: Ejemplar, socio: Socio, fecha_salida: date, *, desde_lista: bool = False) -> None:
         self._ejemplar = validar_tipo(ejemplar, Ejemplar, "El ejemplar")
         self._socio = validar_tipo(socio, Socio, "El socio")
         self._fecha_salida = fecha_o_hoy(fecha_salida)
@@ -42,6 +44,7 @@ class Prestamo:
         self._multa: Decimal | None = None
         self._estado_al_devolver: EstadoFisico | None = None
         self._renovado = False  # Solo se permite una renovación.
+        self._desde_lista = validar_tipo(desde_lista, bool, "Desde la lista")
 
     @classmethod
     def restaurar(
@@ -56,6 +59,7 @@ class Prestamo:
         fecha_devolucion: date | None,
         multa: Decimal | None,
         estado_al_devolver: EstadoFisico | None,
+        desde_lista: bool = False,
     ) -> Prestamo:
         """Reconstruye un préstamo guardado, con su estado tal como quedó.
 
@@ -72,6 +76,7 @@ class Prestamo:
             fecha_devolucion: Día de devolución, o None si sigue abierto.
             multa: Cargo fijado al cerrar, o None si sigue abierto.
             estado_al_devolver: Estado al devolver, o None si sigue abierto.
+            desde_lista: Si se hizo solo desde la lista de espera.
 
         Returns:
             El préstamo reconstruido.
@@ -81,7 +86,7 @@ class Prestamo:
             ValueError: Si los datos no son coherentes (fechas anteriores a la salida,
                 cargo negativo o datos de cierre incompletos).
         """
-        prestamo = cls(ejemplar, socio, fecha_salida)
+        prestamo = cls(ejemplar, socio, fecha_salida, desde_lista=desde_lista)
         plazo = validar_entero(plazo, "El plazo", minimo=1)
         fecha_limite = validar_fecha(fecha_limite, "La fecha límite")
         if fecha_limite < prestamo._fecha_salida:
@@ -103,6 +108,11 @@ class Prestamo:
         prestamo._multa = multa
         prestamo._estado_al_devolver = estado_al_devolver
         return prestamo
+
+    @property
+    def desde_lista(self) -> bool:
+        """True si se prestó solo, al quedar libre la copia, al primero de la lista de espera."""
+        return self._desde_lista
 
     @property
     def plazo(self) -> int:

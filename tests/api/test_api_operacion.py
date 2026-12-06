@@ -18,7 +18,7 @@ def test_prestar_con_fechas_del_servidor(api):
     # Hoy 10/03/2026 + 21 días de plazo de un libro = 31/03/2026.
     assert respuesta.json() == {
         "codigo_barras": "QJ-0001", "obra_id": api.id_quijote, "titulo": "Don Quijote de la Mancha",
-        "socio_id": api.id_ana, "fecha_salida": "2026-03-10", "fecha_limite": "2026-03-31", "renovado": False,
+        "socio_id": api.id_ana, "fecha_salida": "2026-03-10", "fecha_limite": "2026-03-31", "renovado": False, "desde_lista": False,
         "fecha_devolucion": None, "estado_al_devolver": None, "cargo": None, "motivo_no_renovar": None,
     }
 
