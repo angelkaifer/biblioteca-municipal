@@ -13,7 +13,7 @@ from typing import Any, TypeVar
 
 from .validaciones import validar_texto, validar_tipo
 
-I = TypeVar("I")
+T = TypeVar("T")
 
 
 def _normalizar(valor: Any, campo: str) -> str:
@@ -33,7 +33,7 @@ def _validar_ean13(codigo: str, campo: str) -> None:
         raise ValueError(f"{campo} {codigo} tiene el dígito de control incorrecto")
 
 
-def como_identificador(valor: Any, clase: type[I], campo: str) -> I:
+def como_identificador(valor: Any, clase: type[T], campo: str) -> T:
     """Convierte un texto en identificador, o devuelve el identificador tal cual.
 
     Permite escribir Libro(isbn="978...") sin construir antes el Isbn.

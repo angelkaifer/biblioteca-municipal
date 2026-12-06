@@ -26,7 +26,6 @@ from ..dominio.reservas import AvisoReserva
 from ..dominio.secciones import Seccion
 from ..dominio.socios import Socio
 
-
 T = TypeVar("T")
 
 

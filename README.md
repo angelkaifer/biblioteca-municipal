@@ -137,8 +137,12 @@ python -m venv .venv                              # solo la primera vez
 python -m pip install -r requirements-dev.txt     # dependencias + pytest + httpx
 python main.py                                    # demo de consola sobre una base SQLite temporal
 python main.py demo.db                            # demo guardando la base en demo.db
-python -m pytest -q tests                         # 425 pruebas (reglas en memoria; la API, sobre SQLite)
-python -m pytest -q tests --almacen sqlite        # las mismas pruebas con las reglas sobre SQLite
+python -m pytest -q                               # 425 pruebas (reglas en memoria; la API, sobre SQLite)
+python -m pytest -q --almacen sqlite              # las mismas pruebas con las reglas sobre SQLite
+# Sobre Postgres: cada prueba trabaja en un esquema propio que se borra al terminar.
+# BIBLIOTECA_PRUEBAS_POSTGRES=postgresql+psycopg://USUARIO:CLAVE@localhost:5432/biblioteca_pruebas
+python -m pytest -q --almacen postgres
+ruff check .                                      # estilo y errores (reglas en pyproject.toml)
 ```
 
 ## Base de datos
@@ -211,6 +215,55 @@ uvicorn biblioteca.api.app:create_app --factory --reload
 > cámbialo: invalida todas las sesiones). Sirve la API detrás de HTTPS. No uses `--reload` y no la ejecutes como
 > root. El límite de peticiones es por proceso: con varios procesos o detrás de un proxy, ponlo también en el proxy
 > y arranca uvicorn con `--proxy-headers --forwarded-allow-ips=<IP del proxy>` para ver la IP real del cliente.
+
+## Docker
+
+`compose.yaml` levanta tres servicios: **db** (Postgres 18, sin puerto hacia fuera), **migrar** (aplica
+`alembic upgrade head` y termina) y **api** (la API con la interfaz web, en `http://127.0.0.1:8000/`).
+La API arranca solo cuando la base está sana y la migración ha terminado bien.
+
+```bash
+cp .env.example .env            # Windows: copy .env.example .env
+# Rellena en .env POSTGRES_PASSWORD, BIBLIOTECA_APP_CLAVE y BIBLIOTECA_JWT_SECRETO, cada una con:
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+docker compose up -d --build
+docker compose ps                                                     # api "healthy"
+docker compose run --rm api python -m biblioteca.api crear-bibliotecario --email marta@biblioteca.es
+docker compose run --rm api python -m biblioteca.api sembrar-demo     # opcional, solo en base vacía
+docker compose logs -f api
+```
+
+- **Seguridad**: la API corre con el usuario `biblioteca` (uid 10001, nunca root), sistema de ficheros de solo
+  lectura, sin capacidades de Linux y sin poder escalar privilegios. Se conecta con el rol `biblioteca_app`, que
+  solo lee y escribe datos (no crea ni borra tablas); las migraciones usan el dueño (`POSTGRES_USER`).
+- **Secretos** solo en `.env` (está en `.gitignore`). Compose se niega a arrancar si falta alguno.
+- El rol `biblioteca_app` se crea **solo la primera vez** que se inicia el volumen
+  (`docker/postgres/01-rol-app.sh`). Para cambiar su clave después, usa `ALTER ROLE` (ver el script).
+- **Un solo proceso** de uvicorn: el límite de consultas del catálogo público vive en memoria. Para servirla a la
+  red, ponla detrás de un proxy con HTTPS y pon su IP en `BIBLIOTECA_PROXY_IPS`.
+- Imagen publicada por el CI en cada push a `main`: `ghcr.io/angelkaifer/biblioteca-municipal:main`
+  (úsala con `BIBLIOTECA_IMAGEN=... docker compose up -d --no-build`).
+
+**Copia de seguridad** (hazla antes de actualizar):
+
+```bash
+mkdir -p copias
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d biblioteca -Fc' > copias/biblioteca-$(date +%F).dump
+# Restaurar en una base vacía:
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d biblioteca --clean --if-exists' < copias/biblioteca-AAAA-MM-DD.dump
+```
+
+> **Cuidado**: `docker compose down -v` **borra el volumen con todos los datos** de la biblioteca.
+> Para parar sin perder nada: `docker compose down` (sin `-v`). Haz antes la copia de arriba.
+
+## Contribuir
+
+- `main` está protegida: los cambios entran por pull request con el CI en verde.
+- El CI (`.github/workflows/ci.yml`) pasa en cada PR: `ruff`, pruebas en memoria, SQLite y Postgres
+  (con las migraciones de ida y vuelta), pruebas de navegador y la imagen con una prueba de humo de Compose
+  (salud, interfaz, datos de ejemplo y rol sin privilegios). Solo `main` publica la imagen.
+- Dependabot propone cada semana actualizaciones de Python, Actions e imágenes de Docker.
+- Nunca subas `.env`, bases `.db` ni copias: `.gitignore` ya los excluye.
 
 ## Interfaz web
 

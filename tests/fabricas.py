@@ -5,10 +5,14 @@ Cada prueba cambia solo el dato que le interesa: así se lee qué se está proba
 
 from __future__ import annotations
 
+import os
+import uuid
+from collections.abc import Callable
 from datetime import date
 from itertools import count
+from pathlib import Path
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, make_url, text
 from sqlalchemy.pool import StaticPool
 
 from biblioteca import (
@@ -28,7 +32,6 @@ from biblioteca import (
 )
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
 from biblioteca.infraestructura.sql.tablas import metadata
-
 
 _dnis = count(10000000)
 _codigos = count(1)
@@ -208,6 +211,8 @@ def socio(nombre: str = "Ana", apellidos: str = "García López", nacimiento: da
 
 
 ALMACEN = "memoria"  # Lo cambia la opción de pytest --almacen (ver conftest.py).
+VARIABLE_POSTGRES = "BIBLIOTECA_PRUEBAS_POSTGRES"
+_al_terminar: list[Callable[[], None]] = []  # Limpiezas pendientes (esquemas de Postgres); ver conftest.py.
 
 
 def biblioteca() -> Biblioteca:
@@ -216,32 +221,104 @@ def biblioteca() -> Biblioteca:
     Returns:
         La biblioteca.
     """
-    uow = UnidadDeTrabajoEnMemoria() if ALMACEN == "memoria" else uow_sqlite()
+    uow = UnidadDeTrabajoEnMemoria() if ALMACEN == "memoria" else uow_sql()
     bib = Biblioteca("Biblioteca del barrio", "Madrid", direccion(), uow=uow)
     preparar_secciones(bib)
     return bib
 
 
-def motor_sqlite() -> Engine:
-    """Crea una base SQLite en memoria con el esquema creado.
+def usa_postgres() -> bool:
+    """Indica si las pruebas de base de datos van contra Postgres (``--almacen postgres``).
 
-    StaticPool: todas las conexiones (también las de otros hilos) comparten la misma base.
+    Returns:
+        True con Postgres; False con SQLite (también cuando el almacén elegido es memoria).
+    """
+    return ALMACEN == "postgres"
+
+
+def url_vacia(carpeta: Path) -> str:
+    """URL de una base de datos vacía y propia de la prueba, sin esquema creado.
+
+    - SQLite: un fichero dentro de ``carpeta``.
+    - Postgres: un esquema nuevo (``search_path``) en la base de BIBLIOTECA_PRUEBAS_POSTGRES,
+      que se borra al terminar la prueba. Así las pruebas no se pisan aunque compartan servidor.
+
+    Args:
+        carpeta: Carpeta temporal de la prueba (tmp_path).
+
+    Returns:
+        La URL de conexión.
+    """
+    if not usa_postgres():
+        return f"sqlite:///{carpeta / 'biblioteca.db'}"
+    return _url_esquema_postgres()
+
+
+def motor_sql() -> Engine:
+    """Crea un motor sobre una base vacía con el esquema de tablas.py ya creado.
+
+    SQLite: en memoria con StaticPool, para que todas las conexiones (también las de otros
+    hilos, como los endpoints de la API) compartan la misma base. Postgres: un esquema propio.
 
     Returns:
         El motor.
     """
-    motor = crear_motor("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    if usa_postgres():
+        motor = crear_motor(_url_esquema_postgres())
+        _al_terminar.append(motor.dispose)
+    else:
+        motor = crear_motor("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     metadata.create_all(motor)
     return motor
 
 
-def uow_sqlite() -> UnidadDeTrabajoSql:
-    """Crea una unidad de trabajo sobre una base SQLite en memoria con el esquema creado.
+def uow_sql() -> UnidadDeTrabajoSql:
+    """Crea una unidad de trabajo sobre una base vacía con el esquema creado (ver motor_sql).
 
     Returns:
         La unidad de trabajo.
     """
-    return UnidadDeTrabajoSql(motor_sqlite())
+    uow = UnidadDeTrabajoSql(motor_sql())
+    _al_terminar.append(uow.cerrar)
+    return uow
+
+
+def _url_esquema_postgres() -> str:
+    """Crea un esquema vacío en el Postgres de pruebas y devuelve la URL que trabaja en él.
+
+    Returns:
+        URL con ``options=-csearch_path=<esquema>``.
+
+    Raises:
+        RuntimeError: Si BIBLIOTECA_PRUEBAS_POSTGRES no está definida.
+    """
+    base = os.environ.get(VARIABLE_POSTGRES)
+    if not base:
+        raise RuntimeError(f"--almacen postgres necesita {VARIABLE_POSTGRES} "
+                           "(p. ej. postgresql+psycopg://usuario:clave@localhost:5432/biblioteca_pruebas)")
+    esquema = f"prueba_{uuid.uuid4().hex[:12]}"
+    administrador = crear_motor(base)
+    with administrador.begin() as conexion:
+        conexion.exec_driver_sql(f"CREATE SCHEMA {esquema}")
+
+    def borrar() -> None:
+        # Una unidad de trabajo que la prueba no cerró retiene su conexión (y sus bloqueos):
+        # se cortan por application_name, que identifica las conexiones de este esquema.
+        with administrador.begin() as c:
+            c.execute(text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = :e"),
+                      {"e": esquema})
+            c.exec_driver_sql(f"DROP SCHEMA {esquema} CASCADE")
+        administrador.dispose()
+
+    _al_terminar.append(borrar)
+    url = make_url(base).update_query_dict({"options": f"-csearch_path={esquema}", "application_name": esquema})
+    return url.render_as_string(hide_password=False)
+
+
+def limpiar() -> None:
+    """Ejecuta las limpiezas pendientes en orden inverso (primero cierra motores, luego borra esquemas)."""
+    while _al_terminar:
+        _al_terminar.pop()()
 
 
 class CifradorFalso:

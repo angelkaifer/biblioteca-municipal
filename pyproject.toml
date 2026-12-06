@@ -1,0 +1,17 @@
+# Configuración de herramientas. Las dependencias siguen en requirements*.txt.
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+
+[tool.ruff.lint]
+# Errores reales (E4/E7/E9: sintaxis, comparaciones, imports mal puestos), pyflakes (F: nombres sin
+# definir, imports sin usar...) e orden de imports (I). No se reformatea el código.
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["biblioteca", "main", "fabricas", "apoyo", "escenario"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

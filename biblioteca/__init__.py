@@ -8,10 +8,13 @@ HTTP con FastAPI; no se importa aquí para que el núcleo no dependa del framewo
 Cada una solo depende de las de dentro: api / infraestructura -> aplicacion -> dominio.
 """
 
+from .aplicacion import informes, puertos
+from .aplicacion.servicio import Biblioteca, SituacionEjemplar
+from .dominio import utilidades
 from .dominio.contacto import Contacto, Direccion
 from .dominio.cuentas import Cuenta, Rol
-from .dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
 from .dominio.ejemplares import Ejemplar, EstadoFisico
+from .dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
 from .dominio.historico import Historico
 from .dominio.identificadores import Documento, Ean, Isbn, Issn
 from .dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Obra, Revista, RolAutoria
@@ -19,12 +22,9 @@ from .dominio.pagos import Pago
 from .dominio.prestamos import Prestamo
 from .dominio.reservas import AvisoReserva
 from .dominio.secciones import Seccion
-from .aplicacion.servicio import Biblioteca, SituacionEjemplar
 from .dominio.socios import EstadoSocio, Socio, TipoSocio
 from .dominio.utilidades import formatear_euros
 from .infraestructura.memoria import UnidadDeTrabajoEnMemoria
-from .aplicacion import informes, puertos
-from .dominio import utilidades
 
 __all__ = [
     "Audiovisual",

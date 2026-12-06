@@ -3,7 +3,6 @@
 from datetime import datetime, timedelta, timezone
 
 from apoyo import CLAVE, SECRETO, problema
-
 from biblioteca.api.seguridad import crear_token, leer_token
 from biblioteca.dominio.cuentas import Cuenta, Rol
 
