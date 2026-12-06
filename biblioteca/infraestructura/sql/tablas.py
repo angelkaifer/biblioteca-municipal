@@ -29,6 +29,7 @@ from sqlalchemy import (
     String,
     Table,
     UniqueConstraint,
+    false,
     true,
 )
 
@@ -226,6 +227,8 @@ prestamos = Table(
     Column("plazo_dias", Integer, nullable=False),
     Column("fecha_limite", Date, nullable=False),
     Column("renovado", Boolean(create_constraint=True, name="renovado"), nullable=False),
+    # Prestado solo al primero de la lista de espera (el proceso de avisos se lo comunica).
+    Column("desde_lista", Boolean(create_constraint=True, name="desde_lista"), nullable=False, server_default=false()),
     Column("fecha_devolucion", Date),
     Column("multa_cent", Integer),
     Column("estado_al_devolver", String(12)),

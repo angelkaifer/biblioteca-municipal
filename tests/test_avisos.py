@@ -182,6 +182,30 @@ def test_la_tarea_diaria_libera_las_caducadas_y_avisa_al_siguiente(esc, avisos, 
     assert esc.ana in apartadas
 
 
+def test_prestamo_solo_desde_la_lista_se_avisa(esc, avisos, prestado, email):
+    # Eva tiene QJ-0002 y Luis (sin impedimentos) espera: al devolver Ana el 05/12, QJ-0001 se le presta solo.
+    esc.bib.prestar(esc.eva, esc.qj2, ACTIVACION)
+    esc.bib.reservar(esc.luis, esc.quijote, ACTIVACION)
+    esc.bib.devolver(esc.qj1, date(2026, 12, 5))
+    nuevo = esc.bib.prestamo_activo(esc.qj1)
+    assert nuevo.socio is esc.luis and nuevo.desde_lista and not prestado.desde_lista
+    assert avisos.barrer(a_las(date(2026, 12, 5), 7)) == 1
+    avisos.repartir(a_las(date(2026, 12, 5), 7))
+    _, mensaje = email.enviados[0]
+    assert mensaje.asunto == "Ya tienes «Don Quijote de la Mancha»: te lo hemos prestado"
+    assert "El plazo de 21 días ya ha empezado: hay que devolverla antes del 26/12/2026" in mensaje.texto
+    assert mensaje.enlace.endswith("/mi/#/prestamos")
+
+
+def test_prestamo_desde_la_lista_devuelto_antes_de_avisar_se_descarta(esc, avisos, prestado):
+    esc.bib.prestar(esc.eva, esc.qj2, ACTIVACION)
+    esc.bib.reservar(esc.luis, esc.quijote, ACTIVACION)
+    esc.bib.devolver(esc.qj1, date(2026, 12, 5))
+    avisos.barrer(a_las(date(2026, 12, 5), 7))
+    esc.bib.devolver(esc.qj1, date(2026, 12, 5))
+    assert avisos.repartir(a_las(date(2026, 12, 5), 8)).descartadas == 1
+
+
 def test_cargo_por_retraso_al_devolver(esc, avisos, prestado, email):
     esc.bib.devolver(esc.qj1, date(2026, 12, 25))  # 3 días tarde: 1,50 €.
     assert avisos.barrer(a_las(date(2026, 12, 25), 7)) == 1

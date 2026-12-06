@@ -82,7 +82,9 @@ def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_desha
                            "fecha_alta, valor_reposicion_cent, de_baja) VALUES (:codigo, 1, :ubicacion, 'BUENO', "
                            "false, '2026-01-01', 2000, false)"), {"codigo": codigo, "ubicacion": ubicacion})
         prestamo = Prestamo(f.ejemplar(quijote, "QJ-1"), ana, date(2026, 1, 1))
-        c.execute(insert(t.prestamos).values(**tr.fila_prestamo(prestamo)))
+        fila = tr.fila_prestamo(prestamo)
+        del fila["desde_lista"]  # Columna de la 0006.
+        c.execute(insert(t.prestamos).values(**fila))
     motor.dispose()
 
     command.upgrade(_alembic(url), "head")  # La copia prestada no impide recrear la tabla.
