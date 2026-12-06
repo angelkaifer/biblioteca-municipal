@@ -1,0 +1,192 @@
+# Integración continua: cada PR y cada push a main pasan estilo, pruebas (memoria, SQLite,
+# Postgres y navegador) y construyen la imagen. Solo main publica la imagen en GHCR.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Mínimo privilegio: solo leer el código. El trabajo que publica pide además escribir paquetes.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.13"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  estilo:
+    name: Estilo (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install "ruff>=0.16"
+      - run: ruff check --output-format=github .
+
+  rapidas:
+    name: Pruebas (${{ matrix.almacen }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        almacen: [memoria, sqlite]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q --almacen ${{ matrix.almacen }}
+
+  postgres:
+    name: Pruebas (postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          # Contenedor de usar y tirar, solo visible para este trabajo: no es un secreto real.
+          POSTGRES_PASSWORD: pruebas
+          POSTGRES_DB: biblioteca_pruebas
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      BIBLIOTECA_PRUEBAS_POSTGRES: postgresql+psycopg://postgres:pruebas@localhost:5432/biblioteca_pruebas
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      # Incluye las migraciones de ida y vuelta (tests/test_base_de_datos.py) sobre Postgres.
+      - run: python -m pytest -q --almacen postgres
+
+  navegador:
+    name: Pruebas (navegador)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BIBLIOTECA_NAVEGADOR_OBLIGATORIO: "1"
+      BIBLIOTECA_CAPTURAS: ${{ github.workspace }}/capturas
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt "playwright>=1.50"
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q tests/navegador
+      - name: Capturas (si algo falla)
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: capturas-navegador
+          path: capturas/
+          retention-days: 7
+
+  imagen:
+    name: Imagen y Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Construir
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: biblioteca-municipal:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Secretos de usar y tirar para la prueba
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "BIBLIOTECA_APP_CLAVE=$(openssl rand -hex 24)"
+            echo "BIBLIOTECA_JWT_SECRETO=$(openssl rand -hex 32)"
+            echo "BIBLIOTECA_IMAGEN=biblioteca-municipal:ci"
+          } > .env
+      - name: Arrancar la pila (db -> migrar -> api)
+        run: docker compose up -d --no-build --wait --wait-timeout 120
+      - name: Comprobar salud, interfaz y rol sin privilegios
+        run: |
+          curl -fsS http://127.0.0.1:8000/api/v1/salud | grep -q '"estado":"ok"'
+          curl -fsS -o /dev/null http://127.0.0.1:8000/app/
+          docker compose run --rm api python -m biblioteca.api sembrar-demo
+          curl -fsS "http://127.0.0.1:8000/api/v1/obras?q=quijote" | grep -q 'Quijote'
+          # La API no puede crear tablas: su rol solo lee y escribe datos.
+          if docker compose exec -T db sh -c 'PGPASSWORD="$BIBLIOTECA_APP_CLAVE" psql -h 127.0.0.1 -U biblioteca_app -d biblioteca -c "CREATE TABLE x (i int)"'; then
+            echo "::error::biblioteca_app puede crear tablas"; exit 1
+          fi
+          test "$(docker compose exec -T api id -u)" = "10001"
+      - name: Registros (si algo falla)
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Parar y borrar la prueba
+        if: always()
+        run: docker compose down -v
+
+  publicar:
+    name: Publicar imagen (GHCR)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [estilo, rapidas, postgres, navegador, imagen]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=main
+            type=sha
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

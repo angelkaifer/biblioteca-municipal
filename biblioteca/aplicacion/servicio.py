@@ -1293,7 +1293,7 @@ class Biblioteca:
         validar_tipo(filtro.en, CampoBusqueda, "El campo de búsqueda")
         if filtro.tipo is not None and filtro.tipo not in TIPOS_OBRA:
             raise ValueError(f"Tipo de obra desconocido: {filtro.tipo} (usa {', '.join(TIPOS_OBRA)})")
-        return self._paginar(desde, limite, lambda d, l: self._uow.obras.filtrar(filtro, d, l),
+        return self._paginar(desde, limite, lambda d, n: self._uow.obras.filtrar(filtro, d, n),
                              lambda: self._uow.obras.contar_filtradas(filtro))
 
     def pagina_socios(self, desde: int = 0, limite: int = LIMITE_POR_DEFECTO) -> Pagina[Socio]:
@@ -1331,7 +1331,7 @@ class Biblioteca:
         if solo_activos:
             # Los abiertos no pasan del número de copias: se recortan aquí sin coste.
             activos = self._uow.prestamos.activos()
-            return self._paginar(desde, limite, lambda d, l: activos[d:d + l], lambda: len(activos))
+            return self._paginar(desde, limite, lambda d, n: activos[d:d + n], lambda: len(activos))
         return self._paginar(desde, limite, self._uow.prestamos.todos, self._uow.prestamos.contar)
 
     def prestamos_de(self, socio: Socio) -> tuple[Prestamo, ...]:

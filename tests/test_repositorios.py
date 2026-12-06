@@ -1,7 +1,8 @@
 """Contrato de los repositorios y de la unidad de trabajo.
 
-Las mismas pruebas se pasan a cada almacén (parámetro de la fixture `uow`): así cualquier
-implementación nueva (SQLite, Postgres...) demuestra que se comporta igual que la de memoria.
+Las mismas pruebas se pasan a cada almacén (parámetro de la fixture `uow`): memoria y la base
+SQL elegida con --almacen (SQLite, o Postgres con ``--almacen postgres``). Así cualquier
+implementación demuestra que se comporta igual que la de memoria.
 """
 
 from datetime import date
@@ -14,13 +15,13 @@ from biblioteca import AvisoReserva, Biblioteca, Documento, EstadoFisico, Pago, 
 from biblioteca.aplicacion.puertos import CampoBusqueda, FiltroObras, UnidadDeTrabajo
 
 
-@pytest.fixture(params=["memoria", "sqlite"])
+@pytest.fixture(params=["memoria", "sql"])
 def uow(request):
     """Unidad de trabajo vacía de cada almacén."""
     if request.param == "memoria":
         yield UnidadDeTrabajoEnMemoria()
     else:
-        uow = f.uow_sqlite()
+        uow = f.uow_sql()
         yield uow
         uow.cerrar()
 
