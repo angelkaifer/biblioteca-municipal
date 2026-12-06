@@ -16,7 +16,6 @@ from typing import Any, Hashable
 from sqlalchemy import Connection, Engine
 
 from ...dominio.entidad import EntidadConId
-
 from .repositorios import (
     RepositorioAvisosSql,
     RepositorioCuentasSql,

@@ -1,0 +1,82 @@
+# Biblioteca municipal: Postgres + migraciones + API (con la interfaz web).
+#
+#   cp .env.example .env        # y rellena los secretos (ver README, apartado Docker)
+#   docker compose up -d --build
+#   abre http://127.0.0.1:8000/
+#
+# Los secretos llegan del fichero .env (nunca del repositorio). Si falta alguno obligatorio,
+# Compose se niega a arrancar y dice cuál.
+
+name: biblioteca
+
+x-entorno-app: &entorno-app
+  # La API entra con el rol sin privilegios; las migraciones, con el dueño de las tablas.
+  DATABASE_URL: postgresql+psycopg://biblioteca_app:${BIBLIOTECA_APP_CLAVE:?falta BIBLIOTECA_APP_CLAVE}@db:5432/biblioteca
+  BIBLIOTECA_JWT_SECRETO: ${BIBLIOTECA_JWT_SECRETO:?falta BIBLIOTECA_JWT_SECRETO}
+  BIBLIOTECA_NOMBRE: ${BIBLIOTECA_NOMBRE:-Biblioteca municipal}
+  BIBLIOTECA_MUNICIPIO: ${BIBLIOTECA_MUNICIPIO:-Municipio}
+  BIBLIOTECA_TOKEN_MINUTOS: ${BIBLIOTECA_TOKEN_MINUTOS:-30}
+  BIBLIOTECA_LIMITE_PUBLICO_POR_MINUTO: ${BIBLIOTECA_LIMITE_PUBLICO_POR_MINUTO:-120}
+  BIBLIOTECA_ORIGENES_CORS: ${BIBLIOTECA_ORIGENES_CORS:-}
+
+x-endurecido: &endurecido
+  # Sin capacidades de Linux, sin escalar privilegios y con el sistema de ficheros de solo lectura.
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: biblioteca
+      POSTGRES_USER: ${POSTGRES_USER:-biblioteca_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}
+      BIBLIOTECA_APP_CLAVE: ${BIBLIOTECA_APP_CLAVE:?falta BIBLIOTECA_APP_CLAVE}
+    volumes:
+      # Postgres 18 guarda los datos en /var/lib/postgresql/18/docker: el volumen va en la carpeta padre.
+      - datos-postgres:/var/lib/postgresql
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    # Sin "ports": la base solo es accesible desde la red interna de Compose.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d biblioteca"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    security_opt: ["no-new-privileges:true"]
+
+  migrar:
+    image: ${BIBLIOTECA_IMAGEN:-biblioteca-municipal:local}
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-biblioteca_admin}:${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}@db:5432/biblioteca
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    <<: *endurecido
+
+  api:
+    image: ${BIBLIOTECA_IMAGEN:-biblioteca-municipal:local}
+    build: .
+    restart: unless-stopped
+    environment:
+      <<: *entorno-app
+      # IPs del proxy (HTTPS) del que se fían las cabeceras X-Forwarded-*. Sin proxy, ninguna externa.
+      FORWARDED_ALLOW_IPS: ${BIBLIOTECA_PROXY_IPS:-127.0.0.1}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrar:
+        condition: service_completed_successfully
+    # Solo en este equipo. Para servirla a la red, ponla detrás de un proxy con HTTPS.
+    ports:
+      - "127.0.0.1:${BIBLIOTECA_PUERTO:-8000}:8000"
+    <<: *endurecido
+
+volumes:
+  datos-postgres:

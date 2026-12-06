@@ -18,8 +18,10 @@ def pytest_addoption(parser):
     Args:
         parser: Parser de opciones de pytest.
     """
-    parser.addoption("--almacen", choices=("memoria", "sqlite"), default="memoria",
-                     help="Almacén de las pruebas de reglas: memoria (rápido) o sqlite (base de datos real).")
+    parser.addoption("--almacen", choices=("memoria", "sqlite", "postgres"), default="memoria",
+                     help="Almacén de las pruebas de reglas: memoria (rápido), sqlite o postgres (base de "
+                          "datos real; postgres necesita BIBLIOTECA_PRUEBAS_POSTGRES). Las pruebas que "
+                          "siempre usan base de datos van contra SQLite salvo con postgres.")
 
 
 def pytest_configure(config):
@@ -35,6 +37,13 @@ def pytest_configure(config):
 def secciones_limpias():
     """Cada prueba empieza sin secciones "actuales" en las fábricas (ver fabricas.preparar_secciones)."""
     f.SECCIONES.clear()
+
+
+@pytest.fixture(autouse=True)
+def bases_limpias():
+    """Al terminar cada prueba cierra sus motores y borra sus esquemas de Postgres (ver fabricas.limpiar)."""
+    yield
+    f.limpiar()
 
 
 @pytest.fixture

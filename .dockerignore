@@ -1,0 +1,9 @@
+# Solo entra en la imagen lo que copia el Dockerfile; esto evita además mandar secretos y datos al build.
+*
+!requirements.txt
+!alembic.ini
+!migraciones/
+!biblioteca/
+!web/
+**/__pycache__
+**/*.py[cod]
