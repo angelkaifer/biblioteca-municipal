@@ -6,11 +6,12 @@ constructores y métodos públicos del dominio, así cada dato leído se vuelve 
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Mapping
 
 from ...dominio.contacto import Contacto, Direccion
-from ...dominio.cuentas import Cuenta, Rol
+from ...dominio.cuentas import CodigoAcceso, Cuenta, Rol
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
 from ...dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Obra, Revista, RolAutoria
 from ...dominio.pagos import Pago
@@ -335,7 +336,8 @@ def fila_cuenta(cuenta: Cuenta) -> Fila:
         La fila.
     """
     return {"email": cuenta.email, "hash_contrasena": cuenta.hash_contrasena, "rol": cuenta.rol.name,
-            "socio_id": None if cuenta.socio is None else cuenta.socio.id, "activa": cuenta.activa}
+            "socio_id": None if cuenta.socio is None else cuenta.socio.id, "activa": cuenta.activa,
+            "version_sesion": cuenta.version_sesion}
 
 
 def cuenta_desde(fila: Mapping[str, Any], socio: Socio | None) -> Cuenta:
@@ -349,6 +351,44 @@ def cuenta_desde(fila: Mapping[str, Any], socio: Socio | None) -> Cuenta:
         La cuenta, con su id.
     """
     cuenta = Cuenta.restaurar(fila["email"], fila["hash_contrasena"], Rol[fila["rol"]], socio,
-                              activa=fila["activa"])
+                              activa=fila["activa"], version_sesion=fila["version_sesion"])
     cuenta.asignar_id(fila["id"])
     return cuenta
+
+
+def _utc(instante: datetime | None) -> datetime | None:
+    """Instante leído de la base de datos, en UTC (SQLite lo devuelve sin zona)."""
+    if instante is None or instante.tzinfo is not None:
+        return None if instante is None else instante.astimezone(timezone.utc)
+    return instante.replace(tzinfo=timezone.utc)
+
+
+def fila_codigo_acceso(codigo: CodigoAcceso) -> Fila:
+    """Fila de codigos_acceso (sin el id).
+
+    Args:
+        codigo: Código de acceso.
+
+    Returns:
+        La fila, con los instantes en UTC.
+    """
+    return {"socio_id": codigo.socio.id, "hash_codigo": codigo.hash_codigo, "creado": codigo.creado,
+            "caduca": codigo.caduca, "creado_por": None if codigo.creado_por is None else codigo.creado_por.id,
+            "usado": codigo.usado, "anulado": codigo.anulado}
+
+
+def codigo_acceso_desde(fila: Mapping[str, Any], socio: Socio, creado_por: Cuenta | None) -> CodigoAcceso:
+    """Reconstruye un código de acceso.
+
+    Args:
+        fila: Fila de codigos_acceso.
+        socio: Su socio, ya cargado.
+        creado_por: Cuenta que lo entregó, ya cargada, o None.
+
+    Returns:
+        El código, con su id.
+    """
+    codigo = CodigoAcceso.restaurar(socio, fila["hash_codigo"], _utc(fila["creado"]), _utc(fila["caduca"]),
+                                    creado_por, usado=_utc(fila["usado"]), anulado=fila["anulado"])
+    codigo.asignar_id(fila["id"])
+    return codigo

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mi biblioteca</title>
+  <link rel="stylesheet" href="../comun/estilos.css">
+  <link rel="stylesheet" href="mi.css">
+  <script type="module" src="mi.js"></script>
+</head>
+<body class="portal">
+  <noscript>Esta página necesita JavaScript.</noscript>
+  <section id="pantalla-entrar" class="entrar" hidden>
+    <div class="tarjeta pila">
+      <div>
+        <h1 id="entrar-titulo">Mi biblioteca</h1>
+        <p class="suave" id="entrar-municipio"></p>
+      </div>
+      <form id="formulario-entrar" class="pila">
+        <label>Email<input name="email" type="email" autocomplete="username" required></label>
+        <label>Contraseña<input name="contrasena" type="password" autocomplete="current-password" required></label>
+        <button class="primario" type="submit">Entrar</button>
+      </form>
+      <form id="formulario-activar" class="pila" hidden>
+        <p class="suave">Escribe el código que te dieron en el mostrador. Sirve para crear tu cuenta o para poner contraseña nueva si la olvidaste.</p>
+        <label>Número de carnet<input name="numero_carnet" inputmode="numeric" autocomplete="off" maxlength="12" required></label>
+        <label>Código de acceso<input name="codigo" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX" required></label>
+        <label>Email para entrar (opcional)<input name="email" type="email" autocomplete="email" placeholder="Si lo dejas vacío, el de tu ficha"></label>
+        <label>Contraseña nueva (mínimo 10 caracteres)<input name="contrasena" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+        <label>Repite la contraseña<input name="repetida" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+        <button class="primario" type="submit">Activar y entrar</button>
+      </form>
+      <div id="entrar-error"></div>
+      <button id="cambiar-modo" type="button" class="enlace">Tengo un código del mostrador</button>
+    </div>
+  </section>
+  <div id="aplicacion" class="aplicacion-socio" hidden>
+    <header class="cabecera-socio">
+      <strong id="nombre-biblioteca">Mi biblioteca</strong>
+      <span id="fecha-hoy" class="suave"></span>
+    </header>
+    <main id="contenido" tabindex="-1"></main>
+    <nav class="pestanas" aria-label="Secciones">
+      <a href="#/" data-seccion="inicio"><span aria-hidden="true">⌂</span>Inicio</a>
+      <a href="#/prestamos" data-seccion="prestamos"><span aria-hidden="true">≡</span>Préstamos</a>
+      <a href="#/reservas" data-seccion="reservas"><span aria-hidden="true">◷</span>Reservas</a>
+      <a href="#/buscar" data-seccion="buscar"><span aria-hidden="true">⌕</span>Buscar</a>
+      <a href="#/cuenta" data-seccion="cuenta"><span aria-hidden="true">☺</span>Cuenta</a>
+    </nav>
+  </div>
+  <div id="avisos-flotantes" aria-live="polite"></div>
+</body>
+</html>

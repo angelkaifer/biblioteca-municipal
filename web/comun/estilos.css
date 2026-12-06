@@ -119,3 +119,10 @@ dialog form { display: grid; gap: 0.8rem; }
 
 .vacio { padding: 1.5rem; text-align: center; color: var(--suave); }
 .cargando { opacity: 0.6; pointer-events: none; }
+
+/* Fichas de datos y filas de botones */
+.datos { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0; }
+.datos dt { color: var(--suave); }
+.datos dd { margin: 0; }
+.datos dd button.enlace { padding: 0; }
+.acciones { display: flex; gap: 0.6rem; flex-wrap: wrap; }

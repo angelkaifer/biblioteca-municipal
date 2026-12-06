@@ -1,4 +1,4 @@
-"""Socios: inscripción y gestión (personal) y consulta de lo propio (cada socio)."""
+"""Socios: inscripción y gestión (personal) y consulta de lo propio (cada socio, desde el portal)."""
 
 from __future__ import annotations
 
@@ -7,23 +7,33 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from ...aplicacion.paginacion import LIMITE_MAXIMO, LIMITE_POR_DEFECTO
+from ...dominio.obras import Audiovisual, Libro, Revista
 from ..dependencias import Bib, Bibliotecario, CuentaActual, Cuentas, exigir_propio
+from ..esquemas.auth import CodigoAccesoSalida
 from ..esquemas.comunes import PaginaSalida, errores
 from ..esquemas.operacion import AvisoSalida, PagoCrear, PagoSalida, PrestamoSalida
-from ..esquemas.socios import SocioCambios, SocioCrear, SocioSalida, SuspensionCrear
+from ..esquemas.socios import (
+    CondicionesSalida,
+    ContactoCambio,
+    ReservaDeSocioSalida,
+    SocioCambios,
+    SocioCrear,
+    SocioSalida,
+    SuspensionCrear,
+)
+
+PLAZOS = {"libro": Libro.PLAZO_PRESTAMO, "revista": Revista.PLAZO_PRESTAMO, "audiovisual": Audiovisual.PLAZO_PRESTAMO}
+TIPO_OBRA = {Libro: "libro", Revista: "revista", Audiovisual: "audiovisual"}
 
 router = APIRouter(prefix="/socios", tags=["Socios y pagos"])
 
 
 @router.post("", response_model=SocioSalida, status_code=status.HTTP_201_CREATED,
              responses=errores(401, 403, 409, 422))
-def inscribir(datos: SocioCrear, biblioteca: Bib, cuentas: Cuentas, _: Bibliotecario) -> SocioSalida:
-    """Inscribir a un socio y, si se da contraseña inicial, crear su cuenta (todo o nada)."""
+def inscribir(datos: SocioCrear, biblioteca: Bib, _: Bibliotecario) -> SocioSalida:
+    """Inscribir a un socio. Para que use el portal, dale después un código de acceso."""
     socio = datos.a_dominio()
-    if datos.contrasena_inicial is None:
-        biblioteca.registrar_socio(socio)
-    else:
-        cuentas.inscribir_socio(biblioteca, socio, datos.contrasena_inicial.get_secret_value(), datos.email_acceso)
+    biblioteca.registrar_socio(socio)
     return SocioSalida.desde(socio)
 
 
@@ -77,11 +87,15 @@ def dar_de_baja(id_socio: int, biblioteca: Bib, _: Bibliotecario) -> SocioSalida
 @router.get("/{id_socio}/prestamos", response_model=list[PrestamoSalida], responses=errores(401, 403, 404))
 def prestamos_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual,
                         activos: bool = False) -> list[PrestamoSalida]:
-    """Préstamos del socio: todos, o solo los abiertos con ``activos=true``."""
+    """Préstamos del socio: todos, o solo los abiertos con ``activos=true``.
+
+    Los abiertos dicen si se pueden renovar ahora (``motivo_no_renovar`` vacío) o por qué no.
+    """
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
     prestamos = biblioteca.prestamos_activos_de(socio) if activos else biblioteca.prestamos_de(socio)
-    return [PrestamoSalida.desde(p) for p in prestamos]
+    return [PrestamoSalida.desde(p, biblioteca.motivo_para_no_renovar(p) if p.activo else None)
+            for p in prestamos]
 
 
 @router.get("/{id_socio}/avisos", response_model=list[AvisoSalida], responses=errores(401, 403, 404))
@@ -106,3 +120,42 @@ def cobrar(id_socio: int, datos: PagoCrear, biblioteca: Bib, _: Bibliotecario) -
     """Cobrar deuda (total o parcial). No se puede cobrar más de lo que debe."""
     socio = biblioteca.obtener_socio(id_socio)
     return PagoSalida.desde(biblioteca.pagar_multa(socio, datos.importe, concepto=datos.concepto))
+
+
+@router.post("/{id_socio}/codigo-acceso", response_model=CodigoAccesoSalida, status_code=status.HTTP_201_CREATED,
+             responses=errores(401, 403, 404, 409))
+def dar_codigo_acceso(id_socio: int, biblioteca: Bib, cuentas: Cuentas, cuenta: Bibliotecario) -> CodigoAccesoSalida:
+    """Crear un código de acceso de un solo uso (72 h) para que el socio active su cuenta o
+    recupere su contraseña en el portal. Anula los anteriores. Solo se muestra esta vez."""
+    socio = biblioteca.obtener_socio(id_socio)
+    claro, codigo = cuentas.dar_codigo_acceso(socio, por=cuenta)
+    return CodigoAccesoSalida(codigo=claro, caduca=codigo.caduca, numero_carnet=socio.numero_carnet)
+
+
+@router.get("/{id_socio}/reservas", response_model=list[ReservaDeSocioSalida], responses=errores(401, 403, 404))
+def reservas_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual) -> list[ReservaDeSocioSalida]:
+    """Listas de espera del socio, con su puesto en cada una."""
+    socio = biblioteca.obtener_socio(id_socio)
+    exigir_propio(cuenta, socio)
+    return [ReservaDeSocioSalida(obra_id=r.obra.id, titulo=r.obra.titulo, tipo=TIPO_OBRA[type(r.obra)],
+                                 posicion=r.posicion, en_cola=r.en_cola) for r in biblioteca.reservas_de(socio)]
+
+
+@router.get("/{id_socio}/condiciones", response_model=CondicionesSalida, responses=errores(401, 403, 404))
+def condiciones_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual) -> CondicionesSalida:
+    """Condiciones de préstamo del socio hoy y cuántos préstamos tiene abiertos."""
+    socio = biblioteca.obtener_socio(id_socio)
+    exigir_propio(cuenta, socio)
+    condiciones = biblioteca.condiciones(socio)
+    return CondicionesSalida(limite_prestamos=condiciones.limite_prestamos,
+                             prestamos_abiertos=len(biblioteca.prestamos_activos_de(socio)),
+                             renovaciones=condiciones.renovaciones, dias_para_recoger=condiciones.dias_para_recoger,
+                             motivo=condiciones.motivo, plazos=PLAZOS)
+
+
+@router.patch("/{id_socio}/contacto", response_model=SocioSalida, responses=errores(401, 403, 404, 422))
+def cambiar_contacto(id_socio: int, datos: ContactoCambio, biblioteca: Bib, cuenta: CuentaActual) -> SocioSalida:
+    """Cambiar email y teléfono de contacto (el propio socio o el personal). No cambia el email de acceso."""
+    socio = biblioteca.obtener_socio(id_socio)
+    exigir_propio(cuenta, socio)
+    return SocioSalida.desde(biblioteca.cambiar_contacto(socio, datos.email, datos.telefono or None))

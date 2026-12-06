@@ -9,7 +9,7 @@ import {
 } from "../../comun/formato.js";
 import { sugerirSignatura } from "../../comun/signatura.js";
 import { cargarVocabularios } from "../../comun/vocabularios.js";
-import { avisar, boton, cajaError, campo, casilla, confirmarEscribiendo, dialogoFormulario, paginador, tabla } from "../ui.js";
+import { avisar, boton, cajaError, campo, casilla, confirmarEscribiendo, dialogoFormulario, paginador, tabla } from "../../comun/ui.js";
 import { buscarSocio } from "./comunes.js";
 
 const busqueda = { campo: "titulo", texto: "", desde: 0 }; // Se recuerda al volver de una ficha.

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from pydantic import Field, SecretStr
+from pydantic import Field
 
 from ...dominio import limites
 from ...dominio.contacto import Contacto, Direccion
@@ -45,18 +45,13 @@ class ContactoEsquema(Esquema):
 
 
 class SocioCrear(Esquema):
-    """Inscripción de un socio y, si se da contraseña, su cuenta de acceso."""
+    """Inscripción de un socio. Su acceso al portal se da después con un código de acceso."""
 
     nombre: str = Field(max_length=limites.NOMBRE)
     apellidos: str = Field(max_length=limites.APELLIDOS)
     documento: str = Field(examples=["12345678Z"])
     fecha_nacimiento: date
     contacto: ContactoEsquema
-    contrasena_inicial: SecretStr | None = Field(
-        None, min_length=limites.CONTRASENA_MINIMA, max_length=limites.CONTRASENA_MAXIMA,
-        description="Si se indica, se crea su cuenta para consultar y renovar desde casa")
-    email_acceso: str | None = Field(None, max_length=limites.EMAIL,
-                                     description="Email de la cuenta. Por defecto, el de contacto")
 
     def a_dominio(self) -> Socio:
         """Socio del dominio (valida documento, fechas...)."""
@@ -133,3 +128,31 @@ class SocioResumen(Esquema):
     def desde(cls, socio: Socio) -> SocioResumen:
         """Resumen de un socio."""
         return cls(id=socio.id, nombre_completo=socio.nombre_completo)
+
+
+class ContactoCambio(Esquema):
+    """Lo que el socio puede corregir por sí mismo: email y teléfono (la dirección, en el mostrador)."""
+
+    email: str = Field(max_length=limites.EMAIL)
+    telefono: str | None = Field(None, max_length=20, description="9 cifras; vacío o null para quitarlo")
+
+
+class CondicionesSalida(Esquema):
+    """Condiciones de préstamo del socio hoy. Un plan de membresía añadirá aquí su nivel y puntos."""
+
+    limite_prestamos: int
+    prestamos_abiertos: int
+    renovaciones: int = Field(description="Renovaciones permitidas por préstamo")
+    dias_para_recoger: int = Field(description="Días que se guarda una copia apartada")
+    motivo: str = Field(description="De dónde salen, p. ej. 'socio adulto'")
+    plazos: dict[str, int] = Field(description="Días de préstamo por tipo de obra")
+
+
+class ReservaDeSocioSalida(Esquema):
+    """Una lista de espera del socio, con su puesto."""
+
+    obra_id: int
+    titulo: str
+    tipo: str
+    posicion: int
+    en_cola: int

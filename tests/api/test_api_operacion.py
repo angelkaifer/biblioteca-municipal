@@ -19,7 +19,7 @@ def test_prestar_con_fechas_del_servidor(api):
     assert respuesta.json() == {
         "codigo_barras": "QJ-0001", "obra_id": api.id_quijote, "titulo": "Don Quijote de la Mancha",
         "socio_id": api.id_ana, "fecha_salida": "2026-03-10", "fecha_limite": "2026-03-31", "renovado": False,
-        "fecha_devolucion": None, "estado_al_devolver": None, "cargo": None,
+        "fecha_devolucion": None, "estado_al_devolver": None, "cargo": None, "motivo_no_renovar": None,
     }
 
 
@@ -73,7 +73,7 @@ def test_listado_de_prestamos_activos(api, monkeypatch):
     assert propios.json() == []
 
 
-def test_reserva_y_aviso_aceptado_por_el_socio(api, monkeypatch):
+def test_reserva_y_aviso_entregado_en_el_mostrador(api, monkeypatch):
     prestar(api, api.id_ana, "QJ-0001")
     prestar(api, api.id_eva, "QJ-0002")
     reserva = api.cliente.post(f"{URL}/reservas", json={"obra_id": api.id_quijote}, headers=api.luis)
@@ -89,10 +89,11 @@ def test_reserva_y_aviso_aceptado_por_el_socio(api, monkeypatch):
     assert [a["codigo_barras"] for a in avisos] == ["QJ-0001"] and avisos[0]["fecha_limite"] == "2026-03-13"
     publico = api.cliente.get(f"{URL}/obras/{api.id_quijote}/ejemplares").json()
     assert publico[0]["situacion"] == "APARTADO" and "Luis" not in str(publico)  # Sin decir para quién.
-    problema(api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.ana), 403, "PROHIBIDO")
-    problema(api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.luis), 409, "REGLA_INCUMPLIDA")
+    # Aceptar es entregar la copia: solo en el mostrador, ni siquiera el propio socio desde casa.
+    problema(api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.luis), 403, "PROHIBIDO")
+    problema(api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.marta), 409, "REGLA_INCUMPLIDA")
     api.cliente.delete(f"{URL}/socios/{api.id_luis}/suspension", headers=api.marta)
-    aceptado = api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.luis)
+    aceptado = api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.marta)
     assert aceptado.status_code == 201 and aceptado.json()["socio_id"] == api.id_luis
 
 
