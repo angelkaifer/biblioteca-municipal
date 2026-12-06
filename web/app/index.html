@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Biblioteca · Personal</title>
+  <link rel="stylesheet" href="../comun/estilos.css">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <noscript>Esta aplicación necesita JavaScript.</noscript>
+  <section id="pantalla-entrar" class="entrar" hidden>
+    <form id="formulario-entrar" class="tarjeta pila">
+      <h1 id="entrar-titulo">Biblioteca</h1>
+      <p class="suave">Acceso del personal</p>
+      <label>Email<input name="email" type="email" autocomplete="username" required></label>
+      <label>Contraseña<input name="contrasena" type="password" autocomplete="current-password" required></label>
+      <div id="entrar-error"></div>
+      <button class="primario" type="submit">Entrar</button>
+    </form>
+  </section>
+  <div id="aplicacion" class="aplicacion" hidden>
+    <nav class="lateral" aria-label="Secciones">
+      <div class="marca">
+        <strong id="nombre-biblioteca">Biblioteca</strong>
+        <span id="municipio" class="suave"></span>
+      </div>
+      <a href="#/mostrador" data-seccion="mostrador">Mostrador</a>
+      <a href="#/catalogo" data-seccion="catalogo">Catálogo</a>
+      <a href="#/secciones" data-seccion="secciones">Secciones</a>
+      <a href="#/socios" data-seccion="socios">Socios</a>
+      <a href="#/avisos" data-seccion="avisos">Avisos</a>
+      <a href="#/informes" data-seccion="informes">Informes</a>
+      <div class="pie-lateral">
+        <span id="cuenta-email" class="suave"></span>
+        <span id="fecha-hoy" class="suave"></span>
+        <button id="salir" type="button" class="enlace">Salir</button>
+      </div>
+    </nav>
+    <main id="contenido" tabindex="-1"></main>
+  </div>
+  <div id="avisos-flotantes" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,97 @@
+"""Arranque: configuración por entorno y comando para crear el primer bibliotecario."""
+
+from decimal import Decimal
+
+import pytest
+from pydantic import ValidationError
+
+from biblioteca.api.__main__ import crear_bibliotecario, main
+from biblioteca.api.ajustes import Ajustes
+from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
+
+
+def test_sin_secreto_no_arranca(monkeypatch):
+    monkeypatch.delenv("BIBLIOTECA_JWT_SECRETO", raising=False)
+    with pytest.raises(ValidationError, match="jwt_secreto"):
+        Ajustes(_env_file=None)
+
+
+def test_secreto_corto_no_vale(monkeypatch):
+    monkeypatch.setenv("BIBLIOTECA_JWT_SECRETO", "corto")
+    with pytest.raises(ValidationError):
+        Ajustes(_env_file=None)
+
+
+def test_ajustes_desde_el_entorno(monkeypatch):
+    monkeypatch.setenv("BIBLIOTECA_JWT_SECRETO", "s" * 40)
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///otra.db")
+    monkeypatch.setenv("BIBLIOTECA_MUNICIPIO", "Getafe")
+    monkeypatch.setenv("BIBLIOTECA_ORIGENES_CORS", "https://quiosco.local, ,https://web.local")
+    ajustes = Ajustes(_env_file=None)
+    assert ajustes.database_url == "sqlite:///otra.db" and ajustes.municipio == "Getafe"
+    assert ajustes.lista_origenes_cors == ["https://quiosco.local", "https://web.local"]
+    assert "s" * 40 not in repr(ajustes)  # El secreto no sale en logs ni trazas.
+
+
+@pytest.fixture
+def base(tmp_path):
+    """Base SQLite en un fichero con las migraciones aplicadas."""
+    from main import preparar_base_de_datos
+
+    url = f"sqlite:///{tmp_path / 'biblioteca.db'}"
+    preparar_base_de_datos(url)
+    return url
+
+
+def test_crear_bibliotecario(base):
+    respuestas = iter(["clave de marta 1", "clave de marta 1"])
+    id_cuenta = crear_bibliotecario("marta@biblioteca.es", base, pedir=lambda _: next(respuestas))
+    motor = crear_motor(base)
+    uow = UnidadDeTrabajoSql(motor)
+    try:
+        assert uow.cuentas.obtener(id_cuenta).email == "marta@biblioteca.es"
+    finally:
+        uow.cerrar()
+        motor.dispose()
+
+
+def test_contrasenas_distintas(base):
+    respuestas = iter(["clave de marta 1", "otra clave 1234"])
+    with pytest.raises(SystemExit, match="no coinciden"):
+        crear_bibliotecario("marta@biblioteca.es", base, pedir=lambda _: next(respuestas))
+
+
+def test_contrasena_corta(base):
+    with pytest.raises(SystemExit, match="entre 10 y 128"):
+        crear_bibliotecario("marta@biblioteca.es", base, pedir=lambda _: "corta")
+
+
+def test_el_comando_exige_email():
+    with pytest.raises(SystemExit):
+        main(["crear-bibliotecario"])
+
+
+def test_sembrar_demo_en_base_vacia_y_no_repetir(base, monkeypatch):
+    from biblioteca.api.__main__ import sembrar_demo
+    from biblioteca.aplicacion.servicio import Biblioteca
+
+    monkeypatch.setenv("BIBLIOTECA_NOMBRE", "Biblioteca del barrio")
+    resumen = sembrar_demo(base)
+    # Préstamos abiertos: Quijote (Luis, con retraso), Cien años (Ana), El principito (Leo).
+    # Alien vuelve con Eva en la cola, pero Eva debe dinero: se le aparta con aviso.
+    assert (resumen.secciones, resumen.obras, resumen.ejemplares, resumen.socios, resumen.prestamos_abiertos,
+            resumen.avisos) == (8, 20, 30, 6, 3, 1)
+    motor = crear_motor(base)
+    uow = UnidadDeTrabajoSql(motor)
+    try:
+        bib = Biblioteca("Biblioteca del barrio", "Madrid", uow=uow)
+        assert [p.retraso() > 0 for p in bib.prestados_por_vencimiento()] == [True, False, False]
+        assert {s.nombre: s.multas_pendientes for s in bib.deudores()} == {"Eva": Decimal("7.50"), "Luis": Decimal("4.00")}
+        assert uow.cuentas.por_email("ana@ejemplo.es") is None  # Sin cuentas ni contraseñas fijas.
+        assert bib.obtener_ejemplar("BH-0001").ubicacion == "5 HAW bre"
+        assert bib.obtener_seccion("5").nombre == "Ciencias"
+    finally:
+        uow.cerrar()
+        motor.dispose()
+    with pytest.raises(SystemExit, match="ya tiene secciones, obras o socios"):
+        sembrar_demo(base)

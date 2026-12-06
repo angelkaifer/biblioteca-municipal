@@ -1,0 +1,298 @@
+# Biblioteca municipal con préstamos
+
+Paquete `biblioteca/` con el modelo de datos completo: **obras** (qué es) separadas de sus
+**ejemplares** (cada copia física), **socios** con datos reales, préstamos, lista de espera con
+avisos, pagos con recibo e informes, guardado en una **base de datos** (SQLite o Postgres) con
+SQLAlchemy 2.0 y migraciones de Alembic, y servido por una **API HTTP con FastAPI** (cuentas con
+roles, JWT y argon2), con una **interfaz web** para el personal (`/app/`) y un **quiosco** de
+consulta pública (`/quiosco/`). `main.py` es una demo de consola y la única capa que imprime.
+
+
+```
+bibliotecaMunicipal/
+├── main.py                   # Demo sobre SQLite: única capa que imprime
+├── alembic.ini               # Configuración de Alembic (la URL sale de DATABASE_URL)
+├── .env.example              # Variables de entorno de ejemplo (sin secretos reales)
+├── migraciones/              # Migraciones del esquema (0001 esquema inicial, 0002 cuentas, 0003 secciones)
+├── requirements.txt          # tzdata, SQLAlchemy, Alembic, FastAPI, uvicorn, PyJWT, pwdlib[argon2]
+├── requirements-dev.txt      # requirements.txt + pytest + httpx (+ Playwright opcional)
+├── web/                      # Interfaz: HTML + CSS + JavaScript sin compilar, cliente de la API
+│   ├── comun/                # api.js (fetch + token + errores), formato.js (fechas, euros, DOM seguro), signatura.js, estilos.css
+│   ├── app/                  # Personal: index.html, app.js (sesión y router #/…), ui.js, pantallas/
+│   │   └── pantallas/        # mostrador, catalogo, secciones, socios, avisos, informes (+ comunes.js)
+│   └── quiosco/              # Catálogo público: búsqueda con filtros, novedades, ficha, letra grande, inactividad
+├── biblioteca/
+│   ├── __init__.py               # API pública: from biblioteca import Biblioteca, Libro, Socio...
+│   ├── dominio/                  # Entidades y reglas propias. No importa nada de las otras capas
+│   │   ├── validaciones.py       # Validaciones comunes (tipo, texto, rango, fecha, patrón, opcional...)
+│   │   ├── utilidades.py         # Dinero (Decimal, €), zona horaria Madrid y "hoy"
+│   │   ├── entidad.py            # EntidadConId (id del repositorio) y Editable (edición atómica)
+│   │   ├── errores.py            # NoEncontrado, ReglaIncumplida, Duplicado (subclases de ValueError)
+│   │   ├── cuentas.py            # Cuenta de acceso (email, hash, rol) y Rol
+│   │   ├── limites.py            # Longitudes máximas de los textos (dominio y tablas)
+│   │   ├── identificadores.py    # Isbn, Issn, Ean, Documento (DNI/NIE) con dígito de control
+│   │   ├── contacto.py           # Direccion y Contacto (objetos de valor)
+│   │   ├── obras.py              # Obra (ABC): Libro, Revista, Audiovisual; Contribucion, RolAutoria
+│   │   ├── secciones.py          # Seccion: zona de la biblioteca (código del tejuelo, planta, lugar)
+│   │   ├── ejemplares.py         # Ejemplar (copia física: sección + signatura) y EstadoFisico
+│   │   ├── socios.py             # Socio, TipoSocio (por edad), EstadoSocio
+│   │   ├── pagos.py              # Pago: recibo de una multa
+│   │   ├── prestamos.py          # Prestamo de un ejemplar a un socio
+│   │   ├── reservas.py           # AvisoReserva: copia apartada pendiente de decisión
+│   │   └── historico.py          # Historico: inmutable, iterable, ordenable por retraso
+│   ├── aplicacion/               # Casos de uso. Depende del dominio y de los contratos
+│   │   ├── puertos.py            # Contratos (Protocol): 8 repositorios y UnidadDeTrabajo
+│   │   ├── servicio.py           # Biblioteca: reglas de negocio sobre el almacén que recibe
+│   │   ├── cuentas.py            # ServicioCuentas: alta, autenticación, contraseñas (Cifrador inyectado)
+│   │   ├── paginacion.py         # Pagina y límites (máx. 100 por página)
+│   │   ├── datos_demo.py         # Datos de ejemplo con fechas relativas a hoy (solo en base vacía, sin cuentas)
+│   │   └── informes.py           # Informes como funciones puras: datos ordenados y texto
+│   ├── infraestructura/          # Almacenes que cumplen los contratos
+│   │   ├── memoria.py            # UnidadDeTrabajoEnMemoria (pruebas rápidas)
+│   │   └── sql/                  # Base de datos con SQLAlchemy 2.0 (Core)
+│   │       ├── tablas.py         # Las 14 tablas: claves, CHECK e índices
+│   │       ├── traductores.py    # Fila <-> objeto del dominio (dinero en céntimos)
+│   │       ├── repositorios.py   # Los 8 repositorios sobre SQL (con paginación LIMIT/OFFSET)
+│   │       ├── unidad.py         # UnidadDeTrabajoSql: transacción + mapa de identidad
+│   │       └── conexion.py       # crear_motor() y DATABASE_URL
+│   └── api/                      # Transporte HTTP (FastAPI). Nadie de dentro lo importa
+│       ├── app.py                # create_app(): rutas, errores, CORS, objetos compartidos
+│       ├── __main__.py           # python -m biblioteca.api crear-bibliotecario
+│       ├── ajustes.py            # Configuración por variables de entorno (pydantic-settings)
+│       ├── dependencias.py       # Unidad de trabajo por petición, cuenta actual, roles
+│       ├── seguridad.py          # argon2 (pwdlib) y JWT (PyJWT)
+│       ├── errores.py            # Errores -> Problem Details (RFC 9457) con "codigo"
+│       ├── limitador.py          # Límite de peticiones por IP del catálogo público
+│       ├── web.py                # Sirve web/ (/app, /quiosco, /comun), raíz -> /app/, cabeceras de seguridad
+│       ├── esquemas/             # Pydantic: …Crear, …Cambios, …Salida
+│       └── rutas/                # auth, obras, secciones, ejemplares, socios, operacion, informes
+└── tests/
+    ├── conftest.py / fabricas.py          # Escenario común y fábricas de datos válidos
+    ├── test_identificadores_contacto.py
+    ├── test_obras_ejemplares.py
+    ├── test_secciones.py
+    ├── test_socios.py
+    ├── test_prestamos.py
+    ├── test_devoluciones_pagos.py
+    ├── test_reservas.py
+    ├── test_repositorios.py           # Contrato de repositorios y unidad de trabajo (memoria y SQLite)
+    ├── test_base_de_datos.py          # Migración, persistencia y reglas que vigila el esquema
+    ├── test_renovar_historico_informes.py
+    ├── test_gestion.py                # Edición atómica, bajas, suspensiones, situación, páginas
+    ├── test_cuentas.py                # Alta y autenticación de cuentas
+    ├── test_capas.py                  # Cada capa solo importa las de dentro
+    ├── test_validaciones.py           # Validaciones comunes y zona horaria
+    ├── apoyo.py                       # "Hoy" fijo, ajustes de prueba y comprobación de errores HTTP
+    ├── api/                           # API con TestClient sobre SQLite en memoria
+    │   ├── conftest.py                # App con datos y cuentas
+    │   └── test_api_*.py              # Sesión, catálogo, socios, operación, arranque, web
+    └── navegador/                     # Prueba de humo en un navegador real (Playwright; se salta si no está)
+        ├── escenario.py               # Datos de ejemplo: retraso, deudas, copia apartada
+        └── test_humo.py               # Prestar y devolver, reglas, pantallas de gestión y quiosco
+```
+
+Dependencias hacia dentro: `api -> aplicacion -> dominio` e `infraestructura -> aplicacion -> dominio`. El dominio no conoce
+ninguna otra capa; la Biblioteca solo conoce los contratos de `puertos.py`, nunca un almacén concreto.
+
+## Modelo de datos
+
+| Clase | Qué es | Datos principales |
+|---|---|---|
+| `Obra` (abstracta) | La obra, sin importar cuántas copias haya | título, subtítulo, año, idioma (ISO), contribuciones, editorial, materias |
+| `Libro` / `Revista` / `Audiovisual` | Tipos de obra | ISBN, páginas, edición / ISSN, número, fecha / EAN, formato, duración, edad mínima |
+| `Seccion` | Zona de la biblioteca (dato de cada biblioteca, no del código) | código del tejuelo (fijo), nombre, planta, lugar, orden, activa |
+| `Ejemplar` | Una copia física | código de barras, obra, sección, signatura (ubicación = sección + signatura), estado físico, solo sala, alta, valor de reposición, baja |
+| `Socio` | Persona con carnet | nombre, apellidos, DNI/NIE, nacimiento (→ edad y tipo), contacto, alta, caducidad, estado, multas |
+| `Contacto` / `Direccion` | Objetos de valor | email, teléfono / vía, número, CP, municipio, provincia |
+| `Prestamo` | Un ejemplar prestado a un socio | fechas, renovado, cargo, estado al devolver |
+| `AvisoReserva` | Copia apartada para el primero de la cola | ejemplar, socio, fecha, fecha límite, motivo |
+| `Pago` | Recibo de una multa | socio, importe, fecha, concepto |
+| `Biblioteca` | Aplica las reglas sobre el almacén que recibe | nombre, municipio, dirección y unidad de trabajo |
+
+Tarifas por tipo de obra: Libro 21 días y 0,50 €/día (reposición por defecto 20 €), Revista 7 días y 0,75 €/día (6 €),
+Audiovisual 3 días y 1,00 €/día (15 €). Tipos de socio por edad: Infantil (<14) 3 préstamos, Adulto 5, Mayor (65+) 5.
+
+## Reglas de negocio
+
+- **Prestar** una copia: el ejemplar debe ser prestable (no de baja, no solo sala, no dañado), no estar prestado ni
+  apartado; el socio no puede estar de baja ni suspendido, ni tener el carnet caducado ni multas, ni superar el límite
+  de su tipo, ni tener ya otra copia de la misma obra, y debe tener la edad mínima del audiovisual.
+- **Multa** = tarifa diaria del tipo × días de retraso, con **tope en el valor de reposición del ejemplar**.
+  Si vuelve **dañado** se cobra su valor de reposición y la copia queda fuera de préstamo.
+- **Renovar** una sola vez: suma otro plazo al límite. No si está vencido, si alguien espera la obra o si el socio
+  tiene algún impedimento.
+- **Lista de espera por obra**: solo si no hay copias libres. La primera copia que quede libre (devuelta o nueva)
+  pasa al primero de la cola: si puede llevársela, se le presta; si no, se le aparta con un `AvisoReserva`
+  de 3 días para que lo resuelva y acepte, o renuncie. Al renunciar o caducar pasa al siguiente.
+- **Pagos**: `biblioteca.pagar_multa(socio, importe, fecha, concepto)` cobra y guarda el recibo.
+
+## Ejecutar
+
+```bash
+python -m venv .venv                              # solo la primera vez
+.venv\Scripts\activate                            # Windows (Linux/macOS: source .venv/bin/activate)
+python -m pip install -r requirements-dev.txt     # dependencias + pytest + httpx
+python main.py                                    # demo de consola sobre una base SQLite temporal
+python main.py demo.db                            # demo guardando la base en demo.db
+python -m pytest -q tests                         # 425 pruebas (reglas en memoria; la API, sobre SQLite)
+python -m pytest -q tests --almacen sqlite        # las mismas pruebas con las reglas sobre SQLite
+```
+
+## Base de datos
+
+Esquema visual (tablas, claves, índices y de qué clase sale cada dato):
+
+```bash
+# La URL se lee de DATABASE_URL; sin ella, sqlite:///biblioteca.db en la carpeta actual.
+alembic upgrade head                              # crea o pone al día el esquema
+alembic current                                   # versión aplicada
+alembic revision --autogenerate -m "cambio"       # tras tocar tablas.py: propone la migración (revísala)
+alembic upgrade head --sql                        # solo muestra el SQL, sin tocar nada
+```
+
+> **Antes de `alembic upgrade head`** en una base con datos, copia el fichero `.db`. La migración 0003
+> parte cada ubicación antigua por el primer espacio («N CER qui» → sección N + signatura «CER qui»), crea
+> cada sección con planta «Sin indicar» para que la completes en la pantalla Secciones y manda lo que no
+> empiece por un código válido a la sección SIN. `alembic downgrade 0002` vuelve a juntar la ubicación.
+
+> **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
+> del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
+
+En código: `Biblioteca(nombre, municipio, uow=UnidadDeTrabajoSql(crear_motor()))`.
+- **Dinero en céntimos enteros** (`2050` = 20,50 €): exacto en SQLite y Postgres; el dominio sigue con `Decimal`.
+- **La base de datos también vigila**: un préstamo abierto por copia (índice único parcial), un aviso por copia,
+  un socio una vez por cola, un documento por socio, ISBN/EAN únicos, importes y estados válidos (CHECK).
+- **Nada se borra**: bajas lógicas; las claves foráneas impiden borrar lo que tiene historia.
+- **Transacción por operación** y **mapa de identidad** (una fila, un objeto); los cambios en objetos ya
+  guardados se detectan y se escriben al confirmar.
+
+> **Windows**: `zoneinfo` no encuentra `Europe/Madrid` sin el paquete `tzdata`
+> (`ZoneInfoNotFoundError`). Va en `requirements.txt`.
+
+## API (FastAPI)
+
+
+```bash
+# 1. Configuración: copia .env.example como .env y rellena BIBLIOTECA_JWT_SECRETO
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+# 2. Esquema al día y primer bibliotecario (pide la contraseña sin mostrarla; no hay ninguna por defecto)
+alembic upgrade head
+python -m biblioteca.api crear-bibliotecario --email marta@biblioteca.es
+python -m biblioteca.api sembrar-demo         # opcional: secciones, obras, socios, un retraso, multas y un aviso de ejemplo
+# 3. Arrancar en local y abrir http://127.0.0.1:8000/ (interfaz) o /docs (API)
+uvicorn biblioteca.api.app:create_app --factory --reload
+```
+
+- **Solo transporte**: cada endpoint traduce JSON <-> llamada a la `Biblioteca`. Reglas, dominio y base de datos no cambian.
+- **Sesión**: `POST /api/v1/auth/token` (formulario `username`=email, `password`) devuelve un JWT de 30 min.
+  Se envía como `Authorization: Bearer …`. Contraseñas solo como hash argon2.
+- **Roles**: el **bibliotecario** gestiona todo; el **socio** ve y gestiona solo lo suyo (ficha, préstamos, avisos,
+  recibos, renovar, reservar). Pedir lo de otro da 403.
+- **Catálogo público** (`GET /obras`, `/obras/{id}`, `/obras/{id}/ejemplares`): sin cuenta, para el **quiosco de la
+  entrada** o la web. Dice dónde está cada copia (`ubicacion`) y si está libre (`situacion`), nunca quién la tiene.
+  Filtros combinables en `GET /obras`: texto en todo (`q`) o en un campo (`titulo`, `autor`, `materia`; uno solo a
+  la vez), `tipo` (`libro`, `revista`, `audiovisual`), `disponibles=true` (alguna copia que se pueda llevar ya) y
+  `orden=recientes` (lo último catalogado primero).
+  `GET /secciones` da las secciones activas (nombre, planta, lugar); el personal gestiona con `?todas=true`,
+  `POST /secciones`, `PATCH /secciones/{codigo}` y `POST /secciones/{codigo}/retirar|reactivar`. Las copias
+  se dan de alta con `seccion` (código) y `signatura`.
+  Límite de consultas por IP y minuto (`BIBLIOTECA_LIMITE_PUBLICO_POR_MINUTO`).
+- **Errores** en formato Problem Details con `codigo` estable: 404 `NO_ENCONTRADO`, 409 `REGLA_INCUMPLIDA` /
+  `DUPLICADO` / `CONFLICTO`, 422 `DATO_INVALIDO`, 401, 403, 429, 500 (el detalle técnico solo va al log).
+- **Fechas**: el cliente nunca envía la fecha de una operación; "hoy" es el del servidor en Madrid.
+- **Dinero** como texto (`"20.50"`) para que llegue exacto. **Listados** paginados (`limite` hasta 100, `desde`).
+
+> **Seguridad en producción**: el secreto JWT solo en variables de entorno o gestor de secretos (si se filtra,
+> cámbialo: invalida todas las sesiones). Sirve la API detrás de HTTPS. No uses `--reload` y no la ejecutes como
+> root. El límite de peticiones es por proceso: con varios procesos o detrás de un proxy, ponlo también en el proxy
+> y arranca uvicorn con `--proxy-headers --forwarded-allow-ips=<IP del proxy>` para ver la IP real del cliente.
+
+## Interfaz web
+
+
+Con la API arrancada, http://127.0.0.1:8000/ abre la vista del personal y `/quiosco/` el catálogo público.
+No hay que instalar Node ni compilar: son ficheros fijos de `web/` que sirve la propia FastAPI y que solo hablan
+con la API (como lo haría una app de móvil).
+
+- **Personal** (`/app/`, cuenta de bibliotecario): **Mostrador** guiado por el código escaneado (prestar con carnet
+  o DNI, devolver, devolver dañado, renovar, cobrar, entregar o renunciar a una copia apartada, marcar reparada;
+  `F2` vuelve al código y `Esc` limpia), **Catálogo** (buscar, catalogar por tipo, copias con sección y signatura
+  propuesta, lista de espera, bajas),
+  **Secciones** (código del tejuelo, nombre, planta, lugar y orden; una mudanza se edita una vez y la ven todas
+  sus copias; solo se retira una sección vacía), **Socios** (alta con cuenta opcional, ficha con préstamos, avisos y recibos, suspender, baja), **Avisos** e
+  **Informes** del día. Las bajas piden escribir el código o el carnet para confirmar.
+- **Quiosco** (`/quiosco/`, sin cuenta): una sola caja busca a la vez en título, autor y tema, con filtros Todo /
+  Libros / Revistas / Películas y «Solo disponibles» (también sin texto). El inicio muestra temas y **novedades**;
+  la ficha da la sección con su planta y lugar y el **tejuelo en grande**, y «Más de este autor» / «Más sobre este tema». Nunca dice quién tiene una
+  copia. Botón **«A+ Letra más grande»** (letra un 25 % mayor; pasa a «Letra normal»). A los 50 s sin tocarlo pregunta «¿Sigues ahí?» y a los 60 s
+  vuelve al inicio y quita la letra grande. En el PC de
+  la entrada, ábrelo en modo kiosco del navegador, p. ej. `chrome --kiosk http://servidor:8000/quiosco/`.
+- **Seguridad**: el token vive en `sessionStorage` (se borra al cerrar la pestaña) y al caducar se vuelve a pedir la
+  contraseña sin perder la pantalla. Los datos se pintan siempre como texto, nunca como HTML, y la cabecera
+  `Content-Security-Policy` solo permite scripts del propio servidor.
+- **Prueba de humo en navegador** (opcional):
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium            # o usa tu Chrome: set BIBLIOTECA_CHROME=C:\ruta\chrome.exe
+python -m pytest -q tests/navegador
+set BIBLIOTECA_CAPTURAS=capturas && python -m pytest -q tests/navegador   # además guarda capturas PNG
+```
+
+## Validaciones comunes
+
+`biblioteca/dominio/validaciones.py` reúne las comprobaciones que antes se repetían en cada clase.
+Cada función valida, devuelve el valor (normalizado) y lanza `TypeError` (tipo) o `ValueError` (valor):
+
+| Función | Comprueba |
+|---|---|
+| `validar_tipo(valor, tipo, campo)` | `isinstance`; un `bool` nunca pasa por `int` |
+| `validar_texto(valor, campo)` | `str` no vacío; devuelve el texto recortado |
+| `validar_entero(valor, campo, minimo, maximo)` | `int` (no `bool`) dentro del rango |
+| `validar_decimal(valor, campo, minimo, maximo)` | `Decimal` (no `float`) dentro del rango |
+| `validar_rango(valor, campo, minimo, maximo)` | Límites inclusivos; `None` = sin límite |
+| `validar_fecha(valor, campo)` | `date` sin hora (rechaza `datetime`) |
+| `validar_opcional(valor, validador, ...)` | `None` o lo que acepte el validador indicado |
+| `validar_patron(valor, patron, campo, formato)` | Texto que cumple una expresión regular (CP, email, teléfono...) |
+| `validar_email(valor, campo, maximo)` | Forma `nombre@dominio.ext`; devuelve el email en minúsculas (contacto y cuentas) |
+| `validar_coleccion(valores, tipo, campo)` | Iterable de elementos de un tipo; devuelve tupla |
+
+Uso típico en una propiedad: `self._titulo = validar_texto(valor, "El título")`.
+Las reglas de un solo caso (p. ej. "el pago debe ser mayor que 0") siguen en su clase.
+
+## Fechas y zona horaria
+
+- La biblioteca opera en un sitio fijo: "hoy" se calcula en **Europe/Madrid** (`utilidades.ZONA_HORARIA`),
+  no con el reloj del servidor (normalmente UTC). Entre las 00:00 y la 01:00 (02:00 en verano) de Madrid,
+  un servidor en UTC seguiría en el día anterior.
+- Un solo punto lee el reloj: `utilidades.ahora_utc()`. `hoy()` lo convierte a fecha de Madrid y
+  `fecha_o_hoy(None)` lo usa como valor por defecto. Las pruebas sustituyen `ahora_utc` para fijar la hora.
+- `fecha_local(instante)` convierte cualquier `datetime` con zona al día de Madrid; uno sin zona se rechaza.
+
+## Decisiones de diseño
+
+- **Obra y ejemplar separados**: lo que es la obra se escribe una vez; cada copia tiene su estado, su sitio y su valor.
+- **Repositorios y unidad de trabajo**: la Biblioteca recibe el almacén (`uow=`) y le pide los datos por contratos
+  (`Protocol`). Cada operación va en `with self._uow:`: se confirma entera o se deshace entera. Cambiar a base de
+  datos es añadir otra implementación en `infraestructura/` y cambiar una línea en `main.py`.
+- **Ids asignados por el repositorio** al guardar (`EntidadConId`): una obra o un socio sin guardar tienen `id = None`
+  y el socio no tiene número de carnet hasta inscribirse.
+- **La Biblioteca es la única que decide qué está prestado o apartado**: ejemplar, préstamo y aviso no pueden contradecirse.
+- **Objetos de valor inmutables** (`Isbn`, `Documento`, `Contacto`, `Direccion`, `Contribucion`, `Pago`):
+  `dataclass(frozen=True)` validados en `__post_init__`. Para cambiar el email de un socio se le asigna otro `Contacto`.
+  Las entidades (`Obra`, `Ejemplar`, `Socio`...) validan en sus propiedades.
+- **El tipo de socio se calcula con la edad** a la fecha de la operación: nunca queda desactualizado.
+- **La suspensión vence sola** pasada su fecha; la **baja** es irreversible y conserva el histórico.
+- **Un ejemplar no mejora al devolverlo** (nuevo → bueno → desgastado → dañado).
+- **Dinero con `Decimal`**, redondeado a céntimos. **Fechas como parámetro** (`None` = hoy en Madrid).
+- **Atomicidad**: cada operación valida todo antes de modificar nada (altas por lotes incluidas).
+- **Avisos en vez de turno perdido**: las clases no notifican; `avisos_de(socio)` devuelve los avisos y la UI decide
+  cómo mostrarlos. `liberar_avisos_caducados()` está pensado para una tarea diaria.
+- **Mismo ISBN (o ISSN y número, o EAN) = misma obra**: se añaden ejemplares, no otra ficha.
+- **Errores con significado**: `NoEncontrado`, `ReglaIncumplida` y `Duplicado` heredan de `ValueError`; la API elige
+  el código HTTP por el tipo de error, nunca leyendo el mensaje.
+- **Edición atómica** (`Editable.editar`): cada clase declara qué campos se corrigen sueltos; la identidad (ISBN,
+  código de barras, documento) y lo que tiene reglas (estado, multas) no está en la lista. Si un valor falla, no cambia ninguno.
+- **Deshacer un alta quita el id** al objeto: tras un error, se puede volver a guardar.
+- **Para más adelante**: Docker Compose + CI, y plazos, tarifas y límites en una
+  `PoliticaPrestamo` configurable.

@@ -1,0 +1,673 @@
+"""Repositorios sobre base de datos: cumplen los contratos de aplicacion.puertos.
+
+Cada repositorio traduce entre filas y objetos (ver traductores.py) y usa el mapa de
+identidad de su unidad de trabajo, así una fila se carga una sola vez como objeto.
+Antes de cada consulta se vuelcan los cambios pendientes, para que la base de datos
+responda con lo que ya se ha hecho en la transacción (p. ej. un préstamo recién cerrado).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Hashable
+
+from sqlalchemy import Select, delete, func, insert, or_, select, update
+
+from ...aplicacion.puertos import CampoBusqueda, FiltroObras
+from ...dominio.cuentas import Cuenta
+from ...dominio.ejemplares import Ejemplar, EstadoFisico
+from ...dominio.entidad import EntidadConId
+from ...dominio.identificadores import Documento
+from ...dominio.obras import Obra
+from ...dominio.pagos import Pago
+from ...dominio.prestamos import Prestamo
+from ...dominio.reservas import AvisoReserva
+from ...dominio.secciones import Seccion
+from ...dominio.socios import Socio
+from . import tablas as t
+from . import traductores as tr
+
+if TYPE_CHECKING:
+    from .unidad import UnidadDeTrabajoSql
+
+
+class _RepositorioSql:
+    """Base común: acceso a la conexión, consultas con volcado previo y mapa de identidad."""
+
+    TIPO = ""
+
+    def __init__(self, uow: UnidadDeTrabajoSql) -> None:
+        self._uow = uow
+
+    def _ejecutar(self, sentencia: Any, filas: list[dict[str, Any]] | None = None) -> Any:
+        """Ejecuta una sentencia en la conexión de la unidad de trabajo.
+
+        Args:
+            sentencia: Sentencia de SQLAlchemy.
+            filas: Varias filas para un INSERT en lote. Opcional.
+
+        Returns:
+            El resultado.
+        """
+        return self._uow.conexion.execute(sentencia, filas) if filas else self._uow.conexion.execute(sentencia)
+
+    def _claves(self, consulta: Select) -> list[Any]:
+        """Vuelca los cambios pendientes y devuelve la primera columna de cada fila.
+
+        Args:
+            consulta: SELECT de una sola columna (la clave).
+
+        Returns:
+            Las claves, en el orden de la consulta.
+        """
+        self._uow.volcar()
+        return list(self._ejecutar(consulta).scalars())
+
+    def _pagina(self, consulta: Select, desde: int, limite: int | None) -> list[Any]:
+        """Claves de una página de la consulta (OFFSET/LIMIT).
+
+        Args:
+            consulta: SELECT de una sola columna (la clave), ya ordenado.
+            desde: Cuántas filas saltar.
+            limite: Cuántas devolver como mucho. None = todas.
+
+        Returns:
+            Las claves de la página.
+        """
+        return self._claves(consulta.offset(desde).limit(limite) if desde or limite is not None else consulta)
+
+    def _contar(self, consulta: Select) -> int:
+        """Cuenta las filas de una consulta, sin cargarlas.
+
+        Args:
+            consulta: SELECT de una sola columna.
+
+        Returns:
+            Número de filas.
+        """
+        self._uow.volcar()
+        return self._ejecutar(select(func.count()).select_from(consulta.subquery())).scalar_one()
+
+    def _sin_id(self, entidad: EntidadConId, nombre: str) -> None:
+        """Comprueba que una entidad aún no está guardada.
+
+        Args:
+            entidad: Obra o socio.
+            nombre: Cómo llamarla en el mensaje.
+
+        Raises:
+            ValueError: Si ya tiene id.
+        """
+        if entidad.id is not None:
+            raise ValueError(f"{nombre} ya está guardado con el id {entidad.id}")
+
+    def _filas(self, objeto: Any) -> Any:
+        """Cómo se guarda el objeto (para detectar cambios).
+
+        Args:
+            objeto: Objeto del dominio.
+
+        Returns:
+            Sus filas.
+        """
+        raise NotImplementedError
+
+    def _actualizar(self, clave: Hashable, antes: Any, ahora: Any) -> None:
+        """Escribe los cambios de un objeto.
+
+        Args:
+            clave: Clave del objeto.
+            antes: Filas guardadas.
+            ahora: Filas actuales.
+        """
+        raise NotImplementedError
+
+
+def _contiene(columna: Any, texto: str) -> Any:
+    """Condición "la columna contiene el texto", sin distinguir mayúsculas.
+
+    Args:
+        columna: Columna de texto.
+        texto: Texto buscado (los comodines % y _ se escapan).
+
+    Returns:
+        La condición SQL.
+    """
+    return func.lower(columna).contains(texto.lower(), autoescape=True)
+
+
+def _condicion_texto(texto: str, en: CampoBusqueda) -> Any:
+    """Condición "la obra contiene el texto en ese campo" (TODO = en cualquiera).
+
+    Args:
+        texto: Texto buscado.
+        en: Campo de búsqueda.
+
+    Returns:
+        La condición SQL.
+    """
+    if en is CampoBusqueda.TITULO:
+        return or_(_contiene(t.obras.c.titulo, texto), _contiene(t.obras.c.subtitulo, texto))
+    if en is CampoBusqueda.AUTOR:
+        return t.obras.c.id.in_(select(t.contribuciones.c.obra_id).where(_contiene(t.contribuciones.c.nombre, texto)))
+    if en is CampoBusqueda.MATERIA:
+        return t.obras.c.id.in_(select(t.materias.c.obra_id).where(_contiene(t.materias.c.materia, texto)))
+    return or_(*(_condicion_texto(texto, c) for c in (CampoBusqueda.TITULO, CampoBusqueda.AUTOR, CampoBusqueda.MATERIA)))
+
+
+def _obras_con_copia_libre() -> Select:
+    """SELECT de las obras con alguna copia que se pueda llevar ahora (misma regla que
+    Biblioteca.situacion == DISPONIBLE): en catálogo, prestable, sin préstamo abierto ni aviso."""
+    e = t.ejemplares
+    prestadas = select(t.prestamos.c.codigo_barras).where(t.prestamos.c.fecha_devolucion.is_(None))
+    apartadas = select(t.avisos.c.codigo_barras)
+    return select(e.c.obra_id).where(
+        e.c.de_baja.is_(False), e.c.solo_sala.is_(False), e.c.estado_fisico != EstadoFisico.DANADO.name,
+        e.c.codigo_barras.not_in(prestadas), e.c.codigo_barras.not_in(apartadas))
+
+
+# ===================== Obras =====================
+class RepositorioObrasSql(_RepositorioSql):
+    """Obras en obras + libros/revistas/audiovisuales + contribuciones + materias."""
+
+    TIPO = "obra"
+
+    def agregar(self, obra: Obra) -> None:
+        """Ver RepositorioObras.agregar."""
+        self._sin_id(obra, f"'{obra.titulo}'")
+        filas = tr.filas_obra(obra)
+        comun = {k: v for k, v in filas["obras"].items() if k != "id"}
+        obra.asignar_id(self._ejecutar(insert(t.obras).values(**comun)).inserted_primary_key[0])
+        filas = tr.filas_obra(obra)
+        self._insertar_detalle(filas)
+        self._uow.registrar(self.TIPO, obra.id, obra, filas, nuevo=True)
+
+    def _insertar_detalle(self, filas: dict[str, Any]) -> None:
+        """Inserta la fila del tipo, las contribuciones y las materias.
+
+        Args:
+            filas: Filas de la obra (ver traductores.filas_obra).
+        """
+        tabla, detalle = filas["detalle"]
+        self._ejecutar(insert(t.metadata.tables[tabla]).values(**detalle))
+        for hija in ("contribuciones", "materias"):
+            if filas[hija]:
+                self._ejecutar(insert(t.metadata.tables[hija]), filas[hija])
+
+    def obtener(self, id_obra: int | None) -> Obra | None:
+        """Ver RepositorioObras.obtener."""
+        if id_obra is None:
+            return None
+        obra = self._uow.buscar(self.TIPO, id_obra)
+        if obra is not None:
+            return obra
+        comun = self._ejecutar(select(t.obras).where(t.obras.c.id == id_obra)).mappings().first()
+        if comun is None:
+            return None
+        tabla = t.metadata.tables[{"libro": "libros", "revista": "revistas"}.get(comun["tipo"], "audiovisuales")]
+        detalle = self._ejecutar(select(tabla).where(tabla.c.obra_id == id_obra)).mappings().one()
+        contribuciones = list(self._ejecutar(
+            select(t.contribuciones).where(t.contribuciones.c.obra_id == id_obra).order_by(t.contribuciones.c.orden)
+        ).mappings())
+        materias = list(self._ejecutar(
+            select(t.materias.c.materia).where(t.materias.c.obra_id == id_obra)
+        ).scalars())
+        obra = tr.obra_desde(comun, detalle, contribuciones, materias)
+        return self._uow.registrar(self.TIPO, id_obra, obra, tr.filas_obra(obra))
+
+    def ya_catalogada(self, obra: Obra) -> Obra | None:
+        """Ver RepositorioObras.ya_catalogada."""
+        tabla, detalle = tr.filas_obra(obra)["detalle"]
+        destino = t.metadata.tables[tabla]
+        campos = {"libros": ("isbn",), "revistas": ("issn", "numero"), "audiovisuales": ("ean",)}[tabla]
+        ids = self._claves(select(destino.c.obra_id).where(*(destino.c[c] == detalle[c] for c in campos)))
+        return self.obtener(ids[0]) if ids else None
+
+    def todas(self, desde: int = 0, limite: int | None = None) -> tuple[Obra, ...]:
+        """Ver RepositorioObras.todas."""
+        return tuple(self.obtener(i) for i in self._pagina(select(t.obras.c.id).order_by(t.obras.c.id), desde, limite))
+
+    def contar(self) -> int:
+        """Ver RepositorioObras.contar."""
+        return self._contar(select(t.obras.c.id))
+
+    def filtrar(self, filtro: FiltroObras, desde: int = 0, limite: int | None = None) -> tuple[Obra, ...]:
+        """Ver RepositorioObras.filtrar."""
+        orden = t.obras.c.id.desc() if filtro.recientes_primero else t.obras.c.id
+        ids = self._pagina(self._filtro(filtro).order_by(orden), desde, limite)
+        return tuple(self.obtener(i) for i in ids)
+
+    def materias(self) -> tuple[tuple[str, int], ...]:
+        """Ver RepositorioObras.materias."""
+        self._uow.volcar()
+        consulta = (select(t.materias.c.materia, func.count()).group_by(t.materias.c.materia)
+                    .order_by(t.materias.c.materia))
+        return tuple((materia, n) for materia, n in self._ejecutar(consulta))
+
+    def contar_filtradas(self, filtro: FiltroObras) -> int:
+        """Ver RepositorioObras.contar_filtradas."""
+        return self._contar(self._filtro(filtro))
+
+    def _filtro(self, filtro: FiltroObras) -> Select:
+        """SELECT de los ids de las obras que cumplen el filtro, sin ordenar.
+
+        Args:
+            filtro: Criterios.
+
+        Returns:
+            La consulta.
+        """
+        self._uow.volcar()  # Préstamos y avisos pendientes de escribir cuentan para "disponible".
+        condiciones = []
+        if filtro.texto:
+            condiciones.append(_condicion_texto(filtro.texto, filtro.en))
+        if filtro.tipo:
+            condiciones.append(t.obras.c.tipo == filtro.tipo)
+        if filtro.solo_disponibles:
+            condiciones.append(t.obras.c.id.in_(_obras_con_copia_libre()))
+        return select(t.obras.c.id).where(*condiciones)
+
+    def _filas(self, objeto: Obra) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.filas_obra(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Actualiza la fila común y la del tipo; rehace contribuciones y materias si cambiaron."""
+        self._ejecutar(update(t.obras).where(t.obras.c.id == clave).values(**ahora["obras"]))
+        tabla, detalle = ahora["detalle"]
+        destino = t.metadata.tables[tabla]
+        self._ejecutar(update(destino).where(destino.c.obra_id == clave).values(**detalle))
+        for hija in ("contribuciones", "materias"):
+            if antes[hija] != ahora[hija]:
+                tabla_hija = t.metadata.tables[hija]
+                self._ejecutar(delete(tabla_hija).where(tabla_hija.c.obra_id == clave))
+                if ahora[hija]:
+                    self._ejecutar(insert(tabla_hija), ahora[hija])
+
+
+# ===================== Ejemplares =====================
+class RepositorioEjemplaresSql(_RepositorioSql):
+    """Copias en la tabla ejemplares."""
+
+    TIPO = "ejemplar"
+
+    def agregar(self, ejemplar: Ejemplar) -> None:
+        """Ver RepositorioEjemplares.agregar."""
+        fila = tr.fila_ejemplar(ejemplar)
+        self._ejecutar(insert(t.ejemplares).values(**fila))
+        self._uow.registrar(self.TIPO, ejemplar.codigo_barras, ejemplar, fila, nuevo=True)
+
+    def obtener(self, codigo: str) -> Ejemplar | None:
+        """Ver RepositorioEjemplares.obtener."""
+        ejemplar = self._uow.buscar(self.TIPO, codigo)
+        if ejemplar is not None:
+            return ejemplar
+        fila = self._ejecutar(select(t.ejemplares).where(t.ejemplares.c.codigo_barras == codigo)).mappings().first()
+        if fila is None:
+            return None
+        ejemplar = tr.ejemplar_desde(fila, self._uow.obras.obtener(fila["obra_id"]),
+                                     self._uow.secciones.obtener(fila["seccion_codigo"]))
+        return self._uow.registrar(self.TIPO, codigo, ejemplar, tr.fila_ejemplar(ejemplar))
+
+    def de_obra(self, id_obra: int) -> tuple[Ejemplar, ...]:
+        """Ver RepositorioEjemplares.de_obra."""
+        codigos = self._claves(select(t.ejemplares.c.codigo_barras).where(t.ejemplares.c.obra_id == id_obra)
+                               .order_by(t.ejemplares.c.codigo_barras))
+        return tuple(self.obtener(c) for c in codigos)
+
+    def todos(self) -> tuple[Ejemplar, ...]:
+        """Ver RepositorioEjemplares.todos."""
+        codigos = self._claves(select(t.ejemplares.c.codigo_barras).order_by(t.ejemplares.c.codigo_barras))
+        return tuple(self.obtener(c) for c in codigos)
+
+    def copias_por_seccion(self) -> dict[str, int]:
+        """Ver RepositorioEjemplares.copias_por_seccion."""
+        self._uow.volcar()
+        e = t.ejemplares.c
+        consulta = select(e.seccion_codigo, func.count()).where(e.de_baja.is_(False)).group_by(e.seccion_codigo)
+        return {codigo: total for codigo, total in self._ejecutar(consulta)}
+
+    def _filas(self, objeto: Ejemplar) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_ejemplar(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        self._ejecutar(update(t.ejemplares).where(t.ejemplares.c.codigo_barras == clave).values(**ahora))
+
+
+# ===================== Secciones =====================
+class RepositorioSeccionesSql(_RepositorioSql):
+    """Secciones en la tabla secciones."""
+
+    TIPO = "seccion"
+
+    def agregar(self, seccion: Seccion) -> None:
+        """Ver RepositorioSecciones.agregar."""
+        fila = tr.fila_seccion(seccion)
+        self._ejecutar(insert(t.secciones).values(**fila))
+        self._uow.registrar(self.TIPO, seccion.codigo, seccion, fila, nuevo=True)
+
+    def obtener(self, codigo: str) -> Seccion | None:
+        """Ver RepositorioSecciones.obtener."""
+        seccion = self._uow.buscar(self.TIPO, codigo)
+        if seccion is not None:
+            return seccion
+        fila = self._ejecutar(select(t.secciones).where(t.secciones.c.codigo == codigo)).mappings().first()
+        if fila is None:
+            return None
+        seccion = tr.seccion_desde(fila)
+        return self._uow.registrar(self.TIPO, codigo, seccion, tr.fila_seccion(seccion))
+
+    def todas(self) -> tuple[Seccion, ...]:
+        """Ver RepositorioSecciones.todas."""
+        codigos = self._claves(select(t.secciones.c.codigo).order_by(t.secciones.c.orden, t.secciones.c.codigo))
+        return tuple(self.obtener(c) for c in codigos)
+
+    def _filas(self, objeto: Seccion) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_seccion(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        self._ejecutar(update(t.secciones).where(t.secciones.c.codigo == clave).values(**ahora))
+
+
+# ===================== Socios =====================
+class RepositorioSociosSql(_RepositorioSql):
+    """Socios en la tabla socios (el contacto va en sus columnas)."""
+
+    TIPO = "socio"
+
+    def agregar(self, socio: Socio) -> None:
+        """Ver RepositorioSocios.agregar."""
+        self._sin_id(socio, socio.nombre_completo)
+        fila = {k: v for k, v in tr.fila_socio(socio).items() if k != "id"}
+        socio.asignar_id(self._ejecutar(insert(t.socios).values(**fila)).inserted_primary_key[0])
+        self._uow.registrar(self.TIPO, socio.id, socio, tr.fila_socio(socio), nuevo=True)
+
+    def obtener(self, id_socio: int | None) -> Socio | None:
+        """Ver RepositorioSocios.obtener."""
+        if id_socio is None:
+            return None
+        socio = self._uow.buscar(self.TIPO, id_socio)
+        if socio is not None:
+            return socio
+        fila = self._ejecutar(select(t.socios).where(t.socios.c.id == id_socio)).mappings().first()
+        if fila is None:
+            return None
+        socio = tr.socio_desde(fila)
+        return self._uow.registrar(self.TIPO, id_socio, socio, tr.fila_socio(socio))
+
+    def por_documento(self, documento: Documento) -> Socio | None:
+        """Ver RepositorioSocios.por_documento."""
+        ids = self._claves(select(t.socios.c.id).where(t.socios.c.documento == documento.valor))
+        return self.obtener(ids[0]) if ids else None
+
+    def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Socio, ...]:
+        """Ver RepositorioSocios.todos."""
+        return tuple(self.obtener(i) for i in self._pagina(select(t.socios.c.id).order_by(t.socios.c.id), desde, limite))
+
+    def contar(self) -> int:
+        """Ver RepositorioSocios.contar."""
+        return self._contar(select(t.socios.c.id))
+
+    def _filas(self, objeto: Socio) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_socio(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        self._ejecutar(update(t.socios).where(t.socios.c.id == clave).values(**ahora))
+
+
+# ===================== Préstamos =====================
+class RepositorioPrestamosSql(_RepositorioSql):
+    """Préstamos en la tabla prestamos. "Abierto" = sin fecha de devolución."""
+
+    TIPO = "prestamo"
+
+    def agregar(self, prestamo: Prestamo) -> None:
+        """Ver RepositorioPrestamos.agregar."""
+        self._uow.volcar()  # Un cierre pendiente debe llegar antes: una copia, un préstamo abierto.
+        fila = tr.fila_prestamo(prestamo)
+        id_bd = self._ejecutar(insert(t.prestamos).values(**fila)).inserted_primary_key[0]
+        self._uow.registrar(self.TIPO, id_bd, prestamo, fila, nuevo=True)
+
+    def _cargar(self, id_bd: int) -> Prestamo:
+        """Devuelve el préstamo de una fila, cargándolo si hace falta.
+
+        Args:
+            id_bd: Id de la fila.
+
+        Returns:
+            El préstamo.
+        """
+        prestamo = self._uow.buscar(self.TIPO, id_bd)
+        if prestamo is not None:
+            return prestamo
+        fila = self._ejecutar(select(t.prestamos).where(t.prestamos.c.id == id_bd)).mappings().one()
+        prestamo = tr.prestamo_desde(fila, self._uow.ejemplares.obtener(fila["codigo_barras"]),
+                                     self._uow.socios.obtener(fila["socio_id"]))
+        return self._uow.registrar(self.TIPO, id_bd, prestamo, tr.fila_prestamo(prestamo))
+
+    def _abiertos(self, *condiciones: Any) -> tuple[Prestamo, ...]:
+        """Préstamos abiertos que cumplen las condiciones, en orden de alta.
+
+        Args:
+            *condiciones: Condiciones SQL extra.
+
+        Returns:
+            Los préstamos.
+        """
+        ids = self._claves(select(t.prestamos.c.id).where(t.prestamos.c.fecha_devolucion.is_(None), *condiciones)
+                           .order_by(t.prestamos.c.id))
+        return tuple(self._cargar(i) for i in ids)
+
+    def activo_de(self, codigo: str) -> Prestamo | None:
+        """Ver RepositorioPrestamos.activo_de."""
+        abiertos = self._abiertos(t.prestamos.c.codigo_barras == codigo)
+        return abiertos[0] if abiertos else None
+
+    def activos(self) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.activos."""
+        return self._abiertos()
+
+    def activos_de(self, id_socio: int) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.activos_de."""
+        return self._abiertos(t.prestamos.c.socio_id == id_socio)
+
+    def de_socio(self, id_socio: int) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.de_socio."""
+        ids = self._claves(select(t.prestamos.c.id).where(t.prestamos.c.socio_id == id_socio).order_by(t.prestamos.c.id))
+        return tuple(self._cargar(i) for i in ids)
+
+    def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.todos."""
+        return tuple(self._cargar(i) for i in self._pagina(select(t.prestamos.c.id).order_by(t.prestamos.c.id),
+                                                            desde, limite))
+
+    def contar(self) -> int:
+        """Ver RepositorioPrestamos.contar."""
+        return self._contar(select(t.prestamos.c.id))
+
+    def _filas(self, objeto: Prestamo) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_prestamo(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        self._ejecutar(update(t.prestamos).where(t.prestamos.c.id == clave).values(**ahora))
+
+
+# ===================== Listas de espera =====================
+class RepositorioEsperasSql(_RepositorioSql):
+    """Colas en la tabla esperas: una fila por socio en cola; el id da el orden."""
+
+    def en_cola(self, id_obra: int) -> tuple[Socio, ...]:
+        """Ver RepositorioEsperas.en_cola."""
+        ids = self._claves(select(t.esperas.c.socio_id).where(t.esperas.c.obra_id == id_obra)
+                           .order_by(t.esperas.c.id))
+        return tuple(self._uow.socios.obtener(i) for i in ids)
+
+    def poner(self, id_obra: int, socio: Socio) -> int:
+        """Ver RepositorioEsperas.poner."""
+        self._ejecutar(insert(t.esperas).values(obra_id=id_obra, socio_id=socio.id))
+        return len(self.en_cola(id_obra))
+
+    def quitar(self, id_obra: int, socio: Socio) -> None:
+        """Ver RepositorioEsperas.quitar."""
+        self._ejecutar(delete(t.esperas).where(t.esperas.c.obra_id == id_obra, t.esperas.c.socio_id == socio.id))
+
+    def sacar_primero(self, id_obra: int) -> Socio | None:
+        """Ver RepositorioEsperas.sacar_primero."""
+        cola = self.en_cola(id_obra)
+        if not cola:
+            return None
+        self.quitar(id_obra, cola[0])
+        return cola[0]
+
+    def obras_de(self, id_socio: int) -> tuple[int, ...]:
+        """Ver RepositorioEsperas.obras_de."""
+        return tuple(self._claves(select(t.esperas.c.obra_id).where(t.esperas.c.socio_id == id_socio)
+                                  .order_by(t.esperas.c.obra_id)))
+
+
+# ===================== Avisos =====================
+class RepositorioAvisosSql(_RepositorioSql):
+    """Avisos en la tabla avisos; la clave es la copia apartada."""
+
+    TIPO = "aviso"
+
+    def agregar(self, aviso: AvisoReserva) -> None:
+        """Ver RepositorioAvisos.agregar."""
+        self._ejecutar(insert(t.avisos).values(**tr.fila_aviso(aviso)))
+        self._uow.registrar(self.TIPO, aviso.ejemplar.codigo_barras, aviso, nuevo=True)
+
+    def de_ejemplar(self, codigo: str) -> AvisoReserva | None:
+        """Ver RepositorioAvisos.de_ejemplar."""
+        codigos = self._claves(select(t.avisos.c.codigo_barras).where(t.avisos.c.codigo_barras == codigo))
+        return self._cargar(codigos[0]) if codigos else None
+
+    def _cargar(self, codigo: str) -> AvisoReserva:
+        """Devuelve el aviso de una copia, cargándolo si hace falta.
+
+        Args:
+            codigo: Código de barras de la copia apartada.
+
+        Returns:
+            El aviso.
+        """
+        aviso = self._uow.buscar(self.TIPO, codigo)
+        if aviso is not None:
+            return aviso
+        fila = self._ejecutar(select(t.avisos).where(t.avisos.c.codigo_barras == codigo)).mappings().one()
+        aviso = tr.aviso_desde(fila, self._uow.ejemplares.obtener(codigo), self._uow.socios.obtener(fila["socio_id"]))
+        return self._uow.registrar(self.TIPO, codigo, aviso)
+
+    def quitar(self, codigo: str) -> None:
+        """Ver RepositorioAvisos.quitar."""
+        self._ejecutar(delete(t.avisos).where(t.avisos.c.codigo_barras == codigo))
+        self._uow.olvidar(self.TIPO, codigo)
+
+    def _ordenados(self, *condiciones: Any) -> tuple[AvisoReserva, ...]:
+        """Avisos que cumplen las condiciones, por fecha y código.
+
+        Args:
+            *condiciones: Condiciones SQL.
+
+        Returns:
+            Los avisos.
+        """
+        codigos = self._claves(select(t.avisos.c.codigo_barras).where(*condiciones)
+                               .order_by(t.avisos.c.fecha, t.avisos.c.codigo_barras))
+        return tuple(self._cargar(c) for c in codigos)
+
+    def todos(self) -> tuple[AvisoReserva, ...]:
+        """Ver RepositorioAvisos.todos."""
+        return self._ordenados()
+
+    def de_socio(self, id_socio: int) -> tuple[AvisoReserva, ...]:
+        """Ver RepositorioAvisos.de_socio."""
+        return self._ordenados(t.avisos.c.socio_id == id_socio)
+
+
+# ===================== Pagos =====================
+class RepositorioPagosSql(_RepositorioSql):
+    """Recibos en la tabla pagos. Solo se insertan."""
+
+    TIPO = "pago"
+
+    def agregar(self, pago: Pago) -> None:
+        """Ver RepositorioPagos.agregar."""
+        id_bd = self._ejecutar(insert(t.pagos).values(**tr.fila_pago(pago))).inserted_primary_key[0]
+        self._uow.registrar(self.TIPO, id_bd, pago, nuevo=True)
+
+    def _cargar(self, id_bd: int) -> Pago:
+        """Devuelve el recibo de una fila, cargándolo si hace falta.
+
+        Args:
+            id_bd: Id de la fila.
+
+        Returns:
+            El recibo.
+        """
+        pago = self._uow.buscar(self.TIPO, id_bd)
+        if pago is not None:
+            return pago
+        fila = self._ejecutar(select(t.pagos).where(t.pagos.c.id == id_bd)).mappings().one()
+        return self._uow.registrar(self.TIPO, id_bd, tr.pago_desde(fila, self._uow.socios.obtener(fila["socio_id"])))
+
+    def todos(self) -> tuple[Pago, ...]:
+        """Ver RepositorioPagos.todos."""
+        return tuple(self._cargar(i) for i in self._claves(select(t.pagos.c.id).order_by(t.pagos.c.id)))
+
+    def de_socio(self, id_socio: int) -> tuple[Pago, ...]:
+        """Ver RepositorioPagos.de_socio."""
+        ids = self._claves(select(t.pagos.c.id).where(t.pagos.c.socio_id == id_socio).order_by(t.pagos.c.id))
+        return tuple(self._cargar(i) for i in ids)
+
+
+# ===================== Cuentas =====================
+class RepositorioCuentasSql(_RepositorioSql):
+    """Cuentas de acceso en la tabla cuentas."""
+
+    TIPO = "cuenta"
+
+    def agregar(self, cuenta: Cuenta) -> None:
+        """Ver RepositorioCuentas.agregar."""
+        self._sin_id(cuenta, f"La cuenta {cuenta.email}")
+        fila = tr.fila_cuenta(cuenta)
+        cuenta.asignar_id(self._ejecutar(insert(t.cuentas).values(**fila)).inserted_primary_key[0])
+        self._uow.registrar(self.TIPO, cuenta.id, cuenta, fila, nuevo=True)
+
+    def obtener(self, id_cuenta: int) -> Cuenta | None:
+        """Ver RepositorioCuentas.obtener."""
+        cuenta = self._uow.buscar(self.TIPO, id_cuenta)
+        if cuenta is not None:
+            return cuenta
+        fila = self._ejecutar(select(t.cuentas).where(t.cuentas.c.id == id_cuenta)).mappings().first()
+        if fila is None:
+            return None
+        cuenta = tr.cuenta_desde(fila, self._uow.socios.obtener(fila["socio_id"]))
+        return self._uow.registrar(self.TIPO, id_cuenta, cuenta, tr.fila_cuenta(cuenta))
+
+    def _primera(self, condicion: Any) -> Cuenta | None:
+        """Primera cuenta que cumple la condición, o None."""
+        ids = self._claves(select(t.cuentas.c.id).where(condicion))
+        return self.obtener(ids[0]) if ids else None
+
+    def por_email(self, email: str) -> Cuenta | None:
+        """Ver RepositorioCuentas.por_email."""
+        return self._primera(t.cuentas.c.email == email)
+
+    def de_socio(self, id_socio: int) -> Cuenta | None:
+        """Ver RepositorioCuentas.de_socio."""
+        return self._primera(t.cuentas.c.socio_id == id_socio)
+
+    def _filas(self, objeto: Cuenta) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_cuenta(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        self._ejecutar(update(t.cuentas).where(t.cuentas.c.id == clave).values(**ahora))

@@ -1,0 +1,28 @@
+"""Longitudes máximas de los textos del dominio.
+
+Una sola fuente de verdad: el dominio las valida con mensajes claros y las tablas de la
+base de datos las usan para dimensionar sus columnas, así nunca se contradicen.
+"""
+
+TITULO = 300
+NOMBRE_PERSONA = 200  # Contribuciones (autor, traductor...).
+EDITORIAL = 200
+MATERIA = 100
+CODIGO_BARRAS = 30
+CODIGO_SECCION = 5  # Lo que cabe en la línea de arriba de un tejuelo.
+NOMBRE_SECCION = 60
+PLANTA = 20
+LUGAR = 80
+SIGNATURA = 24
+NOMBRE = 100
+APELLIDOS = 200
+EMAIL = 254  # Máximo de una dirección de correo (RFC 5321).
+VIA = 200
+NUMERO_VIA = 20
+MUNICIPIO = 100
+PROVINCIA = 100
+MOTIVO = 300
+CONCEPTO = 200
+HASH_CONTRASENA = 255  # Un hash argon2 ocupa ~100 caracteres; margen para otros algoritmos.
+CONTRASENA_MINIMA = 10  # Longitud mínima de una contraseña nueva.
+CONTRASENA_MAXIMA = 128  # Evita que un texto enorme haga lento el cálculo del hash.

@@ -1,0 +1,279 @@
+"""Esquema de la base de datos: 14 tablas (SQLAlchemy Core).
+
+Es la referencia de las migraciones de Alembic. Las longitudes salen de dominio.limites y
+los valores permitidos de los Enum del dominio, así esquema y dominio no se contradicen.
+
+Convenciones:
+- Dinero en céntimos enteros (columnas ``*_cent``): exacto en SQLite y en Postgres.
+- Enumerados como texto con su nombre (``BUENO``) y un CHECK con los valores válidos.
+- Nada se borra: las claves foráneas impiden borrar lo que tiene historia. Solo se borra
+  en cascada lo que depende de una obra (su tipo, contribuciones y materias).
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Column,
+    Date,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    PrimaryKeyConstraint,
+    String,
+    Table,
+    UniqueConstraint,
+)
+
+from ...dominio import limites
+from ...dominio.cuentas import Rol
+from ...dominio.ejemplares import EstadoFisico
+from ...dominio.obras import FormatoAudiovisual, RolAutoria
+from ...dominio.socios import EstadoSocio
+
+# Nombres fijos para restricciones e índices: Alembic los necesita para poder cambiarlos.
+metadata = MetaData(naming_convention={
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+})
+
+TIPOS_OBRA = ("libro", "revista", "audiovisual")
+EDADES = (0, 7, 12, 16, 18)
+
+
+def _valores(columna: str, valores: tuple[object, ...] | type[Enum]) -> str:
+    """Condición SQL "columna IN (...)" para un CHECK.
+
+    Args:
+        columna: Nombre de la columna.
+        valores: Valores permitidos, o un Enum (se usan los nombres de sus miembros).
+
+    Returns:
+        La condición en SQL.
+    """
+    lista = [m.name for m in valores] if isinstance(valores, type) else list(valores)
+    return f"{columna} IN ({', '.join(repr(v) for v in lista)})"
+
+
+def _obra_id(**extra: object) -> Column:
+    """Columna obra_id que apunta a obras y se borra con ella.
+
+    Args:
+        **extra: Opciones de Column (primary_key...).
+
+    Returns:
+        La columna.
+    """
+    return Column("obra_id", Integer, ForeignKey("obras.id", ondelete="CASCADE"), nullable=False, **extra)
+
+
+# ===================== Catálogo =====================
+obras = Table(
+    "obras", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("tipo", String(15), nullable=False),
+    Column("titulo", String(limites.TITULO), nullable=False),
+    Column("subtitulo", String(limites.TITULO)),
+    Column("anio", Integer, nullable=False),
+    Column("idioma", String(2), nullable=False),
+    Column("editorial", String(limites.EDITORIAL)),
+    CheckConstraint(_valores("tipo", TIPOS_OBRA), name="tipo"),
+    CheckConstraint("anio >= 1450", name="anio"),
+    CheckConstraint("length(idioma) = 2", name="idioma"),
+)
+
+libros = Table(
+    "libros", metadata,
+    _obra_id(primary_key=True),
+    Column("isbn", String(13), nullable=False, unique=True),
+    Column("paginas", Integer, nullable=False),
+    Column("edicion", Integer),
+    CheckConstraint("paginas > 0", name="paginas"),
+    CheckConstraint("edicion IS NULL OR edicion > 0", name="edicion"),
+)
+
+revistas = Table(
+    "revistas", metadata,
+    _obra_id(primary_key=True),
+    Column("issn", String(8), nullable=False),
+    Column("numero", Integer, nullable=False),
+    Column("fecha_publicacion", Date, nullable=False),
+    UniqueConstraint("issn", "numero"),
+    CheckConstraint("numero > 0", name="numero"),
+)
+
+audiovisuales = Table(
+    "audiovisuales", metadata,
+    _obra_id(primary_key=True),
+    Column("ean", String(13), nullable=False, unique=True),
+    Column("formato", String(10), nullable=False),
+    Column("duracion_min", Integer, nullable=False),
+    Column("edad_minima", Integer, nullable=False, default=0),
+    CheckConstraint(_valores("formato", FormatoAudiovisual), name="formato"),
+    CheckConstraint("duracion_min > 0", name="duracion"),
+    CheckConstraint(_valores("edad_minima", EDADES), name="edad_minima"),
+)
+
+contribuciones = Table(
+    "contribuciones", metadata,
+    _obra_id(),
+    Column("orden", Integer, nullable=False),
+    Column("nombre", String(limites.NOMBRE_PERSONA), nullable=False, index=True),
+    Column("rol", String(20), nullable=False),
+    PrimaryKeyConstraint("obra_id", "orden"),
+    CheckConstraint(_valores("rol", RolAutoria), name="rol"),
+)
+
+materias = Table(
+    "materias", metadata,
+    _obra_id(),
+    Column("materia", String(limites.MATERIA), nullable=False, index=True),
+    PrimaryKeyConstraint("obra_id", "materia"),
+)
+
+secciones = Table(
+    "secciones", metadata,
+    Column("codigo", String(limites.CODIGO_SECCION), primary_key=True),
+    Column("nombre", String(limites.NOMBRE_SECCION), nullable=False),
+    Column("planta", String(limites.PLANTA), nullable=False),
+    Column("lugar", String(limites.LUGAR)),
+    Column("orden", Integer, nullable=False),
+    Column("activa", Boolean(create_constraint=True, name="activa"), nullable=False),
+    # Sin expresiones regulares en SQL estándar: basta con impedir minúsculas y espacios.
+    CheckConstraint("codigo = upper(codigo) AND codigo NOT LIKE '% %' AND length(codigo) >= 1", name="codigo"),
+    CheckConstraint("orden >= 0", name="orden"),
+)
+
+ejemplares = Table(
+    "ejemplares", metadata,
+    Column("codigo_barras", String(limites.CODIGO_BARRAS), primary_key=True),
+    Column("obra_id", Integer, ForeignKey("obras.id"), nullable=False, index=True),
+    Column("seccion_codigo", String(limites.CODIGO_SECCION), ForeignKey("secciones.codigo"), nullable=False,
+           index=True),
+    Column("signatura", String(limites.SIGNATURA), nullable=False),
+    Column("estado_fisico", String(12), nullable=False),
+    Column("solo_sala", Boolean(create_constraint=True, name="solo_sala"), nullable=False),
+    Column("fecha_alta", Date, nullable=False),
+    Column("valor_reposicion_cent", Integer, nullable=False),
+    Column("de_baja", Boolean(create_constraint=True, name="de_baja"), nullable=False),
+    CheckConstraint(_valores("estado_fisico", EstadoFisico), name="estado_fisico"),
+    CheckConstraint("valor_reposicion_cent > 0", name="valor_reposicion"),
+)
+
+# ===================== Socios y pagos =====================
+socios = Table(
+    "socios", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("nombre", String(limites.NOMBRE), nullable=False),
+    Column("apellidos", String(limites.APELLIDOS), nullable=False),
+    Column("documento", String(9), nullable=False, unique=True),
+    Column("fecha_nacimiento", Date, nullable=False),
+    Column("email", String(limites.EMAIL), nullable=False, index=True),
+    Column("telefono", String(9)),
+    Column("dir_via", String(limites.VIA)),
+    Column("dir_numero", String(limites.NUMERO_VIA)),
+    Column("dir_cp", String(5)),
+    Column("dir_municipio", String(limites.MUNICIPIO)),
+    Column("dir_provincia", String(limites.PROVINCIA)),
+    Column("fecha_alta", Date, nullable=False),
+    Column("caducidad_carnet", Date, nullable=False),
+    Column("estado", String(10), nullable=False),
+    Column("suspendido_hasta", Date),
+    Column("multas_pendientes_cent", Integer, nullable=False, default=0),
+    CheckConstraint(_valores("estado", EstadoSocio), name="estado"),
+    CheckConstraint("caducidad_carnet >= fecha_alta", name="caducidad"),
+    CheckConstraint("multas_pendientes_cent >= 0", name="multas"),
+    # Dirección completa o ninguna.
+    CheckConstraint(
+        "(dir_via IS NULL AND dir_numero IS NULL AND dir_cp IS NULL AND dir_municipio IS NULL "
+        "AND dir_provincia IS NULL) OR (dir_via IS NOT NULL AND dir_numero IS NOT NULL "
+        "AND dir_cp IS NOT NULL AND dir_municipio IS NOT NULL AND dir_provincia IS NOT NULL)",
+        name="direccion_completa",
+    ),
+)
+
+pagos = Table(
+    "pagos", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
+    Column("importe_cent", Integer, nullable=False),
+    Column("fecha", Date, nullable=False),
+    Column("concepto", String(limites.CONCEPTO), nullable=False),
+    CheckConstraint("importe_cent > 0", name="importe"),
+)
+
+# ===================== Operación diaria =====================
+prestamos = Table(
+    "prestamos", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("codigo_barras", String(limites.CODIGO_BARRAS), ForeignKey("ejemplares.codigo_barras"), nullable=False),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False),
+    Column("fecha_salida", Date, nullable=False),
+    Column("plazo_dias", Integer, nullable=False),
+    Column("fecha_limite", Date, nullable=False),
+    Column("renovado", Boolean(create_constraint=True, name="renovado"), nullable=False),
+    Column("fecha_devolucion", Date),
+    Column("multa_cent", Integer),
+    Column("estado_al_devolver", String(12)),
+    CheckConstraint("plazo_dias > 0", name="plazo"),
+    CheckConstraint("fecha_limite >= fecha_salida", name="fecha_limite"),
+    CheckConstraint("fecha_devolucion IS NULL OR fecha_devolucion >= fecha_salida", name="fecha_devolucion"),
+    CheckConstraint("multa_cent IS NULL OR multa_cent >= 0", name="multa"),
+    CheckConstraint(
+        "(fecha_devolucion IS NULL AND multa_cent IS NULL AND estado_al_devolver IS NULL) OR "
+        "(fecha_devolucion IS NOT NULL AND multa_cent IS NOT NULL AND estado_al_devolver IS NOT NULL)",
+        name="cierre_completo",
+    ),
+    CheckConstraint(
+        f"estado_al_devolver IS NULL OR {_valores('estado_al_devolver', EstadoFisico)}", name="estado_al_devolver"
+    ),
+)
+# Una copia solo puede tener un préstamo abierto: lo garantiza la base de datos (índice único parcial).
+Index(
+    "ux_prestamos_abierto_por_copia", prestamos.c.codigo_barras, unique=True,
+    sqlite_where=prestamos.c.fecha_devolucion.is_(None), postgresql_where=prestamos.c.fecha_devolucion.is_(None),
+)
+Index(
+    "ix_prestamos_abiertos_por_socio", prestamos.c.socio_id,
+    sqlite_where=prestamos.c.fecha_devolucion.is_(None), postgresql_where=prestamos.c.fecha_devolucion.is_(None),
+)
+
+esperas = Table(
+    "esperas", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),  # Orden de llegada.
+    Column("obra_id", Integer, ForeignKey("obras.id"), nullable=False),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False),
+    UniqueConstraint("obra_id", "socio_id"),
+)
+
+avisos = Table(
+    "avisos", metadata,
+    Column("codigo_barras", String(limites.CODIGO_BARRAS), ForeignKey("ejemplares.codigo_barras"), primary_key=True),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
+    Column("fecha", Date, nullable=False),
+    Column("fecha_limite", Date, nullable=False),
+    Column("motivo", String(limites.MOTIVO), nullable=False),
+    CheckConstraint("fecha_limite >= fecha", name="fecha_limite"),
+)
+
+# ===================== Acceso =====================
+cuentas = Table(
+    "cuentas", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("email", String(limites.EMAIL), nullable=False, unique=True),
+    Column("hash_contrasena", String(limites.HASH_CONTRASENA), nullable=False),
+    Column("rol", String(15), nullable=False),
+    # Único: un socio tiene como mucho una cuenta. NULL (bibliotecarios) no cuenta como repetido.
+    Column("socio_id", Integer, ForeignKey("socios.id"), unique=True),
+    Column("activa", Boolean(create_constraint=True, name="activa"), nullable=False),
+    CheckConstraint(_valores("rol", Rol), name="rol"),
+    # Cuenta de socio con su socio; de bibliotecario, sin ninguno.
+    CheckConstraint("(rol = 'SOCIO') = (socio_id IS NOT NULL)", name="rol_socio"),
+)

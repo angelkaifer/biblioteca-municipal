@@ -1,0 +1,15 @@
+# Base de datos de zonas horarias para zoneinfo. Imprescindible en Windows (no trae la del sistema);
+# en Linux/macOS asegura las mismas reglas de horario de verano en todos los equipos.
+tzdata>=2026.6
+# Base de datos: SQLAlchemy 2.0 (Core) y migraciones con Alembic.
+sqlalchemy>=2.0,<2.1
+alembic>=1.13,<2
+# Para Postgres hará falta además un driver, p. ej. psycopg[binary] (paso de Docker).
+# API HTTP: FastAPI + servidor uvicorn; configuración por entorno con pydantic-settings.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30
+pydantic-settings>=2.4,<3
+python-multipart>=0.0.9  # Formulario de login OAuth2 (/auth/token).
+# Seguridad: tokens JWT y hash de contraseñas con argon2 (recomendados por la documentación de FastAPI).
+pyjwt>=2.9,<3
+pwdlib[argon2]>=0.2,<1

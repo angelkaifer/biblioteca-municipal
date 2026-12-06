@@ -1,0 +1,61 @@
+/* Quiosco público: letra grande, botones grandes y nada de datos personales. */
+
+/* Todo va en rem: la letra grande sube la raíz un 25 % y escala la página entera. */
+html.letra-grande { font-size: 125%; }
+body.quiosco { font-size: 1.25rem; }
+.cabecera {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  padding: 1rem clamp(1rem, 4vw, 3rem); background: var(--marca); color: light-dark(#fff, #0f1220);
+}
+.cabecera .inicio { color: inherit; text-decoration: none; display: grid; }
+.cabecera .inicio strong { font-size: 1.3rem; }
+.cabecera #letra { background: transparent; color: inherit; border: 2px solid currentColor; display: flex; gap: 0.5rem; align-items: center; }
+.cabecera #letra .icono { font-weight: 800; font-size: 1.3em; }
+html.letra-grande .cabecera #letra { background: light-dark(#fff, #0f1220); color: var(--marca); }
+.quiosco main { padding: clamp(1rem, 4vw, 3rem); max-width: 70rem; margin: 0 auto; display: grid; gap: 1.5rem; }
+
+.pregunta { font-size: clamp(1.8rem, 4vw, 2.6rem); text-align: center; margin: 1rem 0 0; }
+.buscador { display: grid; gap: 1rem; }
+.buscador input { font-size: 1.4rem; padding: 1rem 1.2rem; border-radius: 14px; border-width: 2px; }
+.caja { display: grid; grid-template-columns: 1fr auto; gap: 0.7rem; }
+.filtros, .materias { display: flex; flex-wrap: wrap; gap: 0.7rem; justify-content: center; align-items: center; }
+.quiosco button { font-size: 1.1rem; padding: 0.8rem 1.3rem; border-radius: 12px; min-height: 3.2rem; }
+.filtros button[aria-pressed="true"] { background: var(--marca-t); color: var(--marca); border: 2px solid var(--marca); }
+.materias button { background: var(--marca-t); border-color: transparent; color: var(--marca); }
+.materias button small { opacity: 0.7; font-weight: 500; }
+
+.resultados { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+.resultado {
+  text-align: left; display: grid; gap: 0.4rem; align-content: start; padding: 1.2rem; font-weight: 400;
+  background: var(--tarjeta); border: 2px solid var(--linea); border-radius: 14px;
+}
+.resultado .titulo { font-size: 1.2rem; font-weight: 700; }
+.resultado:hover { border-color: var(--marca); }
+
+.ficha-obra { display: grid; gap: 1.2rem; }
+.ficha-obra h1 { font-size: clamp(1.6rem, 3.5vw, 2.4rem); margin: 0; }
+.disponibilidad { font-size: 1.4rem; font-weight: 700; }
+.ubicacion {
+  display: grid; gap: 0.3rem; padding: 1.4rem; border-radius: 16px;
+  background: var(--marca-t); border: 2px solid var(--marca);
+}
+.ubicacion .sitio { display: grid; gap: 0.2rem; }
+.ubicacion .sitio + .sitio { border-top: 1px solid var(--marca); padding-top: 0.8rem; margin-top: 0.4rem; }
+.ubicacion .seccion { font-size: 1.6rem; }
+.ubicacion .signatura { font-size: clamp(2.2rem, 6vw, 3.6rem); font-weight: 800; font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.05em; }
+.copias { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.volver { justify-self: start; }
+.aviso-grande { font-size: 1.2rem; text-align: center; padding: 2rem; }
+.quiosco .chapa { font-size: 0.9rem; }
+
+.novedades, .relacionadas { display: grid; gap: 0.8rem; }
+.novedades h2, .relacionadas h2 { margin: 0.5rem 0 0; }
+
+.velo {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 1rem;
+  background: rgb(0 0 0 / 0.55);
+}
+.aviso-inactividad { display: grid; gap: 1rem; text-align: center; padding: 2rem 2.5rem; max-width: 28rem; }
+.aviso-inactividad h2 { font-size: 2rem; margin: 0; }
+.aviso-inactividad strong { font-size: 1.6rem; }
+.aviso-inactividad button { justify-content: center; text-align: center; }
