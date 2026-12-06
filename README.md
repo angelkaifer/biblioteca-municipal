@@ -31,7 +31,8 @@ bibliotecaMunicipal/
 │   │   ├── entidad.py            # EntidadConId (id del repositorio) y Editable (edición atómica)
 │   │   ├── errores.py            # NoEncontrado, ReglaIncumplida, Duplicado (subclases de ValueError)
 │   │   ├── cuentas.py            # Cuenta de acceso (email, hash, rol, versión de sesión), Rol y CodigoAcceso
-│   │   ├── condiciones.py        # Condiciones del socio y PoliticaSocio (hoy, PoliticaPorTipo)
+│   │   ├── condiciones.py        # Condiciones del socio, PoliticaSocio y PoliticaPorTipo
+│   │   ├── fidelidad.py          # Plan de fidelidad: niveles, puntos, puntuación y PoliticaFidelidad
 │   │   ├── limites.py            # Longitudes máximas de los textos (dominio y tablas)
 │   │   ├── identificadores.py    # Isbn, Issn, Ean, Documento (DNI/NIE) con dígito de control
 │   │   ├── contacto.py           # Direccion y Contacto (objetos de valor)
@@ -128,16 +129,23 @@ Audiovisual 3 días y 1,00 €/día (15 €). Tipos de socio por edad: Infantil 
 
 - **Prestar** una copia: el ejemplar debe ser prestable (no de baja, no solo sala, no dañado), no estar prestado ni
   apartado; el socio no puede estar de baja ni suspendido, ni tener el carnet caducado ni multas, ni superar el límite
-  de su tipo, ni tener ya otra copia de la misma obra, y debe tener la edad mínima del audiovisual.
+  de sus condiciones (tipo + nivel), ni tener ya otra copia de la misma obra, y debe tener la edad mínima del audiovisual.
 - **Multa** = tarifa diaria del tipo × días de retraso, con **tope en el valor de reposición del ejemplar**.
   Si vuelve **dañado** se cobra su valor de reposición y la copia queda fuera de préstamo.
-- **Renovar** una sola vez: suma otro plazo al límite. No si está vencido, si alguien espera la obra o si el socio
-  tiene algún impedimento.
+- **Renovar**: suma otro plazo al límite. Una vez, o más si su nivel lo da (hasta 5). No si está vencido, si alguien
+  espera la obra o si el socio tiene algún impedimento.
 - **Lista de espera por obra**: solo si no hay copias libres. La primera copia que quede libre (devuelta o nueva)
   se aparta para el primero de la cola con un `AvisoReserva`; **nunca se presta sola**. Tiene 3 días para aceptarla
   (contando el día en que le toca; desde Mi biblioteca o en el mostrador) y, tras aceptar, 3 más para recogerla. El
   préstamo empieza cuando el mostrador se la entrega. Si renuncia o deja pasar un plazo, pasa al siguiente. Los dos
   plazos son datos de la biblioteca (`PATCH /avisos/plazos`).
+- **Plan de fidelidad** (diseño: https://claude.ai/artifact/HuCuRdyeYstom3FCwhkZtJ): todos los socios participan
+  desde el alta, gratis y sin trámites. Puntuación = **antigüedad** (25 por año completo, hasta 20 años; nunca se
+  pierde) + **uso** de los últimos 12 meses (10 por devolver a tiempo y sin cargo, 5 por recoger una reserva; como
+  mucho 100 por semana). Niveles de fábrica: Lector 0, Lector habitual 150 (+1 préstamo, +1 renovación, +2 días para
+  recoger), Gran lector 400 (+2/+2/+4) y Lector de honor 700 (+3/+2/+4); un sello cada 5 años. Los puntos se apuntan
+  solos en la misma operación (nadie los apunta a mano); la puntuación se calcula, no se guarda. Los beneficios solo
+  suman y quedan en pausa con multas, suspensión o carnet caducado. Todo es configurable (`PATCH /fidelidad`).
 - **Pagos**: `biblioteca.pagar_multa(socio, importe, fecha, concepto)` cobra y guarda el recibo.
 
 ## Ejecutar
@@ -148,7 +156,7 @@ python -m venv .venv                              # solo la primera vez
 python -m pip install -r requirements-dev.txt     # dependencias + pytest + httpx
 python main.py                                    # demo de consola sobre una base SQLite temporal
 python main.py demo.db                            # demo guardando la base en demo.db
-python -m pytest -q                               # 637 pruebas (reglas en memoria; la API, sobre SQLite)
+python -m pytest -q                               # 678 pruebas (reglas en memoria; la API, sobre SQLite)
 python -m pytest -q --almacen sqlite              # las mismas pruebas con las reglas sobre SQLite
 # Sobre Postgres: cada prueba trabaja en un esquema propio que se borra al terminar.
 # BIBLIOTECA_PRUEBAS_POSTGRES=postgresql+psycopg://USUARIO:CLAVE@localhost:5432/biblioteca_pruebas
@@ -191,6 +199,11 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > de espera», con sus envíos registrados; entran el recordatorio del día 2 y el último aviso). Los avisos y
 > préstamos que ya hubiera se conservan. **Copia antes la base** (`.db` o `pg_dump`). `alembic downgrade 0006`
 > la deshace, pero se pierde qué avisos estaban aceptados y los plazos personalizados.
+
+> La migración **0008** añade el plan de fidelidad: `ajustes_fidelidad`, `niveles_fidelidad` y `movimientos_puntos`
+> (rellenada con el histórico: 10 puntos por cada devolución a tiempo y sin cargo y 5 por cada recogida de la lista
+> de espera), y cambia `prestamos.renovado` (sí/no) por `prestamos.renovaciones` (0 a 5). **Copia antes la base**.
+> `alembic downgrade 0007` la deshace y borra los apuntes de puntos y las reglas personalizadas.
 
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
@@ -340,12 +353,13 @@ con la API (como lo haría una app de móvil).
   `F2` vuelve al código y `Esc` limpia), **Catálogo** (buscar, catalogar por tipo, copias con sección y signatura
   propuesta, lista de espera, bajas),
   **Secciones** (código del tejuelo, nombre, planta, lugar y orden; una mudanza se edita una vez y la ven todas
-  sus copias; solo se retira una sección vacía), **Socios** (alta, ficha con préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos** e
+  sus copias; solo se retira una sección vacía), **Socios** (alta, ficha con nivel, préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos**, **Fidelidad** (puntos, topes y niveles) e
   **Informes** del día. Las bajas piden escribir el código o el carnet para confirmar.
 - **Portal del socio** (`/mi/`, cuenta de socio; diseño: https://claude.ai/artifact/LXXDVUCZQ27zNZLhEbFzFb): pensado
   para el móvil, con pestañas abajo. El socio **activa su cuenta con el código** que le dan en el mostrador (o
   recupera así la contraseña). **Inicio** con lo urgente primero (copias apartadas, préstamos con «Renovar» o el
-  motivo por el que no se puede, multa pendiente y sus condiciones), **Préstamos** e **Historial** (de 20 en 20),
+  motivo por el que no se puede, multa pendiente, **Tu nivel** y sus condiciones; «Tus puntos y cómo funciona» lleva al desglose, sellos, apuntes y
+  niveles), **Préstamos** e **Historial** (de 20 en 20),
   **Reservas** (copias para recoger con «Ya no la quiero» y listas de espera con su puesto), **Buscar** (ficha con
   dónde está y «Avísame cuando esté libre»), **Multas y recibos** y **Mi cuenta** (email y teléfono, contraseña,
   salir). El personal que entra en `/mi/` va a `/app/`, y un socio en `/app/` recibe un enlace a su portal.

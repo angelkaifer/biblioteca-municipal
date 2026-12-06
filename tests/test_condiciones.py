@@ -39,7 +39,7 @@ def test_condiciones_validas():
 
 
 @pytest.mark.parametrize("datos, error", [
-    ((-1, 1, "x"), ValueError), ((5, 2, "x"), ValueError),
+    ((-1, 1, "x"), ValueError), ((5, 6, "x"), ValueError), ((5, 1, "x", 8), ValueError),
     ((5, 1, " "), ValueError), ((True, 1, "x"), TypeError), ((5, 1, None), TypeError),
 ])
 def test_condiciones_no_validas(datos, error):

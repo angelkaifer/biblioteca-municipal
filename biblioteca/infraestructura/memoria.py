@@ -19,6 +19,7 @@ from ..aplicacion.puertos import CampoBusqueda, FiltroObras
 from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
 from ..dominio.entidad import EntidadConId
+from ..dominio.fidelidad import AjustesFidelidad, MovimientoPuntos
 from ..dominio.identificadores import Documento
 from ..dominio.notificaciones import (
     AjustesAvisos,
@@ -404,6 +405,29 @@ class RepositorioPagosEnMemoria(_RepositorioEnMemoria):
         return tuple(p for p in self._pagos if p.socio.id == id_socio)
 
 
+class RepositorioFidelidadEnMemoria(_RepositorioEnMemoria):
+    """Reglas del plan y apuntes de puntos en una lista."""
+
+    def __init__(self) -> None:
+        self._ajustes: AjustesFidelidad | None = None
+        self._movimientos: list[MovimientoPuntos] = []
+
+    def ajustes(self) -> AjustesFidelidad:
+        """Ver RepositorioFidelidad.ajustes."""
+        if self._ajustes is None:
+            self._ajustes = AjustesFidelidad()
+        return self._ajustes
+
+    def agregar(self, movimiento: MovimientoPuntos) -> None:
+        """Ver RepositorioFidelidad.agregar."""
+        self._movimientos.append(movimiento)
+
+    def de_socio(self, id_socio: int, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
+        """Ver RepositorioFidelidad.de_socio."""
+        return tuple(sorted((m for m in self._movimientos if m.socio.id == id_socio and (desde is None or m.fecha >= desde)),
+                            key=lambda m: m.fecha))
+
+
 class RepositorioCuentasEnMemoria(_ConIds):
     """Cuentas en un diccionario id -> cuenta."""
 
@@ -555,7 +579,7 @@ class RepositorioConfigAvisosEnMemoria(_RepositorioEnMemoria):
 
 
 class UnidadDeTrabajoEnMemoria:
-    """Unidad de trabajo sobre los trece repositorios en memoria.
+    """Unidad de trabajo sobre los catorce repositorios en memoria.
 
     Al abrir la transacción más externa se hace una foto de cada repositorio; deshacer
     vuelve a ella y confirmar la descarta.
@@ -570,6 +594,7 @@ class UnidadDeTrabajoEnMemoria:
         self.esperas = RepositorioEsperasEnMemoria()
         self.avisos = RepositorioAvisosEnMemoria()
         self.pagos = RepositorioPagosEnMemoria()
+        self.fidelidad = RepositorioFidelidadEnMemoria()
         self.cuentas = RepositorioCuentasEnMemoria()
         self.codigos_acceso = RepositorioCodigosAccesoEnMemoria()
         self.notificaciones = RepositorioNotificacionesEnMemoria()

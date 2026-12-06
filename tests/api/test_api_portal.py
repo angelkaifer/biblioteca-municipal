@@ -95,7 +95,7 @@ def test_reservas_y_condiciones(api):
     condiciones = api.cliente.get(f"{URL}/socios/{api.id_ana}/condiciones", headers=api.ana).json()
     assert condiciones == {"limite_prestamos": 5, "prestamos_abiertos": 1, "renovaciones": 1, "dias_para_aceptar": 3,
                            "dias_para_recoger": 3,
-                           "motivo": "socio adulto", "plazos": {"libro": 21, "revista": 7, "audiovisual": 3}}
+                           "motivo": "socio adulto", "nivel": None, "plazos": {"libro": 21, "revista": 7, "audiovisual": 3}}
 
 
 def test_prestamos_dicen_si_se_pueden_renovar(api):

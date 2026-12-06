@@ -1,4 +1,4 @@
-"""Esquema de la base de datos: 19 tablas (SQLAlchemy Core).
+"""Esquema de la base de datos: 22 tablas (SQLAlchemy Core).
 
 Es la referencia de las migraciones de Alembic. Las longitudes salen de dominio.limites y
 los valores permitidos de los Enum del dominio, así esquema y dominio no se contradicen.
@@ -36,6 +36,7 @@ from sqlalchemy import (
 from ...dominio import limites
 from ...dominio.cuentas import Rol
 from ...dominio.ejemplares import EstadoFisico
+from ...dominio.fidelidad import MAX_NOMBRE_NIVEL, MotivoPuntos
 from ...dominio.notificaciones import Canal, EstadoAviso, Notificacion, TipoAviso
 from ...dominio.obras import FormatoAudiovisual, RolAutoria
 from ...dominio.socios import EstadoSocio
@@ -226,13 +227,14 @@ prestamos = Table(
     Column("fecha_salida", Date, nullable=False),
     Column("plazo_dias", Integer, nullable=False),
     Column("fecha_limite", Date, nullable=False),
-    Column("renovado", Boolean(create_constraint=True, name="renovado"), nullable=False),
+    Column("renovaciones", Integer, nullable=False, server_default="0"),
     # Recogida de una copia apartada por un turno de la lista de espera (para informes).
     Column("desde_lista", Boolean(create_constraint=True, name="desde_lista"), nullable=False, server_default=false()),
     Column("fecha_devolucion", Date),
     Column("multa_cent", Integer),
     Column("estado_al_devolver", String(12)),
     CheckConstraint("plazo_dias > 0", name="plazo"),
+    CheckConstraint("renovaciones BETWEEN 0 AND 5", name="renovaciones"),
     CheckConstraint("fecha_limite >= fecha_salida", name="fecha_limite"),
     CheckConstraint("fecha_devolucion IS NULL OR fecha_devolucion >= fecha_salida", name="fecha_devolucion"),
     CheckConstraint("multa_cent IS NULL OR multa_cent >= 0", name="multa"),
@@ -284,6 +286,58 @@ ajustes_reservas = Table(
     CheckConstraint("dias_para_aceptar BETWEEN 1 AND 14", name="dias_para_aceptar"),
     CheckConstraint("dias_para_recoger BETWEEN 1 AND 14", name="dias_para_recoger"),
 )
+
+# ===================== Plan de fidelidad =====================
+ajustes_fidelidad = Table(
+    # Una sola fila (id = 1) con los puntos y topes; los niveles van en su propia tabla.
+    "ajustes_fidelidad", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=False),
+    Column("puntos_por_anio", Integer, nullable=False),
+    Column("tope_anios", Integer, nullable=False),
+    Column("puntos_devolucion", Integer, nullable=False),
+    Column("puntos_reserva", Integer, nullable=False),
+    Column("tope_semanal", Integer, nullable=False),
+    Column("meses_uso", Integer, nullable=False),
+    Column("anios_por_sello", Integer, nullable=False),
+    CheckConstraint("id = 1", name="una_fila"),
+    CheckConstraint("puntos_por_anio BETWEEN 0 AND 100", name="puntos_por_anio"),
+    CheckConstraint("tope_anios BETWEEN 0 AND 50", name="tope_anios"),
+    CheckConstraint("puntos_devolucion BETWEEN 0 AND 100", name="puntos_devolucion"),
+    CheckConstraint("puntos_reserva BETWEEN 0 AND 100", name="puntos_reserva"),
+    CheckConstraint("tope_semanal BETWEEN 1 AND 1000", name="tope_semanal"),
+    CheckConstraint("meses_uso BETWEEN 1 AND 36", name="meses_uso"),
+    CheckConstraint("anios_por_sello BETWEEN 1 AND 25", name="anios_por_sello"),
+)
+
+niveles_fidelidad = Table(
+    # Se reescriben enteros al cambiarlos: no hay nada que apunte a un nivel (se calcula).
+    "niveles_fidelidad", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("nombre", String(MAX_NOMBRE_NIVEL), nullable=False, unique=True),
+    Column("desde", Integer, nullable=False, unique=True),
+    Column("prestamos_extra", Integer, nullable=False),
+    Column("renovaciones_extra", Integer, nullable=False),
+    Column("dias_extra_recoger", Integer, nullable=False),
+    CheckConstraint("desde >= 0", name="desde"),
+    CheckConstraint("prestamos_extra BETWEEN 0 AND 5", name="prestamos_extra"),
+    CheckConstraint("renovaciones_extra BETWEEN 0 AND 4", name="renovaciones_extra"),
+    CheckConstraint("dias_extra_recoger BETWEEN 0 AND 7", name="dias_extra_recoger"),
+)
+
+movimientos_puntos = Table(
+    # Apuntes inmutables: solo se insertan. Un préstamo da como mucho un apunte por motivo.
+    "movimientos_puntos", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False),
+    Column("prestamo_id", Integer, ForeignKey("prestamos.id")),
+    Column("fecha", Date, nullable=False),
+    Column("motivo", String(12), nullable=False),
+    Column("puntos", Integer, nullable=False),
+    CheckConstraint("puntos > 0", name="puntos"),
+    CheckConstraint(_valores("motivo", MotivoPuntos), name="motivo"),
+    UniqueConstraint("prestamo_id", "motivo"),
+)
+Index("ix_movimientos_puntos_socio_fecha", movimientos_puntos.c.socio_id, movimientos_puntos.c.fecha)
 
 # ===================== Acceso =====================
 cuentas = Table(

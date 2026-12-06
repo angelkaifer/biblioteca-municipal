@@ -23,6 +23,7 @@ from typing import Protocol, runtime_checkable
 
 from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
+from ..dominio.fidelidad import AjustesFidelidad, MovimientoPuntos
 from ..dominio.identificadores import Documento
 from ..dominio.notificaciones import (
     AjustesAvisos,
@@ -530,6 +531,38 @@ class RepositorioPagos(Protocol):
         ...
 
 
+class RepositorioFidelidad(Protocol):
+    """Reglas del plan de fidelidad y apuntes de puntos de uso (solo se añaden)."""
+
+    def ajustes(self) -> AjustesFidelidad:
+        """Las reglas guardadas, o las de fábrica si nunca se guardaron (se guardan al confirmar).
+
+        Returns:
+            Puntos, topes y niveles del plan.
+        """
+        ...
+
+    def agregar(self, movimiento: MovimientoPuntos) -> None:
+        """Guarda un apunte de puntos.
+
+        Args:
+            movimiento: Apunte nuevo.
+        """
+        ...
+
+    def de_socio(self, id_socio: int, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
+        """Lista los apuntes de un socio.
+
+        Args:
+            id_socio: Id del socio.
+            desde: Solo los de ese día en adelante. None = todos.
+
+        Returns:
+            Sus apuntes, del más antiguo al más reciente.
+        """
+        ...
+
+
 class RepositorioCuentas(Protocol):
     """Cuentas de acceso (bibliotecarios y socios)."""
 
@@ -804,6 +837,7 @@ class UnidadDeTrabajo(Protocol):
     esperas: RepositorioEsperas
     avisos: RepositorioAvisos
     pagos: RepositorioPagos
+    fidelidad: RepositorioFidelidad
     cuentas: RepositorioCuentas
     codigos_acceso: RepositorioCodigosAcceso
     notificaciones: RepositorioNotificaciones
