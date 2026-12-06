@@ -29,7 +29,7 @@ from ...dominio.notificaciones import (
 from ...dominio.obras import Obra
 from ...dominio.pagos import Pago
 from ...dominio.prestamos import Prestamo
-from ...dominio.reservas import AvisoReserva
+from ...dominio.reservas import AjustesReservas, AvisoReserva
 from ...dominio.secciones import Seccion
 from ...dominio.socios import Socio
 from . import tablas as t
@@ -549,9 +549,22 @@ class RepositorioEsperasSql(_RepositorioSql):
 
 # ===================== Avisos =====================
 class RepositorioAvisosSql(_RepositorioSql):
-    """Avisos en la tabla avisos; la clave es la copia apartada."""
+    """Avisos en la tabla avisos (la clave es la copia apartada) y sus plazos en ajustes_reservas."""
 
     TIPO = "aviso"
+    _AJUSTES = "ajustes_reservas"  # Clave de los plazos en el mapa de identidad (no choca con códigos de barras).
+
+    def ajustes(self) -> AjustesReservas:
+        """Ver RepositorioAvisos.ajustes."""
+        ajustes = self._uow.buscar(self.TIPO, self._AJUSTES)
+        if ajustes is not None:
+            return ajustes
+        fila = self._ejecutar(select(t.ajustes_reservas).where(t.ajustes_reservas.c.id == 1)).mappings().first()
+        if fila is None:
+            # Primera vez: los de fábrica; la foto vacía hace que se inserten al confirmar.
+            return self._uow.registrar(self.TIPO, self._AJUSTES, AjustesReservas(), {}, nuevo=True)
+        ajustes = tr.ajustes_reservas_desde(fila)
+        return self._uow.registrar(self.TIPO, self._AJUSTES, ajustes, tr.fila_ajustes_reservas(ajustes))
 
     def agregar(self, aviso: AvisoReserva) -> None:
         """Ver RepositorioAvisos.agregar."""
@@ -604,6 +617,17 @@ class RepositorioAvisosSql(_RepositorioSql):
     def de_socio(self, id_socio: int) -> tuple[AvisoReserva, ...]:
         """Ver RepositorioAvisos.de_socio."""
         return self._ordenados(t.avisos.c.socio_id == id_socio)
+
+    def _filas(self, objeto: AjustesReservas) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas. Solo los plazos cambian: los avisos se sustituyen enteros."""
+        return tr.fila_ajustes_reservas(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        if antes:
+            self._ejecutar(update(t.ajustes_reservas).where(t.ajustes_reservas.c.id == 1).values(**ahora))
+        else:
+            self._ejecutar(insert(t.ajustes_reservas).values(**ahora))
 
 
 # ===================== Pagos =====================

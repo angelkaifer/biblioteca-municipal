@@ -21,7 +21,6 @@ VIA = 200
 NUMERO_VIA = 20
 MUNICIPIO = 100
 PROVINCIA = 100
-MOTIVO = 300
 CONCEPTO = 200
 HASH_CONTRASENA = 255  # Un hash argon2 ocupa ~100 caracteres; margen para otros algoritmos.
 CONTRASENA_MINIMA = 10  # Longitud mínima de una contraseña nueva.

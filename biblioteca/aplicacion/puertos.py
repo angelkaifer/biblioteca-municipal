@@ -35,7 +35,7 @@ from ..dominio.notificaciones import (
 from ..dominio.obras import Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
-from ..dominio.reservas import AvisoReserva
+from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
 from ..dominio.socios import Socio
 
@@ -442,7 +442,15 @@ class RepositorioEsperas(Protocol):
 
 
 class RepositorioAvisos(Protocol):
-    """Copias apartadas para un socio, pendientes de su decisión. Una por copia como mucho."""
+    """Copias apartadas al llegar el turno de la lista de espera (una por copia como mucho) y sus plazos."""
+
+    def ajustes(self) -> AjustesReservas:
+        """Los plazos guardados, o los de fábrica si nunca se guardaron (se guardan al confirmar).
+
+        Returns:
+            Los plazos de la lista de espera.
+        """
+        ...
 
     def agregar(self, aviso: AvisoReserva) -> None:
         """Aparta una copia con un aviso.

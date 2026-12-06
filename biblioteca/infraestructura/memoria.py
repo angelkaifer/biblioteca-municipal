@@ -31,7 +31,7 @@ from ..dominio.notificaciones import (
 from ..dominio.obras import Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
-from ..dominio.reservas import AvisoReserva
+from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
 from ..dominio.socios import Socio
 
@@ -351,6 +351,13 @@ class RepositorioAvisosEnMemoria(_RepositorioEnMemoria):
 
     def __init__(self) -> None:
         self._avisos: dict[str, AvisoReserva] = {}
+        self._ajustes: AjustesReservas | None = None
+
+    def ajustes(self) -> AjustesReservas:
+        """Ver RepositorioAvisos.ajustes."""
+        if self._ajustes is None:
+            self._ajustes = AjustesReservas()
+        return self._ajustes
 
     def agregar(self, aviso: AvisoReserva) -> None:
         """Ver RepositorioAvisos.agregar."""
