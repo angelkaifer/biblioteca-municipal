@@ -1,9 +1,9 @@
 """Condiciones de préstamo de cada socio y la política que las decide.
 
 La Biblioteca no lee el límite de préstamos del tipo de socio directamente: pregunta a una
-política "¿qué condiciones tiene este socio hoy?". Hoy la política es la de siempre (por
-tipo de socio); un plan de membresía podrá sustituirla o envolverla para sumar beneficios
-sin cambiar préstamos, reservas ni la API.
+política "¿qué condiciones tiene este socio hoy?". La base es la de siempre (por tipo de
+socio); el plan de fidelidad la envuelve para sumar los beneficios de su nivel
+(ver fidelidad.PoliticaFidelidad) sin cambiar préstamos, reservas ni la API.
 """
 
 from __future__ import annotations
@@ -12,8 +12,12 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol, runtime_checkable
 
+from .prestamos import MAX_RENOVACIONES
 from .socios import Socio
 from .validaciones import validar_entero, validar_texto
+
+# Tope de días extra para recoger: el plazo total sigue siendo corto para no frenar la cola.
+MAX_DIAS_EXTRA_RECOGER = 7
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,9 +26,11 @@ class Condiciones:
 
     Args:
         limite_prestamos: Préstamos abiertos a la vez.
-        renovaciones: Renovaciones por préstamo. Hoy 0 o 1: el préstamo guarda si se renovó,
-            no cuántas veces (admitir más exige guardar un contador).
+        renovaciones: Renovaciones por préstamo (0 a 5).
         motivo: De dónde salen, para explicar un rechazo (p. ej. "socio adulto").
+        dias_extra_recoger: Días que se suman al plazo para recoger una copia apartada
+            tras aceptarla (0 a 7).
+        nivel: Nivel del plan de fidelidad cuyos beneficios incluyen, o None si no incluyen ninguno.
 
     Raises:
         TypeError: Si algún dato no es del tipo esperado.
@@ -34,10 +40,15 @@ class Condiciones:
     limite_prestamos: int
     renovaciones: int
     motivo: str
+    dias_extra_recoger: int = 0
+    nivel: str | None = None
 
     def __post_init__(self) -> None:
         validar_entero(self.limite_prestamos, "El límite de préstamos", minimo=0)
-        validar_entero(self.renovaciones, "Las renovaciones", minimo=0, maximo=1)
+        validar_entero(self.renovaciones, "Las renovaciones", minimo=0, maximo=MAX_RENOVACIONES)
+        validar_entero(self.dias_extra_recoger, "Los días extra para recoger", minimo=0, maximo=MAX_DIAS_EXTRA_RECOGER)
+        if self.nivel is not None:
+            object.__setattr__(self, "nivel", validar_texto(self.nivel, "El nivel"))
         object.__setattr__(self, "motivo", validar_texto(self.motivo, "El motivo"))
 
 

@@ -1,12 +1,14 @@
 /**
  * Inicio: lo que el socio tiene que saber hoy, de lo más urgente a lo menos.
  *
- * Copias apartadas para recoger, préstamos (con renovar), deuda y sus condiciones de préstamo.
+ * Copias apartadas para recoger, préstamos (con renovar), deuda, su nivel en el plan de fidelidad
+ * y sus condiciones de préstamo.
  */
 
 import { api } from "../../comun/api.js";
 import { euros, fecha, h, poner } from "../../comun/formato.js";
 import { elementoAviso, elementoPrestamo, lista, plural, tarjeta } from "./comunes.js";
+import { tarjetaNivel } from "./nivel.js";
 
 /** Texto de los plazos: "libros 21 días, revistas 7 días y películas 3 días". */
 function textoPlazos(plazos) {
@@ -32,9 +34,9 @@ export function tarjetaCondiciones(condiciones) {
 
 export async function mostrarInicio(contenedor, ctx) {
   const id = ctx.socioId;
-  const [socio, prestamos, avisos, condiciones] = await Promise.all([
+  const [socio, prestamos, avisos, condiciones, nivel] = await Promise.all([
     api.get(`/socios/${id}`), api.get(`/socios/${id}/prestamos`, { activos: true }),
-    api.get(`/socios/${id}/avisos`), api.get(`/socios/${id}/condiciones`),
+    api.get(`/socios/${id}/avisos`), api.get(`/socios/${id}/condiciones`), api.get(`/socios/${id}/fidelidad`),
   ]);
   const deuda = Number(socio.multas_pendientes);
   poner(contenedor, 
@@ -51,5 +53,6 @@ export async function mostrarInicio(contenedor, ctx) {
       h("span.cifra-grande.texto-mal", null, euros(deuda)),
       h("p", null, "Mientras la tengas no puedes llevarte préstamos nuevos ni renovar. Puedes pagarla en el mostrador."),
       h("a.enlace-flecha", { href: "#/multas" }, "Ver detalle y recibos →")) : null,
+    tarjetaNivel(nivel),
     tarjetaCondiciones(condiciones));
 }
