@@ -4,8 +4,8 @@ Paquete `biblioteca/` con el modelo de datos completo: **obras** (qué es) separ
 **ejemplares** (cada copia física), **socios** con datos reales, préstamos, lista de espera con
 avisos, pagos con recibo e informes, guardado en una **base de datos** (SQLite o Postgres) con
 SQLAlchemy 2.0 y migraciones de Alembic, y servido por una **API HTTP con FastAPI** (cuentas con
-roles, JWT y argon2), con una **interfaz web** para el personal (`/app/`) y un **quiosco** de
-consulta pública (`/quiosco/`). `main.py` es una demo de consola y la única capa que imprime.
+roles, JWT y argon2), con una **interfaz web** para el personal (`/app/`), un **portal del socio**
+para el móvil (`/mi/`) y un **quiosco** de consulta pública (`/quiosco/`). `main.py` es una demo de consola y la única capa que imprime.
 
 Presentación visual del modelo (mapa de clases, fichas y glosario):
 https://claude.ai/artifact/PYS4kxpXoTU6B2wEdMCE92
@@ -30,7 +30,8 @@ bibliotecaMunicipal/
 │   │   ├── utilidades.py         # Dinero (Decimal, €), zona horaria Madrid y "hoy"
 │   │   ├── entidad.py            # EntidadConId (id del repositorio) y Editable (edición atómica)
 │   │   ├── errores.py            # NoEncontrado, ReglaIncumplida, Duplicado (subclases de ValueError)
-│   │   ├── cuentas.py            # Cuenta de acceso (email, hash, rol) y Rol
+│   │   ├── cuentas.py            # Cuenta de acceso (email, hash, rol, versión de sesión), Rol y CodigoAcceso
+│   │   ├── condiciones.py        # Condiciones del socio y PoliticaSocio (hoy, PoliticaPorTipo)
 │   │   ├── limites.py            # Longitudes máximas de los textos (dominio y tablas)
 │   │   ├── identificadores.py    # Isbn, Issn, Ean, Documento (DNI/NIE) con dígito de control
 │   │   ├── contacto.py           # Direccion y Contacto (objetos de valor)
@@ -43,18 +44,18 @@ bibliotecaMunicipal/
 │   │   ├── reservas.py           # AvisoReserva: copia apartada pendiente de decisión
 │   │   └── historico.py          # Historico: inmutable, iterable, ordenable por retraso
 │   ├── aplicacion/               # Casos de uso. Depende del dominio y de los contratos
-│   │   ├── puertos.py            # Contratos (Protocol): 8 repositorios y UnidadDeTrabajo
+│   │   ├── puertos.py            # Contratos (Protocol): 10 repositorios y UnidadDeTrabajo
 │   │   ├── servicio.py           # Biblioteca: reglas de negocio sobre el almacén que recibe
-│   │   ├── cuentas.py            # ServicioCuentas: alta, autenticación, contraseñas (Cifrador inyectado)
+│   │   ├── cuentas.py            # ServicioCuentas: alta, autenticación, contraseñas, códigos de acceso (Cifrador inyectado)
 │   │   ├── paginacion.py         # Pagina y límites (máx. 100 por página)
 │   │   ├── datos_demo.py         # Datos de ejemplo con fechas relativas a hoy (solo en base vacía, sin cuentas)
 │   │   └── informes.py           # Informes como funciones puras: datos ordenados y texto
 │   ├── infraestructura/          # Almacenes que cumplen los contratos
 │   │   ├── memoria.py            # UnidadDeTrabajoEnMemoria (pruebas rápidas)
 │   │   └── sql/                  # Base de datos con SQLAlchemy 2.0 (Core)
-│   │       ├── tablas.py         # Las 14 tablas: claves, CHECK e índices
+│   │       ├── tablas.py         # Las 15 tablas: claves, CHECK e índices
 │   │       ├── traductores.py    # Fila <-> objeto del dominio (dinero en céntimos)
-│   │       ├── repositorios.py   # Los 8 repositorios sobre SQL (con paginación LIMIT/OFFSET)
+│   │       ├── repositorios.py   # Los 10 repositorios sobre SQL (con paginación LIMIT/OFFSET)
 │   │       ├── unidad.py         # UnidadDeTrabajoSql: transacción + mapa de identidad
 │   │       └── conexion.py       # crear_motor() y DATABASE_URL
 │   └── api/                      # Transporte HTTP (FastAPI). Nadie de dentro lo importa
@@ -64,8 +65,8 @@ bibliotecaMunicipal/
 │       ├── dependencias.py       # Unidad de trabajo por petición, cuenta actual, roles
 │       ├── seguridad.py          # argon2 (pwdlib) y JWT (PyJWT)
 │       ├── errores.py            # Errores -> Problem Details (RFC 9457) con "codigo"
-│       ├── limitador.py          # Límite de peticiones por IP del catálogo público
-│       ├── web.py                # Sirve web/ (/app, /quiosco, /comun), raíz -> /app/, cabeceras de seguridad
+│       ├── limitador.py          # Límite de peticiones del catálogo público e intentos de entrar
+│       ├── web.py                # Sirve web/ (/app, /mi, /quiosco, /comun), raíz -> /app/, cabeceras de seguridad
 │       ├── esquemas/             # Pydantic: …Crear, …Cambios, …Salida
 │       └── rutas/                # auth, obras, secciones, ejemplares, socios, operacion, informes
 └── tests/
@@ -81,16 +82,19 @@ bibliotecaMunicipal/
     ├── test_base_de_datos.py          # Migración, persistencia y reglas que vigila el esquema
     ├── test_renovar_historico_informes.py
     ├── test_gestion.py                # Edición atómica, bajas, suspensiones, situación, páginas
-    ├── test_cuentas.py                # Alta y autenticación de cuentas
+    ├── test_cuentas.py                # Alta, autenticación, códigos de acceso y cierre de sesiones
+    ├── test_condiciones.py            # PoliticaSocio: límites, renovar y días para recoger
     ├── test_capas.py                  # Cada capa solo importa las de dentro
     ├── test_validaciones.py           # Validaciones comunes y zona horaria
     ├── apoyo.py                       # "Hoy" fijo, ajustes de prueba y comprobación de errores HTTP
     ├── api/                           # API con TestClient sobre SQLite en memoria
     │   ├── conftest.py                # App con datos y cuentas
-    │   └── test_api_*.py              # Sesión, catálogo, socios, operación, arranque, web
+    │   └── test_api_*.py              # Sesión, catálogo, socios, operación, portal, arranque, web
     └── navegador/                     # Prueba de humo en un navegador real (Playwright; se salta si no está)
         ├── escenario.py               # Datos de ejemplo: retraso, deudas, copia apartada
-        └── test_humo.py               # Prestar y devolver, reglas, pantallas de gestión y quiosco
+        ├── pasos.py                   # Capturas y entrar como personal
+        ├── test_humo.py               # Prestar y devolver, reglas, pantallas de gestión y quiosco
+        └── test_portal.py             # Portal del socio en móvil: activar, renovar, renunciar, reservar
 ```
 
 Dependencias hacia dentro: `api -> aplicacion -> dominio` e `infraestructura -> aplicacion -> dominio`. El dominio no conoce
@@ -137,7 +141,7 @@ python -m venv .venv                              # solo la primera vez
 python -m pip install -r requirements-dev.txt     # dependencias + pytest + httpx
 python main.py                                    # demo de consola sobre una base SQLite temporal
 python main.py demo.db                            # demo guardando la base en demo.db
-python -m pytest -q                               # 425 pruebas (reglas en memoria; la API, sobre SQLite)
+python -m pytest -q                               # 501 pruebas (reglas en memoria; la API, sobre SQLite)
 python -m pytest -q --almacen sqlite              # las mismas pruebas con las reglas sobre SQLite
 # Sobre Postgres: cada prueba trabaja en un esquema propio que se borra al terminar.
 # BIBLIOTECA_PRUEBAS_POSTGRES=postgresql+psycopg://USUARIO:CLAVE@localhost:5432/biblioteca_pruebas
@@ -162,6 +166,10 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > parte cada ubicación antigua por el primer espacio («N CER qui» → sección N + signatura «CER qui»), crea
 > cada sección con planta «Sin indicar» para que la completes en la pantalla Secciones y manda lo que no
 > empiece por un código válido a la sección SIN. `alembic downgrade 0002` vuelve a juntar la ubicación.
+
+> La migración **0004** (portal del socio) crea la tabla `codigos_acceso` y añade `version_sesion` a las
+> cuentas: no toca datos existentes, pero haz la copia igualmente (`.db` o `pg_dump`). `alembic downgrade 0003`
+> la deshace y borra los códigos de acceso pendientes.
 
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
@@ -196,7 +204,18 @@ uvicorn biblioteca.api.app:create_app --factory --reload
 - **Sesión**: `POST /api/v1/auth/token` (formulario `username`=email, `password`) devuelve un JWT de 30 min.
   Se envía como `Authorization: Bearer …`. Contraseñas solo como hash argon2.
 - **Roles**: el **bibliotecario** gestiona todo; el **socio** ve y gestiona solo lo suyo (ficha, préstamos, avisos,
-  recibos, renovar, reservar). Pedir lo de otro da 403.
+  recibos, renovar, reservar, renunciar, su email y teléfono). Pedir lo de otro da 403. Entregar una copia
+  apartada (`POST /avisos/{codigo}/aceptar`) es solo del personal: el préstamo empieza en el mostrador.
+- **Cuentas de socio sin contraseñas puestas por el personal**: `POST /socios/{id}/codigo-acceso` (personal) da un
+  código de un solo uso (`XXXX-XXXX`, 72 h, se guarda solo su hash y anula los anteriores). El socio lo usa en
+  `POST /auth/activar` con su carnet y una contraseña nueva: crea la cuenta o, si olvidó la contraseña, la cambia.
+  Cambiar la contraseña o activar con código **cierra todas las sesiones** de esa cuenta (el token lleva `ver`).
+- **Portal del socio**: `GET /socios/{id}/condiciones` (límite, plazos, renovaciones y días para recoger según su
+  `PoliticaSocio`), `GET /socios/{id}/reservas` (listas de espera con su puesto), `PATCH /socios/{id}/contacto`
+  (solo email y teléfono) y `motivo_no_renovar` en sus préstamos abiertos.
+- **Intentos de entrar**: `POST /auth/token` y `/auth/activar` admiten 5 fallos por cuenta (email o carnet) y 20 por
+  IP cada 15 minutos (`BIBLIOTECA_INTENTOS_POR_CUENTA`, `BIBLIOTECA_INTENTOS_POR_IP`); después, 429 con
+  `Retry-After`. Detrás de un proxy, configura `BIBLIOTECA_PROXY_IPS` o todos los socios compartirán la IP del proxy.
 - **Catálogo público** (`GET /obras`, `/obras/{id}`, `/obras/{id}/ejemplares`): sin cuenta, para el **quiosco de la
   entrada** o la web. Dice dónde está cada copia (`ubicacion`) y si está libre (`situacion`), nunca quién la tiene.
   Filtros combinables en `GET /obras`: texto en todo (`q`) o en un campo (`titulo`, `autor`, `materia`; uno solo a
@@ -272,7 +291,8 @@ docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d biblioteca --
 
 Diseño aprobado: https://claude.ai/artifact/ArtC9hVjXphUZeNrvWvkQ7
 
-Con la API arrancada, http://127.0.0.1:8000/ abre la vista del personal y `/quiosco/` el catálogo público.
+Con la API arrancada, http://127.0.0.1:8000/ abre la vista del personal, `/mi/` el portal del socio y
+`/quiosco/` el catálogo público.
 No hay que instalar Node ni compilar: son ficheros fijos de `web/` que sirve la propia FastAPI y que solo hablan
 con la API (como lo haría una app de móvil).
 
@@ -281,8 +301,15 @@ con la API (como lo haría una app de móvil).
   `F2` vuelve al código y `Esc` limpia), **Catálogo** (buscar, catalogar por tipo, copias con sección y signatura
   propuesta, lista de espera, bajas),
   **Secciones** (código del tejuelo, nombre, planta, lugar y orden; una mudanza se edita una vez y la ven todas
-  sus copias; solo se retira una sección vacía), **Socios** (alta con cuenta opcional, ficha con préstamos, avisos y recibos, suspender, baja), **Avisos** e
+  sus copias; solo se retira una sección vacía), **Socios** (alta, ficha con préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos** e
   **Informes** del día. Las bajas piden escribir el código o el carnet para confirmar.
+- **Portal del socio** (`/mi/`, cuenta de socio; diseño: https://claude.ai/artifact/LXXDVUCZQ27zNZLhEbFzFb): pensado
+  para el móvil, con pestañas abajo. El socio **activa su cuenta con el código** que le dan en el mostrador (o
+  recupera así la contraseña). **Inicio** con lo urgente primero (copias apartadas, préstamos con «Renovar» o el
+  motivo por el que no se puede, multa pendiente y sus condiciones), **Préstamos** e **Historial** (de 20 en 20),
+  **Reservas** (copias para recoger con «Ya no la quiero» y listas de espera con su puesto), **Buscar** (ficha con
+  dónde está y «Avísame cuando esté libre»), **Multas y recibos** y **Mi cuenta** (email y teléfono, contraseña,
+  salir). El personal que entra en `/mi/` va a `/app/`, y un socio en `/app/` recibe un enlace a su portal.
 - **Quiosco** (`/quiosco/`, sin cuenta): una sola caja busca a la vez en título, autor y tema, con filtros Todo /
   Libros / Revistas / Películas y «Solo disponibles» (también sin texto). El inicio muestra temas y **novedades**;
   la ficha da la sección con su planta y lugar y el **tejuelo en grande**, y «Más de este autor» / «Más sobre este tema». Nunca dice quién tiene una

@@ -101,10 +101,12 @@ def cancelar_reserva(id_obra: int, biblioteca: Bib, cuenta: CuentaActual, socio_
 
 @avisos.post("/{codigo}/aceptar", response_model=PrestamoSalida, status_code=status.HTTP_201_CREATED,
              responses=errores(401, 403, 404, 409))
-def aceptar_aviso(codigo: str, biblioteca: Bib, cuenta: CuentaActual) -> PrestamoSalida:
-    """Llevarse la copia apartada: se convierte en préstamo."""
+def aceptar_aviso(codigo: str, biblioteca: Bib, _: Bibliotecario) -> PrestamoSalida:
+    """Entregar la copia apartada en el mostrador: se convierte en préstamo.
+
+    Solo el personal: el préstamo empieza cuando la copia sale de la biblioteca, no desde casa.
+    """
     aviso = biblioteca.aviso_de_ejemplar(biblioteca.obtener_ejemplar(codigo))
-    exigir_propio(cuenta, aviso.socio)
     return PrestamoSalida.desde(biblioteca.aceptar_reserva(aviso.socio, aviso.ejemplar))
 
 

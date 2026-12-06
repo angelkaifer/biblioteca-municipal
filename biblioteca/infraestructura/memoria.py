@@ -15,7 +15,7 @@ from types import TracebackType
 from typing import Any, Sequence, TypeVar
 
 from ..aplicacion.puertos import CampoBusqueda, FiltroObras
-from ..dominio.cuentas import Cuenta
+from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
 from ..dominio.entidad import EntidadConId
 from ..dominio.identificadores import Documento
@@ -407,8 +407,26 @@ class RepositorioCuentasEnMemoria(_ConIds):
         return next((c for c in self._cuentas.values() if c.socio is not None and c.socio.id == id_socio), None)
 
 
+class RepositorioCodigosAccesoEnMemoria(_ConIds):
+    """Códigos de acceso en un diccionario id -> código."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._codigos: dict[int, CodigoAcceso] = {}
+
+    def agregar(self, codigo: CodigoAcceso) -> None:
+        """Ver RepositorioCodigosAcceso.agregar."""
+        self._codigos[self._numerar(codigo, "El código de acceso")] = codigo
+
+    def abiertos_de(self, id_socio: int) -> tuple[CodigoAcceso, ...]:
+        """Ver RepositorioCodigosAcceso.abiertos_de."""
+        return tuple(sorted((c for c in self._codigos.values()
+                             if c.socio.id == id_socio and c.usado is None and not c.anulado),
+                            key=lambda c: c.id, reverse=True))
+
+
 class UnidadDeTrabajoEnMemoria:
-    """Unidad de trabajo sobre los nueve repositorios en memoria.
+    """Unidad de trabajo sobre los diez repositorios en memoria.
 
     Al abrir la transacción más externa se hace una foto de cada repositorio; deshacer
     vuelve a ella y confirmar la descarta.
@@ -424,6 +442,7 @@ class UnidadDeTrabajoEnMemoria:
         self.avisos = RepositorioAvisosEnMemoria()
         self.pagos = RepositorioPagosEnMemoria()
         self.cuentas = RepositorioCuentasEnMemoria()
+        self.codigos_acceso = RepositorioCodigosAccesoEnMemoria()
         self.obras.tiene_copia_libre = self._tiene_copia_libre  # type: ignore[method-assign]
         self._profundidad = 0
         self._fotos: dict[str, dict[str, Any]] | None = None

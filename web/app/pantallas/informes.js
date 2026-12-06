@@ -5,7 +5,7 @@
 
 import { api } from "../../comun/api.js";
 import { chapa, euros, fecha, h, poner, vencimiento } from "../../comun/formato.js";
-import { tabla } from "../ui.js";
+import { tabla } from "../../comun/ui.js";
 
 function cifra(titulo, valor, clase = "") {
   return h("div.tarjeta.cifra", null, h("span.suave", null, titulo), h(`strong${clase ? "." + clase : ""}`, null, valor));

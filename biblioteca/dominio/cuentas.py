@@ -1,17 +1,20 @@
 """Cuentas de acceso: quién puede entrar en la aplicación y con qué rol.
 
 La cuenta guarda el hash de la contraseña, nunca la contraseña: calcularlo y comprobarlo
-es trabajo de la aplicación (que recibe el algoritmo desde fuera), no del dominio.
+es trabajo de la aplicación (que recibe el algoritmo desde fuera), no del dominio. Igual
+con los códigos de acceso que el mostrador entrega a los socios.
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 
 from . import limites
 from .entidad import EntidadConId
+from .errores import ReglaIncumplida
 from .socios import Socio
-from .validaciones import validar_email, validar_opcional, validar_texto, validar_tipo
+from .validaciones import validar_email, validar_entero, validar_opcional, validar_texto, validar_tipo
 
 
 class Rol(Enum):
@@ -47,11 +50,12 @@ class Cuenta(EntidadConId):
         if (self._rol is Rol.SOCIO) != (self._socio is not None):
             raise ValueError("Una cuenta de socio necesita su socio y una de bibliotecario no lleva ninguno")
         self._activa = True
+        self._version_sesion = 1
         self._id = None  # Lo asigna el repositorio al guardarla (ver EntidadConId).
 
     @classmethod
     def restaurar(cls, email: str, hash_contrasena: str, rol: Rol, socio: Socio | None, *,
-                  activa: bool) -> Cuenta:
+                  activa: bool, version_sesion: int = 1) -> Cuenta:
         """Reconstruye una cuenta guardada.
 
         Args:
@@ -60,6 +64,7 @@ class Cuenta(EntidadConId):
             rol: Rol.
             socio: Socio de la cuenta, o None.
             activa: Si la cuenta puede entrar.
+            version_sesion: Versión de sesión guardada (ver `version_sesion`).
 
         Returns:
             La cuenta, sin id (lo asigna el repositorio).
@@ -70,6 +75,7 @@ class Cuenta(EntidadConId):
         """
         cuenta = cls(email, hash_contrasena, rol, socio)
         cuenta._activa = validar_tipo(activa, bool, "Activa")
+        cuenta._version_sesion = validar_entero(version_sesion, "La versión de sesión", minimo=1)
         return cuenta
 
     @property
@@ -115,6 +121,19 @@ class Cuenta(EntidadConId):
         """True si la cuenta puede entrar. Solo lectura: ver `desactivar` y `activar`."""
         return self._activa
 
+    @property
+    def version_sesion(self) -> int:
+        """Número que llevan dentro los tokens de sesión. Solo lectura: ver `cerrar_sesiones`.
+
+        Un token con otra versión ya no vale: así se cierran a la vez todas las sesiones
+        abiertas (p. ej. al cambiar la contraseña) sin guardar una lista de tokens.
+        """
+        return self._version_sesion
+
+    def cerrar_sesiones(self) -> None:
+        """Invalida todos los tokens emitidos hasta ahora para esta cuenta."""
+        self._version_sesion += 1
+
     def desactivar(self) -> None:
         """Impide entrar con esta cuenta (los datos se conservan)."""
         self._activa = False
@@ -136,3 +155,152 @@ class Cuenta(EntidadConId):
 
     def __str__(self) -> str:
         return f"{self._prefijo_id()}{self._email} ({self._rol.value})"
+
+
+class CodigoAcceso(EntidadConId):
+    """Código de un solo uso que el mostrador entrega a un socio para crear o recuperar su contraseña.
+
+    Así el personal nunca conoce la contraseña del socio. Se guarda solo su hash; el código en
+    claro se muestra una vez. Caduca y sirve una sola vez; dar uno nuevo anula los anteriores.
+
+    Args:
+        socio: Socio al que da acceso.
+        hash_codigo: Hash del código (nunca el código).
+        creado: Instante de creación, con zona horaria.
+        horas: Horas de validez.
+        creado_por: Cuenta del personal que lo entrega, o None (p. ej. desde la consola).
+
+    Raises:
+        TypeError: Si algún argumento no es del tipo esperado.
+        ValueError: Si el hash está vacío, el instante no lleva zona horaria o las horas no son
+            al menos 1.
+    """
+
+    HORAS_VALIDEZ = 72
+
+    def __init__(self, socio: Socio, hash_codigo: str, creado: datetime, horas: int = HORAS_VALIDEZ,
+                 creado_por: Cuenta | None = None) -> None:
+        self._socio = validar_tipo(socio, Socio, "El socio")
+        self._hash = validar_texto(hash_codigo, "El hash del código", limites.HASH_CONTRASENA)
+        self._creado = _instante(creado, "La creación")
+        self._caduca = self._creado + timedelta(hours=validar_entero(horas, "Las horas de validez", minimo=1))
+        self._creado_por = validar_opcional(creado_por, validar_tipo, Cuenta, "Quien lo crea")
+        self._usado: datetime | None = None
+        self._anulado = False
+        self._id = None
+
+    @classmethod
+    def restaurar(cls, socio: Socio, hash_codigo: str, creado: datetime, caduca: datetime,
+                  creado_por: Cuenta | None, *, usado: datetime | None, anulado: bool) -> CodigoAcceso:
+        """Reconstruye un código guardado.
+
+        Args:
+            socio: Socio.
+            hash_codigo: Hash guardado.
+            creado: Instante de creación.
+            caduca: Instante de caducidad.
+            creado_por: Cuenta que lo entregó, o None.
+            usado: Cuándo se usó, o None.
+            anulado: Si se anuló al dar otro.
+
+        Returns:
+            El código, sin id (lo asigna el repositorio).
+
+        Raises:
+            TypeError: Si algún dato no es del tipo esperado.
+            ValueError: Si algún dato no es válido.
+        """
+        codigo = cls(socio, hash_codigo, creado, 1, creado_por)
+        codigo._caduca = _instante(caduca, "La caducidad")
+        if codigo._caduca <= codigo._creado:
+            raise ValueError("La caducidad debe ser posterior a la creación")
+        codigo._usado = validar_opcional(usado, _instante, "El uso")
+        codigo._anulado = validar_tipo(anulado, bool, "Anulado")
+        return codigo
+
+    @property
+    def socio(self) -> Socio:
+        """Socio al que da acceso."""
+        return self._socio
+
+    @property
+    def hash_codigo(self) -> str:
+        """Hash del código."""
+        return self._hash
+
+    @property
+    def creado(self) -> datetime:
+        """Instante de creación (UTC)."""
+        return self._creado
+
+    @property
+    def caduca(self) -> datetime:
+        """Instante a partir del cual ya no vale (UTC)."""
+        return self._caduca
+
+    @property
+    def creado_por(self) -> Cuenta | None:
+        """Cuenta del personal que lo entregó, o None."""
+        return self._creado_por
+
+    @property
+    def usado(self) -> datetime | None:
+        """Cuándo se usó, o None."""
+        return self._usado
+
+    @property
+    def anulado(self) -> bool:
+        """True si se anuló al entregar otro."""
+        return self._anulado
+
+    def vigente(self, ahora: datetime) -> bool:
+        """Indica si todavía se puede usar.
+
+        Args:
+            ahora: Instante de la consulta, con zona horaria.
+
+        Returns:
+            True si no se ha usado, ni anulado, ni ha caducado.
+        """
+        return self._usado is None and not self._anulado and _instante(ahora, "Ahora") < self._caduca
+
+    def usar(self, ahora: datetime) -> None:
+        """Marca el código como usado.
+
+        Args:
+            ahora: Instante del uso, con zona horaria.
+
+        Raises:
+            ReglaIncumplida: Si ya no está vigente.
+        """
+        if not self.vigente(ahora):
+            raise ReglaIncumplida("El código de acceso ya no es válido")
+        self._usado = _instante(ahora, "Ahora")
+
+    def anular(self) -> None:
+        """Lo deja sin efecto (al entregar otro). Anular uno ya usado o anulado no cambia nada."""
+        if self._usado is None:
+            self._anulado = True
+
+    def __str__(self) -> str:
+        return f"{self._prefijo_id()}código de acceso de {self._socio.nombre_completo} hasta {self._caduca:%d/%m/%Y %H:%M} UTC"
+
+
+def _instante(valor: datetime, campo: str) -> datetime:
+    """Comprueba que un instante lleva zona horaria y lo pasa a UTC.
+
+    Args:
+        valor: Instante.
+        campo: Nombre para el mensaje de error.
+
+    Returns:
+        El instante en UTC.
+
+    Raises:
+        TypeError: Si no es un datetime.
+        ValueError: Si no lleva zona horaria (sería ambiguo).
+    """
+    validar_tipo(valor, datetime, campo)
+    if valor.tzinfo is None:
+        raise ValueError(f"{campo} debe llevar zona horaria")
+    return valor.astimezone(timezone.utc)

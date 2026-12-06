@@ -9,7 +9,8 @@
  */
 
 import { api } from "../comun/api.js";
-import { SITUACIONES, TIPOS_OBRA, autoria, chapa, h, lugarSeccion, poner } from "../comun/formato.js";
+import { sitio, sitiosDe } from "../comun/catalogo.js";
+import { SITUACIONES, TIPOS_OBRA, autoria, chapa, h, poner } from "../comun/formato.js";
 
 const AVISO_MS = 50_000;
 const CUENTA_ATRAS_S = 10;
@@ -161,20 +162,6 @@ async function resultados(params) {
 }
 
 // ---------------------------------------------------------------- ficha
-
-/** Un sitio por ubicación distinta, mirando primero las copias que se pueden coger ahora. */
-function sitiosDe(copias) {
-  const libres = copias.filter((c) => c.situacion === "DISPONIBLE" || c.situacion === "SOLO_SALA");
-  const sitios = new Map();
-  for (const c of libres.length ? libres : copias) sitios.set(c.ubicacion, c);
-  return [...sitios.values()];
-}
-
-/** Bloque "Búscalo en": sección con su planta y lugar, y el tejuelo en grande. */
-const sitio = (copia) => h("div.sitio", null,
-  h("strong.seccion", null, copia.seccion.nombre),
-  h("span", null, lugarSeccion(copia.seccion)),
-  h("span.signatura", { "aria-label": `Tejuelo ${copia.ubicacion}` }, copia.ubicacion));
 
 async function ficha(id) {
   poner(contenido, h("div.vacio", null, "Cargando…"));

@@ -44,16 +44,26 @@ class PrestamoSalida(Esquema):
     fecha_devolucion: date | None
     estado_al_devolver: nombres(EstadoFisico) | None  # type: ignore[valid-type]
     cargo: Dinero | None = Field(description="Multa o reposición cobrada al devolver")
+    motivo_no_renovar: str | None = Field(
+        None, description="Solo en los listados del socio: por qué no se puede renovar ahora (vacío = se puede)")
 
     @classmethod
-    def desde(cls, prestamo: Prestamo) -> PrestamoSalida:
-        """Construye la salida de un préstamo."""
+    def desde(cls, prestamo: Prestamo, motivo_no_renovar: str | None = None) -> PrestamoSalida:
+        """Construye la salida de un préstamo.
+
+        Args:
+            prestamo: Préstamo del dominio.
+            motivo_no_renovar: Por qué no se puede renovar, si se ha calculado.
+
+        Returns:
+            La salida.
+        """
         estado = prestamo.estado_al_devolver
         return cls(codigo_barras=prestamo.ejemplar.codigo_barras, obra_id=prestamo.obra.id,
                    titulo=prestamo.obra.titulo, socio_id=prestamo.socio.id, fecha_salida=prestamo.fecha_salida,
                    fecha_limite=prestamo.fecha_limite, renovado=prestamo.renovado,
                    fecha_devolucion=prestamo.fecha_devolucion, estado_al_devolver=None if estado is None else estado.name,
-                   cargo=prestamo.multa)
+                   cargo=prestamo.multa, motivo_no_renovar=motivo_no_renovar)
 
 
 class PrestadoSalida(PrestamoSalida):

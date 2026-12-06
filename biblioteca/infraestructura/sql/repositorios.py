@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Hashable
 from sqlalchemy import Select, delete, func, insert, or_, select, update
 
 from ...aplicacion.puertos import CampoBusqueda, FiltroObras
-from ...dominio.cuentas import Cuenta
+from ...dominio.cuentas import CodigoAcceso, Cuenta
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
 from ...dominio.entidad import EntidadConId
 from ...dominio.identificadores import Documento
@@ -671,3 +671,41 @@ class RepositorioCuentasSql(_RepositorioSql):
     def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
         """Ver _RepositorioSql._actualizar."""
         self._ejecutar(update(t.cuentas).where(t.cuentas.c.id == clave).values(**ahora))
+
+
+# ===================== Códigos de acceso =====================
+class RepositorioCodigosAccesoSql(_RepositorioSql):
+    """Códigos de acceso en la tabla codigos_acceso."""
+
+    TIPO = "codigo_acceso"
+
+    def agregar(self, codigo: CodigoAcceso) -> None:
+        """Ver RepositorioCodigosAcceso.agregar."""
+        self._sin_id(codigo, "El código de acceso")
+        fila = tr.fila_codigo_acceso(codigo)
+        codigo.asignar_id(self._ejecutar(insert(t.codigos_acceso).values(**fila)).inserted_primary_key[0])
+        self._uow.registrar(self.TIPO, codigo.id, codigo, fila, nuevo=True)
+
+    def abiertos_de(self, id_socio: int) -> tuple[CodigoAcceso, ...]:
+        """Ver RepositorioCodigosAcceso.abiertos_de."""
+        c = t.codigos_acceso.c
+        filas = self._ejecutar(select(t.codigos_acceso).where(
+            c.socio_id == id_socio, c.usado.is_(None), c.anulado.is_(False)).order_by(c.id.desc())).mappings().all()
+        return tuple(self._cargar(fila) for fila in filas)
+
+    def _cargar(self, fila: Any) -> CodigoAcceso:
+        """Devuelve el código de una fila, del mapa de identidad si ya estaba cargado."""
+        codigo = self._uow.buscar(self.TIPO, fila["id"])
+        if codigo is not None:
+            return codigo
+        creado_por = None if fila["creado_por"] is None else self._uow.cuentas.obtener(fila["creado_por"])
+        codigo = tr.codigo_acceso_desde(fila, self._uow.socios.obtener(fila["socio_id"]), creado_por)
+        return self._uow.registrar(self.TIPO, codigo.id, codigo, tr.fila_codigo_acceso(codigo))
+
+    def _filas(self, objeto: CodigoAcceso) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_codigo_acceso(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        self._ejecutar(update(t.codigos_acceso).where(t.codigos_acceso.c.id == clave).values(**ahora))
