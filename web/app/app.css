@@ -22,11 +22,6 @@ main { padding: 1.5rem clamp(1rem, 3vw, 2.5rem); max-width: 72rem; width: 100%; 
 .escaner { font-size: 1.4rem; padding: 0.8rem 1rem; font-family: ui-monospace, Consolas, monospace; }
 .ficha-copia { display: grid; gap: 0.6rem; }
 .ficha-copia .titulo { font-size: 1.25rem; font-weight: 700; }
-.datos { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0; }
-.datos dt { color: var(--suave); }
-.datos dd { margin: 0; }
-.datos dd button.enlace { padding: 0; }
-.acciones { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 .cifras { display: grid; gap: 0.8rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 .cifra { display: grid; gap: 0.2rem; }
 .cifra strong { font-size: 1.8rem; }
@@ -45,3 +40,4 @@ kbd { border: 1px solid var(--linea); border-bottom-width: 2px; border-radius: 4
 .fila-autoria { display: grid; grid-template-columns: 1fr minmax(9rem, 12rem) auto; gap: 0.5rem; align-items: center; }
 .ayuda { font-size: 0.85rem; margin: -0.4rem 0 0; }
 @media (max-width: 560px) { .fila-autoria { grid-template-columns: 1fr; } }
+.codigo-acceso { font-size: 1.6rem; font-weight: 700; letter-spacing: 0.1em; }

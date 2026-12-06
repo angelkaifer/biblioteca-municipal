@@ -72,16 +72,18 @@ def cuenta_opcional(cuentas: Cuentas, request: Request,
     """Cuenta del token, o None si la petición no trae token.
 
     Raises:
-        ErrorApi: 401 si trae un token no válido, caducado o de una cuenta desactivada.
+        ErrorApi: 401 si trae un token no válido, caducado, de una cuenta desactivada o de
+            una sesión cerrada.
     """
     if token is None:
         return None
-    id_cuenta = leer_token(token, request.app.state.ajustes.jwt_secreto.get_secret_value())
+    datos = leer_token(token, request.app.state.ajustes.jwt_secreto.get_secret_value())
     try:
-        cuenta = cuentas.obtener(id_cuenta) if id_cuenta is not None else None
+        cuenta = cuentas.obtener(datos[0]) if datos is not None else None
     except NoEncontrado:
         cuenta = None
-    if cuenta is None or not cuenta.activa:
+    # Versión distinta: la contraseña cambió después de emitir el token (sesión cerrada).
+    if cuenta is None or not cuenta.activa or cuenta.version_sesion != datos[1]:
         raise no_autenticado("La sesión no es válida o ha caducado")
     return cuenta
 

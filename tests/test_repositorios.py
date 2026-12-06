@@ -5,7 +5,7 @@ SQL elegida con --almacen (SQLite, o Postgres con ``--almacen postgres``). Así 
 implementación demuestra que se comporta igual que la de memoria.
 """
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -13,6 +13,7 @@ import pytest
 import fabricas as f
 from biblioteca import AvisoReserva, Biblioteca, Documento, EstadoFisico, Pago, Prestamo, UnidadDeTrabajoEnMemoria
 from biblioteca.aplicacion.puertos import CampoBusqueda, FiltroObras, UnidadDeTrabajo
+from biblioteca.dominio.cuentas import CodigoAcceso, Cuenta, Rol
 
 
 @pytest.fixture(params=["memoria", "sql"])
@@ -250,3 +251,40 @@ def test_lo_de_otra_biblioteca_no_vale_aunque_tenga_el_mismo_id():
     assert obra_a.id == obra_b.id == 1
     with pytest.raises(ValueError, match="no pertenece al catálogo"):
         b.ejemplares_de(obra_a)
+
+
+# ===================== Códigos de acceso =====================
+def test_codigos_de_acceso_abiertos_y_cambios_guardados(uow, datos):
+    *_, ana, luis = datos
+    ahora = datetime(2026, 3, 10, 9, 0, tzinfo=timezone.utc)
+    with uow:
+        marta = Cuenta("marta@biblioteca.es", "hash", Rol.BIBLIOTECARIO)
+        uow.cuentas.agregar(marta)
+        viejo, nuevo = CodigoAcceso(ana, "hash-1", ahora, creado_por=marta), CodigoAcceso(ana, "hash-2", ahora)
+        uow.codigos_acceso.agregar(viejo)
+        uow.codigos_acceso.agregar(nuevo)
+        uow.codigos_acceso.agregar(CodigoAcceso(luis, "hash-3", ahora))
+    assert (viejo.id, nuevo.id) == (1, 2)
+    assert uow.codigos_acceso.abiertos_de(ana.id) == (nuevo, viejo)  # El más reciente primero.
+    with uow:
+        viejo.anular()
+        nuevo.usar(ahora + timedelta(hours=1))
+    assert uow.codigos_acceso.abiertos_de(ana.id) == ()
+    assert len(uow.codigos_acceso.abiertos_de(luis.id)) == 1
+
+
+def test_codigo_de_acceso_releido_de_la_base_de_datos(uow, datos):
+    if isinstance(uow, UnidadDeTrabajoEnMemoria):
+        pytest.skip("Solo tiene sentido releer en un almacén SQL")
+    *_, ana, _ = datos
+    madrid = timezone(timedelta(hours=1))
+    with uow:
+        uow.codigos_acceso.agregar(CodigoAcceso(ana, "hash-1", datetime(2026, 3, 10, 10, 0, tzinfo=madrid)))
+    otra = f.UnidadDeTrabajoSql(uow._motor)  # Otra conexión: lee de la base de datos.
+    try:
+        (codigo,) = otra.codigos_acceso.abiertos_de(ana.id)
+        assert codigo.creado == datetime(2026, 3, 10, 9, 0, tzinfo=timezone.utc)
+        assert codigo.caduca == datetime(2026, 3, 13, 9, 0, tzinfo=timezone.utc)
+        assert codigo.socio.id == ana.id and codigo.creado_por is None and codigo.vigente(codigo.creado)
+    finally:
+        otra.cerrar()

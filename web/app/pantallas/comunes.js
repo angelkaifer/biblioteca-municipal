@@ -4,7 +4,7 @@
 
 import { api } from "../../comun/api.js";
 import { ESTADOS_SOCIO, TIPOS_SOCIO, chapa, euros, h } from "../../comun/formato.js";
-import { avisar, campo, dialogoFormulario } from "../ui.js";
+import { avisar, campo, dialogoFormulario } from "../../comun/ui.js";
 
 /**
  * Busca un socio por número de carnet (solo cifras) o por DNI/NIE.

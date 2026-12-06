@@ -6,7 +6,7 @@
 
 import { api } from "../../comun/api.js";
 import { chapa, fecha, h, poner, vencimiento } from "../../comun/formato.js";
-import { avisar, boton, tabla } from "../ui.js";
+import { avisar, boton, tabla } from "../../comun/ui.js";
 
 export async function mostrar(contenedor, ctx) {
   const avisos = await api.get("/avisos");

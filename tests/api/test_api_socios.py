@@ -10,16 +10,19 @@ NUEVO = {"nombre": "Pablo", "apellidos": "Ruiz Gil", "documento": "11111111H", "
          "contacto": {"email": "pablo@ejemplo.es", "telefono": "+34 600 123 456"}}
 
 
-def test_inscribir_con_cuenta_y_entrar(api):
-    respuesta = api.cliente.post(f"{URL}/socios", json=NUEVO | {"contrasena_inicial": "clave inicial 1"},
-                                 headers=api.marta)
+def test_inscribir(api):
+    respuesta = api.cliente.post(f"{URL}/socios", json=NUEVO, headers=api.marta)
     assert respuesta.status_code == 201
     socio = respuesta.json()
     assert socio["numero_carnet"] == "000004" and socio["tipo"] == "ADULTO" and socio["limite_prestamos"] == 5
     assert socio["contacto"]["telefono"] == "600123456" and socio["multas_pendientes"] == "0.00"
     assert "contrasena" not in respuesta.text and "hash" not in respuesta.text
-    pablo = api.entrar("pablo@ejemplo.es", "clave inicial 1")
-    assert api.cliente.get(f"{URL}/socios/{socio['id']}", headers=pablo).status_code == 200
+
+
+def test_el_personal_ya_no_pone_contrasenas(api):
+    # La contraseña inicial ya no existe: el socio pone la suya con un código de acceso.
+    datos = NUEVO | {"contrasena_inicial": "clave inicial 1"}
+    problema(api.cliente.post(f"{URL}/socios", json=datos, headers=api.marta), 422, "DATO_INVALIDO")
 
 
 def test_inscribir_sin_cuenta(api):
@@ -36,15 +39,9 @@ def test_documento_repetido_o_mal_escrito(api):
              422, "DATO_INVALIDO")
 
 
-def test_email_de_cuenta_ocupado_no_deja_socio_a_medias(api):
-    datos = NUEVO | {"contrasena_inicial": "clave inicial 1", "email_acceso": "ana@ejemplo.es"}
-    problema(api.cliente.post(f"{URL}/socios", json=datos, headers=api.marta), 409, "DUPLICADO")
-    assert api.cliente.get(f"{URL}/socios", headers=api.marta).json()["total"] == 3
-
-
 def test_un_socio_solo_ve_lo_suyo(api):
     assert api.cliente.get(f"{URL}/socios/{api.id_ana}", headers=api.ana).json()["nombre"] == "Ana"
-    for ruta in ("", "/prestamos", "/avisos", "/pagos"):
+    for ruta in ("", "/prestamos", "/avisos", "/pagos", "/reservas", "/condiciones"):
         problema(api.cliente.get(f"{URL}/socios/{api.id_luis}{ruta}", headers=api.ana), 403, "PROHIBIDO")
 
 
