@@ -17,6 +17,7 @@ from ...aplicacion.puertos import CampoBusqueda, FiltroObras
 from ...dominio.cuentas import CodigoAcceso, Cuenta
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
 from ...dominio.entidad import EntidadConId
+from ...dominio.fidelidad import AjustesFidelidad, MovimientoPuntos
 from ...dominio.identificadores import Documento
 from ...dominio.notificaciones import (
     AjustesAvisos,
@@ -664,6 +665,77 @@ class RepositorioPagosSql(_RepositorioSql):
         """Ver RepositorioPagos.de_socio."""
         ids = self._claves(select(t.pagos.c.id).where(t.pagos.c.socio_id == id_socio).order_by(t.pagos.c.id))
         return tuple(self._cargar(i) for i in ids)
+
+
+# ===================== Plan de fidelidad =====================
+class RepositorioFidelidadSql(_RepositorioSql):
+    """Reglas en ajustes_fidelidad + niveles_fidelidad; apuntes en movimientos_puntos (solo se insertan)."""
+
+    TIPO = "fidelidad"
+    _AJUSTES = "ajustes"  # Clave de las reglas en el mapa de identidad (los apuntes usan su id numérico).
+
+    def ajustes(self) -> AjustesFidelidad:
+        """Ver RepositorioFidelidad.ajustes."""
+        ajustes = self._uow.buscar(self.TIPO, self._AJUSTES)
+        if ajustes is not None:
+            return ajustes
+        fila = self._ejecutar(select(t.ajustes_fidelidad).where(t.ajustes_fidelidad.c.id == 1)).mappings().first()
+        if fila is None:
+            # Primera vez: las de fábrica; la foto vacía hace que se inserten al confirmar.
+            return self._uow.registrar(self.TIPO, self._AJUSTES, AjustesFidelidad(), {}, nuevo=True)
+        niveles = self._ejecutar(select(t.niveles_fidelidad).order_by(t.niveles_fidelidad.c.desde)).mappings().all()
+        ajustes = tr.ajustes_fidelidad_desde(fila, list(niveles))
+        return self._uow.registrar(self.TIPO, self._AJUSTES, ajustes, tr.filas_ajustes_fidelidad(ajustes))
+
+    def agregar(self, movimiento: MovimientoPuntos) -> None:
+        """Ver RepositorioFidelidad.agregar."""
+        id_prestamo = None
+        if movimiento.prestamo is not None:
+            id_prestamo = self._uow.clave_de(self._uow.prestamos.TIPO, movimiento.prestamo)
+            if id_prestamo is None:
+                raise ValueError("El préstamo de los puntos no está guardado")
+        fila = tr.fila_movimiento(movimiento, id_prestamo)
+        id_bd = self._ejecutar(insert(t.movimientos_puntos).values(**fila)).inserted_primary_key[0]
+        self._uow.registrar(self.TIPO, id_bd, movimiento, nuevo=True)
+
+    def _cargar(self, fila: Any) -> MovimientoPuntos:
+        """Devuelve el apunte de una fila, cargándolo si hace falta.
+
+        Args:
+            fila: Fila de movimientos_puntos.
+
+        Returns:
+            El apunte.
+        """
+        movimiento = self._uow.buscar(self.TIPO, fila["id"])
+        if movimiento is not None:
+            return movimiento
+        prestamo = None if fila["prestamo_id"] is None else self._uow.prestamos._cargar(fila["prestamo_id"])
+        movimiento = tr.movimiento_desde(fila, self._uow.socios.obtener(fila["socio_id"]), prestamo)
+        return self._uow.registrar(self.TIPO, fila["id"], movimiento)
+
+    def de_socio(self, id_socio: int, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
+        """Ver RepositorioFidelidad.de_socio."""
+        c = t.movimientos_puntos.c
+        consulta = select(t.movimientos_puntos).where(c.socio_id == id_socio).order_by(c.fecha, c.id)
+        if desde is not None:
+            consulta = consulta.where(c.fecha >= desde)
+        self._uow.volcar()
+        return tuple(self._cargar(f) for f in self._ejecutar(consulta).mappings().all())
+
+    def _filas(self, objeto: AjustesFidelidad) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas. Solo las reglas cambian: los apuntes son inmutables."""
+        return tr.filas_ajustes_fidelidad(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar. Los niveles se reescriben enteros si cambian."""
+        if not antes:
+            self._ejecutar(insert(t.ajustes_fidelidad).values(**ahora["ajustes"]))
+        elif antes["ajustes"] != ahora["ajustes"]:
+            self._ejecutar(update(t.ajustes_fidelidad).where(t.ajustes_fidelidad.c.id == 1).values(**ahora["ajustes"]))
+        if antes.get("niveles") != ahora["niveles"]:
+            self._ejecutar(delete(t.niveles_fidelidad))
+            self._ejecutar(insert(t.niveles_fidelidad), ahora["niveles"])
 
 
 # ===================== Cuentas =====================

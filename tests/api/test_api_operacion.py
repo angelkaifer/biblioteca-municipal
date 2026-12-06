@@ -18,7 +18,7 @@ def test_prestar_con_fechas_del_servidor(api):
     # Hoy 10/03/2026 + 21 días de plazo de un libro = 31/03/2026.
     assert respuesta.json() == {
         "codigo_barras": "QJ-0001", "obra_id": api.id_quijote, "titulo": "Don Quijote de la Mancha",
-        "socio_id": api.id_ana, "fecha_salida": "2026-03-10", "fecha_limite": "2026-03-31", "renovado": False, "desde_lista": False,
+        "socio_id": api.id_ana, "fecha_salida": "2026-03-10", "fecha_limite": "2026-03-31", "renovaciones": 0, "desde_lista": False,
         "fecha_devolucion": None, "estado_al_devolver": None, "cargo": None, "motivo_no_renovar": None,
     }
 
@@ -46,7 +46,7 @@ def test_renovar_solo_lo_propio(api):
     problema(api.cliente.post(f"{URL}/prestamos/QJ-0001/renovar", headers=api.luis), 403, "PROHIBIDO")
     problema(api.cliente.post(f"{URL}/prestamos/QJ-0002/renovar", headers=api.luis), 403, "PROHIBIDO")
     renovado = api.cliente.post(f"{URL}/prestamos/QJ-0001/renovar", headers=api.ana).json()
-    assert renovado["renovado"] is True and renovado["fecha_limite"] == "2026-04-21"  # 31/03 + 21 días.
+    assert renovado["renovaciones"] == 1 and renovado["fecha_limite"] == "2026-04-21"  # 31/03 + 21 días.
     assert "ya se renovó" in problema(api.cliente.post(f"{URL}/prestamos/QJ-0001/renovar", headers=api.ana),
                                       409, "REGLA_INCUMPLIDA")["detail"]
 

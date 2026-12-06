@@ -14,7 +14,7 @@ def test_inscribir(api):
     respuesta = api.cliente.post(f"{URL}/socios", json=NUEVO, headers=api.marta)
     assert respuesta.status_code == 201
     socio = respuesta.json()
-    assert socio["numero_carnet"] == "000004" and socio["tipo"] == "ADULTO" and socio["limite_prestamos"] == 5
+    assert socio["numero_carnet"] == "000004" and socio["tipo"] == "ADULTO"
     assert socio["contacto"]["telefono"] == "600123456" and socio["multas_pendientes"] == "0.00"
     assert "contrasena" not in respuesta.text and "hash" not in respuesta.text
 

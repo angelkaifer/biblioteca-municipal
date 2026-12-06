@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import calendar
 from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
@@ -98,3 +99,48 @@ def fecha_o_hoy(fecha: date | None) -> date:
     if fecha is None:
         return hoy()
     return validar_fecha(fecha, "La fecha")
+
+
+def sumar_meses(fecha: date, meses: int) -> date:
+    """Suma (o resta, si es negativo) meses de calendario a una fecha.
+
+    Si el día no existe en el mes de destino se usa el último de ese mes
+    (31/03 menos un mes = 28/02 o 29/02; 29/02 más doce meses = 28/02).
+
+    Args:
+        fecha: Fecha de partida.
+        meses: Meses a sumar; negativo para restar.
+
+    Returns:
+        La fecha resultante.
+    """
+    indice = fecha.year * 12 + fecha.month - 1 + meses
+    anio, mes = divmod(indice, 12)
+    return fecha.replace(year=anio, month=mes + 1, day=min(fecha.day, calendar.monthrange(anio, mes + 1)[1]))
+
+
+def sumar_anios(fecha: date, anios: int) -> date:
+    """Suma años de calendario a una fecha (el 29 de febrero pasa a 28 en años no bisiestos).
+
+    Args:
+        fecha: Fecha de partida.
+        anios: Años a sumar; negativo para restar.
+
+    Returns:
+        La fecha resultante.
+    """
+    return sumar_meses(fecha, 12 * anios)
+
+
+def anios_cumplidos(desde: date, hasta: date) -> int:
+    """Años completos entre dos fechas (como la edad: se cumplen el mismo día y mes).
+
+    Args:
+        desde: Fecha inicial (nacimiento, alta...).
+        hasta: Fecha de referencia.
+
+    Returns:
+        Años completos; negativo si `hasta` es anterior a `desde`.
+    """
+    cumplidos = (hasta.month, hasta.day) >= (desde.month, desde.day)
+    return hasta.year - desde.year - (0 if cumplidos else 1)

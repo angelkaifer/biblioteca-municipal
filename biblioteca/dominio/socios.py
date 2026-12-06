@@ -15,7 +15,7 @@ from .contacto import Contacto
 from .entidad import Editable, EntidadConId
 from .errores import ReglaIncumplida
 from .identificadores import Documento, como_identificador
-from .utilidades import fecha_o_hoy, formatear_euros, hoy, redondear
+from .utilidades import anios_cumplidos, fecha_o_hoy, formatear_euros, hoy, redondear, sumar_anios
 from .validaciones import validar_decimal, validar_fecha, validar_texto, validar_tipo
 
 
@@ -66,13 +66,6 @@ class EstadoSocio(Enum):
     BAJA = "Baja"
 
 
-def _sumar_anios(fecha: date, anios: int) -> date:
-    try:
-        return fecha.replace(year=fecha.year + anios)
-    except ValueError:  # 29 de febrero en un año no bisiesto.
-        return fecha.replace(year=fecha.year + anios, day=28)
-
-
 class Socio(EntidadConId, Editable):
     """Persona inscrita en la biblioteca.
 
@@ -116,7 +109,7 @@ class Socio(EntidadConId, Editable):
         self.contacto = contacto
         self._fecha_alta = fecha_o_hoy(fecha_alta)  # Solo lectura: es un hecho histórico.
         self.caducidad_carnet = (
-            _sumar_anios(self._fecha_alta, self.ANIOS_VALIDEZ_CARNET) if caducidad_carnet is None else caducidad_carnet
+            sumar_anios(self._fecha_alta, self.ANIOS_VALIDEZ_CARNET) if caducidad_carnet is None else caducidad_carnet
         )
         self._id = None  # Lo asigna el repositorio al inscribirlo (ver EntidadConId).
         self._estado = EstadoSocio.ACTIVO  # Solo cambia con suspender / reactivar / dar_de_baja.
@@ -192,7 +185,7 @@ class Socio(EntidadConId, Editable):
         valor = validar_fecha(valor, "La fecha de nacimiento")
         if valor > hoy():
             raise ValueError("La fecha de nacimiento no puede ser futura")
-        if _sumar_anios(valor, self.EDAD_MAXIMA) < hoy():
+        if sumar_anios(valor, self.EDAD_MAXIMA) < hoy():
             raise ValueError(f"La fecha de nacimiento implica más de {self.EDAD_MAXIMA} años")
         self._fecha_nacimiento = valor
 
@@ -221,10 +214,7 @@ class Socio(EntidadConId, Editable):
         Raises:
             TypeError: Si `fecha` no es una fecha.
         """
-        fecha = fecha_o_hoy(fecha)
-        nacimiento = self._fecha_nacimiento
-        cumplidos = (fecha.month, fecha.day) >= (nacimiento.month, nacimiento.day)
-        return fecha.year - nacimiento.year - (0 if cumplidos else 1)
+        return anios_cumplidos(self._fecha_nacimiento, fecha_o_hoy(fecha))
 
     def tipo(self, fecha: date | None = None) -> TipoSocio:
         """Calcula el tipo de socio según su edad.

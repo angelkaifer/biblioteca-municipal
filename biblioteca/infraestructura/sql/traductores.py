@@ -13,6 +13,7 @@ from typing import Any, Mapping
 from ...dominio.contacto import Contacto, Direccion
 from ...dominio.cuentas import CodigoAcceso, Cuenta, Rol
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
+from ...dominio.fidelidad import AjustesFidelidad, Beneficios, MotivoPuntos, MovimientoPuntos, NivelFidelidad
 from ...dominio.notificaciones import (
     AjustesAvisos,
     Canal,
@@ -257,7 +258,7 @@ def fila_prestamo(prestamo: Prestamo) -> Fila:
     return {
         "codigo_barras": prestamo.ejemplar.codigo_barras, "socio_id": prestamo.socio.id,
         "fecha_salida": prestamo.fecha_salida, "plazo_dias": prestamo.plazo, "fecha_limite": prestamo.fecha_limite,
-        "renovado": prestamo.renovado, "desde_lista": prestamo.desde_lista, "fecha_devolucion": prestamo.fecha_devolucion,
+        "renovaciones": prestamo.renovaciones, "desde_lista": prestamo.desde_lista, "fecha_devolucion": prestamo.fecha_devolucion,
         "multa_cent": None if prestamo.multa is None else a_centimos(prestamo.multa),
         "estado_al_devolver": None if prestamo.estado_al_devolver is None else prestamo.estado_al_devolver.name,
     }
@@ -277,7 +278,7 @@ def prestamo_desde(fila: Mapping[str, Any], ejemplar: Ejemplar, socio: Socio) ->
     estado = fila["estado_al_devolver"]
     return Prestamo.restaurar(
         ejemplar, socio, fila["fecha_salida"], plazo=fila["plazo_dias"], fecha_limite=fila["fecha_limite"],
-        renovado=bool(fila["renovado"]), fecha_devolucion=fila["fecha_devolucion"],
+        renovaciones=fila["renovaciones"], fecha_devolucion=fila["fecha_devolucion"],
         multa=None if fila["multa_cent"] is None else a_euros(fila["multa_cent"]),
         estado_al_devolver=None if estado is None else EstadoFisico[estado], desde_lista=bool(fila["desde_lista"]),
     )
@@ -333,6 +334,73 @@ def ajustes_reservas_desde(fila: Mapping[str, Any]) -> AjustesReservas:
         Los plazos.
     """
     return AjustesReservas(fila["dias_para_aceptar"], fila["dias_para_recoger"])
+
+
+# Campos de ajustes_fidelidad (todos menos el id y los niveles, que van en su tabla).
+CAMPOS_FIDELIDAD = ("puntos_por_anio", "tope_anios", "puntos_devolucion", "puntos_reserva", "tope_semanal",
+                    "meses_uso", "anios_por_sello")
+
+
+def filas_ajustes_fidelidad(ajustes: AjustesFidelidad) -> dict[str, Any]:
+    """Fila (única, id 1) de ajustes_fidelidad y filas de niveles_fidelidad (sin id).
+
+    Args:
+        ajustes: Reglas del plan de fidelidad.
+
+    Returns:
+        ``{"ajustes": fila, "niveles": [filas...]}``.
+    """
+    return {
+        "ajustes": {"id": 1, **{campo: getattr(ajustes, campo) for campo in CAMPOS_FIDELIDAD}},
+        "niveles": [{"nombre": n.nombre, "desde": n.desde, "prestamos_extra": n.beneficios.prestamos_extra,
+                     "renovaciones_extra": n.beneficios.renovaciones_extra,
+                     "dias_extra_recoger": n.beneficios.dias_extra_recoger} for n in ajustes.niveles],
+    }
+
+
+def ajustes_fidelidad_desde(fila: Mapping[str, Any], niveles: list[Mapping[str, Any]]) -> AjustesFidelidad:
+    """Reconstruye las reglas del plan de fidelidad.
+
+    Args:
+        fila: Fila de ajustes_fidelidad.
+        niveles: Filas de niveles_fidelidad.
+
+    Returns:
+        Las reglas.
+    """
+    return AjustesFidelidad(
+        **{campo: fila[campo] for campo in CAMPOS_FIDELIDAD},
+        niveles=[NivelFidelidad(n["nombre"], n["desde"], Beneficios(n["prestamos_extra"], n["renovaciones_extra"],
+                                                                     n["dias_extra_recoger"])) for n in niveles],
+    )
+
+
+def fila_movimiento(movimiento: MovimientoPuntos, id_prestamo: int | None) -> Fila:
+    """Fila de movimientos_puntos (sin el id).
+
+    Args:
+        movimiento: Apunte de puntos.
+        id_prestamo: Id de la fila del préstamo que lo originó, o None.
+
+    Returns:
+        La fila.
+    """
+    return {"socio_id": movimiento.socio.id, "prestamo_id": id_prestamo, "fecha": movimiento.fecha,
+            "motivo": movimiento.motivo.name, "puntos": movimiento.puntos}
+
+
+def movimiento_desde(fila: Mapping[str, Any], socio: Socio, prestamo: Prestamo | None) -> MovimientoPuntos:
+    """Reconstruye un apunte de puntos.
+
+    Args:
+        fila: Fila de movimientos_puntos.
+        socio: Su socio, ya cargado.
+        prestamo: Su préstamo, ya cargado, o None.
+
+    Returns:
+        El apunte.
+    """
+    return MovimientoPuntos(socio, fila["fecha"], MotivoPuntos[fila["motivo"]], fila["puntos"], prestamo)
 
 
 def fila_pago(pago: Pago) -> Fila:
