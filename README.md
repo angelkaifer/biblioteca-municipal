@@ -239,6 +239,9 @@ docker compose logs -f api
 - **Secretos** solo en `.env` (está en `.gitignore`). Compose se niega a arrancar si falta alguno.
 - El rol `biblioteca_app` se crea **solo la primera vez** que se inicia el volumen
   (`docker/postgres/01-rol-app.sh`). Para cambiar su clave después, usa `ALTER ROLE` (ver el script).
+- **Windows**: `.gitattributes` obliga a que los `.sh`, el `Dockerfile` y los `.yaml` lleguen con finales LF.
+  Si ves `password authentication failed for user "biblioteca_app"`, el script de inicio no se ejecutó
+  (p. ej. tenía CRLF): vuelve a sacar el fichero de Git y crea de nuevo el volumen (ver aviso de `down -v`).
 - **Un solo proceso** de uvicorn: el límite de consultas del catálogo público vive en memoria. Para servirla a la
   red, ponla detrás de un proxy con HTTPS y pon su IP en `BIBLIOTECA_PROXY_IPS`.
 - Imagen publicada por el CI en cada push a `main`: `ghcr.io/angelkaifer/biblioteca-municipal:main`
