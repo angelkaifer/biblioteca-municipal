@@ -1,0 +1,180 @@
+"""Base de datos: migraciones de Alembic, persistencia real y reglas que vigila el esquema."""
+
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from sqlalchemy import insert, inspect, select
+from sqlalchemy.exc import IntegrityError
+
+import fabricas as f
+from biblioteca import Biblioteca, EstadoFisico, Prestamo
+from biblioteca.aplicacion.puertos import CampoBusqueda, FiltroObras
+from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
+from biblioteca.infraestructura.sql import tablas as t
+from biblioteca.infraestructura.sql import traductores as tr
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+
+def _alembic(url: str) -> Config:
+    """Configuración de Alembic apuntando a una base de datos de prueba."""
+    config = Config(str(RAIZ / "alembic.ini"))
+    config.set_main_option("sqlalchemy.url", url)
+    config.attributes["configurar_logs"] = False
+    return config
+
+
+@pytest.fixture
+def url(tmp_path):
+    """Fichero SQLite vacío con el esquema creado por la migración."""
+    url = f"sqlite:///{tmp_path / 'biblioteca.db'}"
+    command.upgrade(_alembic(url), "head")
+    return url
+
+
+# ===================== Migraciones =====================
+def test_la_migracion_crea_exactamente_el_esquema_de_tablas_py(url):
+    motor = crear_motor(url)
+    with motor.connect() as conexion:
+        diferencias = compare_metadata(MigrationContext.configure(conexion), t.metadata)
+    motor.dispose()
+    assert diferencias == []
+
+
+def test_la_migracion_se_puede_deshacer(url):
+    command.downgrade(_alembic(url), "base")
+    motor = crear_motor(url)
+    assert set(inspect(motor).get_table_names()) == {"alembic_version"}
+    motor.dispose()
+
+
+def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_deshacer(tmp_path):
+    url = f"sqlite:///{tmp_path / 'antigua.db'}"
+    command.downgrade(_alembic(url), "base")
+    command.upgrade(_alembic(url), "0002")
+    # Datos como los guardaba la versión anterior: ubicación en texto libre. Las demás tablas no
+    # cambian en 0003, así que sus filas se escriben con los traductores de hoy.
+    quijote, ana = f.libro(isbn=f.ISBN_QUIJOTE), f.socio("Ana")
+    quijote.asignar_id(1)
+    ana.asignar_id(1)
+    copias = {"QJ-1": "N CER qui", "QJ-2": "n CER qui", "QJ-3": "Depósito", "QJ-4": "DVD SCO ali"}
+    motor = crear_motor(url)
+    with motor.begin() as c:
+        filas = tr.filas_obra(quijote)
+        c.execute(insert(t.obras).values(**filas["obras"]))
+        c.execute(insert(t.metadata.tables[filas["detalle"][0]]).values(**filas["detalle"][1]))
+        c.execute(insert(t.socios).values(**tr.fila_socio(ana)))
+        for codigo, ubicacion in copias.items():
+            c.exec_driver_sql("INSERT INTO ejemplares (codigo_barras, obra_id, ubicacion, estado_fisico, solo_sala, "
+                              "fecha_alta, valor_reposicion_cent, de_baja) VALUES (?, 1, ?, 'BUENO', 0, '2026-01-01', "
+                              "2000, 0)", (codigo, ubicacion))
+        prestamo = Prestamo(f.ejemplar(quijote, "QJ-1"), ana, date(2026, 1, 1))
+        c.execute(insert(t.prestamos).values(**tr.fila_prestamo(prestamo)))
+    motor.dispose()
+
+    command.upgrade(_alembic(url), "head")  # La copia prestada no impide recrear la tabla.
+    bib = _abrir(url)
+    assert [(s.codigo, s.nombre, s.planta) for s in bib.secciones()] == [
+        ("DVD", "DVD", "Sin indicar"), ("N", "N", "Sin indicar"), ("SIN", "Sin sección (revisar)", "Sin indicar")]
+    # "n CER qui" es N en minúscula; "Depósito" no es un código: va entero a SIN para revisarlo.
+    assert {c.codigo_barras: c.ubicacion for c in bib.ejemplares} == {
+        "QJ-1": "N CER qui", "QJ-2": "N CER qui", "QJ-3": "SIN Depósito", "QJ-4": "DVD SCO ali"}
+    assert bib.prestamo_activo(bib.obtener_ejemplar("QJ-1")).socio.nombre == "Ana"
+    bib._uow.cerrar()
+
+    command.downgrade(_alembic(url), "0002")
+    motor = crear_motor(url)
+    with motor.connect() as c:
+        filas = dict(c.exec_driver_sql("SELECT codigo_barras, ubicacion FROM ejemplares").fetchall())
+        tablas = set(inspect(motor).get_table_names())
+    motor.dispose()
+    assert filas["QJ-1"] == "N CER qui" and filas["QJ-3"] == "SIN Depósito"
+    assert "secciones" not in tablas
+
+
+# ===================== Persistencia =====================
+def _abrir(url: str) -> Biblioteca:
+    return Biblioteca("Biblioteca del barrio", "Madrid", uow=UnidadDeTrabajoSql(crear_motor(url)))
+
+
+def test_los_datos_sobreviven_al_cerrar_y_abrir(url):
+    bib = _abrir(url)
+    f.preparar_secciones(bib)
+    quijote = f.libro(isbn=f.ISBN_QUIJOTE)
+    bib.agregar_obra(quijote)
+    qj1 = f.ejemplar(quijote, "QJ-0001", ubicacion="N CER qui", valor_reposicion=Decimal("20.50"))
+    bib.agregar_ejemplar(qj1)
+    ana, luis = f.socio("Ana", documento="12345678Z"), f.socio("Luis")
+    bib.registrar_socio(ana)
+    bib.registrar_socio(luis)
+    bib.prestar(ana, qj1, date(2026, 1, 1))
+    bib.reservar(luis, quijote, date(2026, 1, 2))
+    bib.devolver(qj1, date(2026, 1, 25), EstadoFisico.DESGASTADO)  # 3 días tarde: 1,50 €; pasa a Luis.
+    bib.pagar_multa(ana, Decimal("1.00"), date(2026, 1, 26))
+    informe = bib.informe_completo()
+    bib._uow.cerrar()
+
+    otra = _abrir(url)
+    assert otra.informe_completo() == informe
+    ana2 = otra.socios[0]
+    assert ana2 is not ana and ana2.numero_carnet == "000001"
+    assert ana2.multas_pendientes == Decimal("0.50")
+    copia = otra.obtener_ejemplar("qj-0001")
+    assert copia.estado_fisico is EstadoFisico.DESGASTADO and copia.valor_reposicion == Decimal("20.50")
+    assert copia.ubicacion == "N CER qui" and copia.seccion is otra.obtener_seccion("n")
+    prestamo = otra.prestamo_activo(copia)
+    assert prestamo.socio is otra.socios[1]  # Mapa de identidad: el mismo objeto.
+    assert [p.multa for p in otra.historico] == [Decimal("1.50"), None]
+    assert otra.pagos_de(ana2)[0].importe == Decimal("1.00")
+
+
+def test_el_dinero_se_guarda_en_centimos(url):
+    bib = _abrir(url)
+    f.preparar_secciones(bib)
+    obra = f.libro()
+    bib.agregar_obra(obra)
+    bib.agregar_ejemplar(f.ejemplar(obra, "X-1", valor_reposicion=Decimal("45")))
+    fila = bib._uow.conexion.execute(select(t.ejemplares.c.valor_reposicion_cent)).scalar_one()
+    assert fila == 4500
+
+
+def test_busqueda_sin_mayusculas_ni_problemas_con_acentos(url):
+    bib = _abrir(url)
+    bib.agregar_obra(f.libro("Ética para Amador"))
+    assert len(bib.buscar_por_titulo("ÉTICA")) == 1
+    assert bib.buscar_por_titulo("100%") == ()  # Los comodines de SQL se buscan como texto.
+
+
+# ===================== Reglas que vigila el esquema =====================
+def test_la_base_de_datos_impide_dos_prestamos_abiertos_de_la_misma_copia(url):
+    uow = UnidadDeTrabajoSql(crear_motor(url))
+    obra = f.libro()
+    f.preparar_secciones(uow)
+    with uow:
+        uow.obras.agregar(obra)
+        copia = f.ejemplar(obra, "X-1")
+        uow.ejemplares.agregar(copia)
+        ana, luis = f.socio("Ana"), f.socio("Luis")
+        uow.socios.agregar(ana)
+        uow.socios.agregar(luis)
+        uow.prestamos.agregar(Prestamo(copia, ana, date(2026, 1, 1)))
+    with pytest.raises(IntegrityError):
+        with uow:
+            uow.prestamos.agregar(Prestamo(copia, luis, date(2026, 1, 2)))
+    assert len(uow.prestamos.todos()) == 1
+
+
+def test_la_base_de_datos_rechaza_un_isbn_repetido(url):
+    uow = UnidadDeTrabajoSql(crear_motor(url))
+    with uow:
+        uow.obras.agregar(f.libro(isbn=f.ISBN_QUIJOTE))
+    with pytest.raises(IntegrityError):
+        with uow:
+            uow.obras.agregar(f.libro(isbn=f.ISBN_QUIJOTE))
+    assert len(uow.obras.filtrar(FiltroObras("quijote", CampoBusqueda.TITULO))) == 1

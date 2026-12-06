@@ -1,0 +1,204 @@
+/**
+ * Socios: lista y búsqueda por documento, alta (con cuenta opcional), ficha con
+ * préstamos, avisos y recibos, y gestión (editar, suspender, cobrar, baja).
+ */
+
+import { api } from "../../comun/api.js";
+import { TIPOS_SOCIO, chapa, euros, fecha, h, poner, vencimiento } from "../../comun/formato.js";
+import { avisar, cajaError, campo, confirmarEscribiendo, dialogoFormulario, leerFormulario, paginador, tabla } from "../ui.js";
+import { buscarSocio, chapaSocio, cobrar } from "./comunes.js";
+
+let desdeLista = 0;
+
+// ---------------------------------------------------------------- lista
+
+export async function mostrar(contenedor, ctx) {
+  const lista = h("div");
+  const buscador = h("input", { name: "buscar", placeholder: "Carnet o DNI/NIE…", autocomplete: "off" });
+  const resultado = h("div");
+
+  async function cargar() {
+    try {
+      const pagina = await api.get("/socios", { desde: desdeLista, limite: 20 });
+      poner(lista,
+        tabla(["Carnet", "Nombre", "Tipo", "Estado", "Deuda"], pagina.elementos, (s) => [
+          h("span.mono", null, s.numero_carnet), `${s.apellidos}, ${s.nombre}`, TIPOS_SOCIO[s.tipo] || s.tipo,
+          chapaSocio(s.estado), Number(s.multas_pendientes) > 0 ? h("span.texto-mal", null, euros(s.multas_pendientes)) : "—",
+        ], (s) => ctx.ir(`/socios/${s.id}`)),
+        paginador(pagina, (desde) => { desdeLista = desde; cargar(); }));
+    } catch (error) {
+      poner(lista, cajaError(error));
+    }
+  }
+
+  const formulario = h("form.fila", {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      poner(resultado);
+      try {
+        const socio = await buscarSocio(buscador.value);
+        if (socio) ctx.ir(`/socios/${socio.id}`);
+        else poner(resultado, h("div.mensaje.aviso", null, "No hay ningún socio con ese carnet o documento."));
+      } catch (error) {
+        poner(resultado, cajaError(error));
+      }
+    },
+  }, h("label.crece", null, "Ir a un socio", buscador), h("button.primario", { type: "submit" }, "Buscar"));
+
+  poner(contenedor,
+    h("div.fila.separada", null, h("h1", null, "Socios"),
+      h("button", { type: "button", onclick: () => ctx.ir("/socios/nuevo") }, "+ Inscribir socio")),
+    h("div.tarjeta.pila", null, formulario, resultado), lista);
+  await cargar();
+  setTimeout(() => buscador.focus(), 0);
+}
+
+// ---------------------------------------------------------------- ficha
+
+export async function mostrarSocio(contenedor, ctx, { id }) {
+  const [socio, prestamos, avisos, pagos] = await Promise.all([
+    api.get(`/socios/${id}`), api.get(`/socios/${id}/prestamos`), api.get(`/socios/${id}/avisos`), api.get(`/socios/${id}/pagos`),
+  ]);
+  const recargar = () => mostrarSocio(contenedor, ctx, { id });
+  const deuda = Number(socio.multas_pendientes);
+  const abiertos = prestamos.filter((p) => !p.fecha_devolucion);
+  const cerrados = prestamos.filter((p) => p.fecha_devolucion).reverse();
+  const c = socio.contacto;
+  const direccion = c.direccion ? `${c.direccion.via} ${c.direccion.numero}, ${c.direccion.cp} ${c.direccion.municipio} (${c.direccion.provincia})` : "—";
+  const activo = socio.estado !== "BAJA";
+
+  const acciones = activo ? h("div.acciones", null,
+    h("button", { type: "button", onclick: () => editar(socio).then((r) => r && recargar()) }, "Editar"),
+    socio.estado === "SUSPENDIDO"
+      ? h("button", {
+        type: "button",
+        onclick: () => dialogoFormulario("Quitar la suspensión", h("p", null, `${socio.nombre} podrá volver a llevarse préstamos.`),
+          () => api.borrar(`/socios/${socio.id}/suspension`), { textoBoton: "Reactivar" }).then((r) => r && recargar()),
+      }, "Reactivar")
+      : h("button", { type: "button", onclick: () => suspender(socio, ctx).then((r) => r && recargar()) }, "Suspender…"),
+    deuda > 0 ? h("button.primario", { type: "button", onclick: () => cobrar(socio).then((r) => r && recargar()) }, `Cobrar ${euros(deuda)}`) : null,
+    h("button.peligro", {
+      type: "button",
+      onclick: () => confirmarEscribiendo("Dar de baja al socio",
+        "Sale de las listas de espera, sus copias apartadas pasan al siguiente y su cuenta deja de funcionar. No se puede deshacer. "
+        + "Antes debe haber devuelto sus préstamos.",
+        socio.numero_carnet, () => api.post(`/socios/${socio.id}/baja`)).then((r) => { if (r) { avisar("Socio dado de baja"); recargar(); } }),
+    }, "Dar de baja")) : null;
+
+  poner(contenedor,
+    h("div", null, h("button.enlace", { type: "button", onclick: () => ctx.ir("/socios") }, "← Socios")),
+    h("div.tarjeta.pila", null,
+      h("div.fila", null, h("h1", null, `${socio.nombre} ${socio.apellidos}`), chapaSocio(socio.estado),
+        chapa(TIPOS_SOCIO[socio.tipo] || socio.tipo, "info")),
+      h("dl.datos", null,
+        h("dt", null, "Carnet"), h("dd.mono", null, socio.numero_carnet),
+        h("dt", null, "Documento"), h("dd", null, socio.documento),
+        h("dt", null, "Nacimiento"), h("dd", null, fecha(socio.fecha_nacimiento)),
+        h("dt", null, "Préstamos"), h("dd", null, `${abiertos.length} de ${socio.limite_prestamos}`),
+        h("dt", null, "Deuda"), h("dd", { clase: deuda > 0 ? "texto-mal" : "texto-ok" }, deuda > 0 ? euros(deuda) : "Sin deuda"),
+        socio.suspendido_hasta ? [h("dt", null, "Suspendido hasta"), h("dd", null, fecha(socio.suspendido_hasta))] : null,
+        h("dt", null, "Alta"), h("dd", null, fecha(socio.fecha_alta)),
+        h("dt", null, "Carnet caduca"), h("dd", null, fecha(socio.caducidad_carnet)),
+        h("dt", null, "Email"), h("dd", null, c.email),
+        h("dt", null, "Teléfono"), h("dd", null, c.telefono || "—"),
+        h("dt", null, "Dirección"), h("dd", null, direccion)),
+      acciones),
+    h("div.tarjeta.pila", null, h("h2", null, "Préstamos en curso"),
+      tabla(["Copia", "Obra", "Salida", "Vence", ""], abiertos, (p) => {
+        const v = vencimiento(p.fecha_limite, ctx.biblioteca.hoy);
+        return [h("span.mono", null, p.codigo_barras), p.titulo, fecha(p.fecha_salida),
+          h("div.fila", null, fecha(p.fecha_limite), chapa(v.texto, v.clase)),
+          h("button.enlace", { type: "button", onclick: () => ctx.ir(`/mostrador/${encodeURIComponent(p.codigo_barras)}`) }, "Mostrador")];
+      })),
+    h("div.tarjeta.pila", null, h("h2", null, "Copias apartadas para recoger"),
+      tabla(["Copia", "Obra", "Recoger antes de", ""], avisos, (a) => [
+        h("span.mono", null, a.codigo_barras), a.titulo, fecha(a.fecha_limite),
+        h("button.enlace", { type: "button", onclick: () => ctx.ir(`/mostrador/${encodeURIComponent(a.codigo_barras)}`) }, "Entregar"),
+      ])),
+    h("div.tarjeta.pila", null, h("h2", null, "Historial de préstamos"),
+      tabla(["Copia", "Obra", "Salida", "Devuelto", "Cargo"], cerrados, (p) => [
+        h("span.mono", null, p.codigo_barras), p.titulo, fecha(p.fecha_salida), fecha(p.fecha_devolucion),
+        p.cargo && Number(p.cargo) > 0 ? h("span.texto-mal", null, euros(p.cargo)) : "—",
+      ])),
+    h("div.tarjeta.pila", null, h("h2", null, "Recibos"),
+      tabla(["Fecha", "Concepto", "Importe"], [...pagos].reverse(), (p) => [fecha(p.fecha), p.concepto, euros(p.importe)])));
+}
+
+function suspender(socio, ctx) {
+  return dialogoFormulario(`Suspender a ${socio.nombre}`,
+    h("div.pila", null, h("p", null, "Mientras esté suspendido no podrá llevarse préstamos."),
+      campo("Hasta (incluido)", "hasta", { type: "date", required: true, min: ctx.biblioteca.hoy })),
+    (datos) => api.post(`/socios/${socio.id}/suspension`, { hasta: datos.hasta }), { textoBoton: "Suspender", peligro: true });
+}
+
+function editar(socio) {
+  const c = socio.contacto;
+  const contenido = h("div.pila", null,
+    h("div.rejilla", null,
+      campo("Nombre", "nombre", { value: socio.nombre, required: true }),
+      campo("Apellidos", "apellidos", { value: socio.apellidos, required: true }),
+      campo("Fecha de nacimiento", "fecha_nacimiento", { type: "date", value: socio.fecha_nacimiento, required: true }),
+      campo("Carnet caduca", "caducidad_carnet", { type: "date", value: socio.caducidad_carnet, required: true }),
+      campo("Email", "email", { type: "email", value: c.email, required: true }),
+      campo("Teléfono", "telefono", { value: c.telefono || "" })),
+    camposDireccion(c.direccion));
+  return dialogoFormulario("Editar socio", contenido, async (datos) => {
+    const r = await api.patch(`/socios/${socio.id}`, {
+      nombre: datos.nombre, apellidos: datos.apellidos, fecha_nacimiento: datos.fecha_nacimiento,
+      caducidad_carnet: datos.caducidad_carnet, contacto: contacto(datos),
+    });
+    avisar("Socio actualizado");
+    return r;
+  });
+}
+
+// ---------------------------------------------------------------- alta
+
+function camposDireccion(d = null) {
+  return h("fieldset", null, h("legend", null, "Dirección (opcional)"), h("div.rejilla", null,
+    campo("Vía", "via", { value: d?.via || "" }), campo("Número", "numero", { value: d?.numero || "" }),
+    campo("Código postal", "cp", { value: d?.cp || "", maxlength: 5 }),
+    campo("Municipio", "municipio", { value: d?.municipio || "" }), campo("Provincia", "provincia", { value: d?.provincia || "" })));
+}
+
+/** Contacto para la API; la dirección solo si se rellenó algún campo (si falta alguno, la API lo dirá). */
+function contacto(datos) {
+  const partes = ["via", "numero", "cp", "municipio", "provincia"];
+  const direccion = partes.some((p) => datos[p]) ? Object.fromEntries(partes.map((p) => [p, datos[p] || ""])) : null;
+  return { email: datos.email, telefono: datos.telefono || null, direccion };
+}
+
+export async function mostrarNuevo(contenedor, ctx) {
+  const error = h("div");
+  const formulario = h("form.tarjeta.pila", null,
+    h("div.rejilla", null,
+      campo("Nombre", "nombre", { required: true, maxlength: 60 }),
+      campo("Apellidos", "apellidos", { required: true, maxlength: 100 }),
+      campo("DNI o NIE", "documento", { required: true, maxlength: 12, autocomplete: "off" }),
+      campo("Fecha de nacimiento", "fecha_nacimiento", { type: "date", required: true, max: ctx.biblioteca.hoy }),
+      campo("Email", "email", { type: "email", required: true }),
+      campo("Teléfono", "telefono", {})),
+    camposDireccion(),
+    h("fieldset", null, h("legend", null, "Cuenta para consultar y renovar desde casa (opcional)"),
+      campo("Contraseña inicial (mínimo 10 caracteres)", "contrasena_inicial", { type: "password", minlength: 10, maxlength: 128, autocomplete: "new-password" }),
+      h("p.suave", null, "Entra con su email de contacto. Pídele que la cambie la primera vez.")),
+    error,
+    h("div.acciones", null, h("button.primario", { type: "submit" }, "Inscribir"),
+      h("button", { type: "button", onclick: () => ctx.ir("/socios") }, "Cancelar")));
+  formulario.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    poner(error);
+    const datos = leerFormulario(formulario);
+    try {
+      const socio = await api.post("/socios", {
+        nombre: datos.nombre, apellidos: datos.apellidos, documento: datos.documento.toUpperCase(),
+        fecha_nacimiento: datos.fecha_nacimiento, contacto: contacto(datos), contrasena_inicial: datos.contrasena_inicial || null,
+      });
+      avisar(`Inscrito con el carnet ${socio.numero_carnet}`);
+      ctx.ir(`/socios/${socio.id}`);
+    } catch (e) {
+      poner(error, cajaError(e));
+    }
+  });
+  poner(contenedor, h("h1", null, "Inscribir socio"), formulario);
+}

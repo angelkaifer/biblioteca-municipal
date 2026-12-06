@@ -1,0 +1,471 @@
+"""Almacén en memoria: cumple los contratos de aplicacion.puertos con diccionarios.
+
+Sirve como almacén rápido en las pruebas de reglas (la demo usa la base de datos). Los datos duran lo que dura el proceso.
+
+Deshacer devuelve cada repositorio a como estaba al abrir la transacción (altas, bajas y
+colas). Los cambios dentro de los objetos (una multa cargada, un préstamo cerrado) no se
+deshacen aquí: la Biblioteca los evita validando todo antes de modificar nada.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, deque
+from copy import copy
+from types import TracebackType
+from typing import Any, Sequence, TypeVar
+
+from ..aplicacion.puertos import CampoBusqueda, FiltroObras
+from ..dominio.cuentas import Cuenta
+from ..dominio.ejemplares import Ejemplar
+from ..dominio.entidad import EntidadConId
+from ..dominio.identificadores import Documento
+from ..dominio.obras import Obra
+from ..dominio.pagos import Pago
+from ..dominio.prestamos import Prestamo
+from ..dominio.reservas import AvisoReserva
+from ..dominio.secciones import Seccion
+from ..dominio.socios import Socio
+
+
+T = TypeVar("T")
+
+
+def _trozo(elementos: Sequence[T], desde: int, limite: int | None) -> tuple[T, ...]:
+    """Página de una secuencia (lo mismo que OFFSET/LIMIT en SQL).
+
+    Args:
+        elementos: Secuencia completa, ya ordenada.
+        desde: Cuántos saltar.
+        limite: Cuántos devolver como mucho. None = todos.
+
+    Returns:
+        La página.
+    """
+    return tuple(elementos[desde:None if limite is None else desde + limite])
+
+
+class _RepositorioEnMemoria:
+    """Base común: foto y restauración del estado para deshacer una transacción."""
+
+    def _foto(self) -> dict[str, Any]:
+        """Copia el estado del repositorio.
+
+        Returns:
+            Copia superficial de cada atributo (los objetos guardados no se copian).
+        """
+        return {nombre: copy(valor) for nombre, valor in vars(self).items()}
+
+    def _restaurar(self, foto: dict[str, Any]) -> None:
+        """Vuelve al estado de una foto.
+
+        Args:
+            foto: Estado devuelto por `_foto`.
+        """
+        vars(self).update(foto)
+
+
+class _ConIds(_RepositorioEnMemoria):
+    """Repositorio que numera entidades: 1, 2, 3... como una clave autoincremental."""
+
+    def __init__(self) -> None:
+        self._ultimo_id = 0
+
+    def _numerar(self, entidad: EntidadConId, nombre: str) -> int:
+        """Asigna el siguiente id a una entidad nueva.
+
+        Args:
+            entidad: Obra o socio sin id.
+            nombre: Cómo llamar a la entidad en el mensaje de error.
+
+        Returns:
+            El id asignado.
+
+        Raises:
+            ValueError: Si la entidad ya tenía id.
+        """
+        if entidad.id is not None:
+            raise ValueError(f"{nombre} ya está guardado con el id {entidad.id}")
+        entidad.asignar_id(self._ultimo_id + 1)
+        self._ultimo_id += 1
+        return self._ultimo_id
+
+    def _restaurar(self, foto: dict[str, Any]) -> None:
+        """Además de volver a la foto, quita el id a las altas deshechas (ver EntidadConId.quitar_id)."""
+        for nombre, valor in vars(self).items():
+            if isinstance(valor, dict):
+                antes = {id(e) for e in foto[nombre].values()}
+                for entidad in valor.values():
+                    if id(entidad) not in antes:
+                        entidad.quitar_id()
+        super()._restaurar(foto)
+
+
+class RepositorioObrasEnMemoria(_ConIds):
+    """Obras del catálogo en un diccionario id -> obra."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._obras: dict[int, Obra] = {}
+
+    def agregar(self, obra: Obra) -> None:
+        """Ver RepositorioObras.agregar."""
+        self._obras[self._numerar(obra, f"'{obra.titulo}'")] = obra
+
+    def obtener(self, id_obra: int | None) -> Obra | None:
+        """Ver RepositorioObras.obtener."""
+        return self._obras.get(id_obra) if id_obra is not None else None
+
+    def ya_catalogada(self, obra: Obra) -> Obra | None:
+        """Ver RepositorioObras.ya_catalogada."""
+        return next((o for o in self._obras.values() if o.clave_catalogo == obra.clave_catalogo), None)
+
+    def todas(self, desde: int = 0, limite: int | None = None) -> tuple[Obra, ...]:
+        """Ver RepositorioObras.todas."""
+        return _trozo(list(self._obras.values()), desde, limite)
+
+    def contar(self) -> int:
+        """Ver RepositorioObras.contar."""
+        return len(self._obras)
+
+    def _cumplen(self, filtro: FiltroObras) -> list[Obra]:
+        """Obras que cumplen el filtro, en el orden pedido."""
+        texto = filtro.texto.casefold() if filtro.texto else None
+        obras = [
+            o for o in self._obras.values()
+            if (texto is None or any(texto in t.casefold() for t in _textos(o, filtro.en)))
+            and (filtro.tipo is None or o.tipo.lower() == filtro.tipo)
+            and (not filtro.solo_disponibles or self.tiene_copia_libre(o))
+        ]
+        return obras[::-1] if filtro.recientes_primero else obras
+
+    def tiene_copia_libre(self, obra: Obra) -> bool:  # Lo sustituye la unidad de trabajo, que ve las copias.
+        """True si la obra tiene alguna copia que se pueda llevar ahora."""
+        raise NotImplementedError
+
+    def filtrar(self, filtro: FiltroObras, desde: int = 0, limite: int | None = None) -> tuple[Obra, ...]:
+        """Ver RepositorioObras.filtrar."""
+        return _trozo(self._cumplen(filtro), desde, limite)
+
+    def materias(self) -> tuple[tuple[str, int], ...]:
+        """Ver RepositorioObras.materias."""
+        return tuple(sorted(Counter(m for o in self._obras.values() for m in o.materias).items()))
+
+    def contar_filtradas(self, filtro: FiltroObras) -> int:
+        """Ver RepositorioObras.contar_filtradas."""
+        return len(self._cumplen(filtro))
+
+
+def _textos(obra: Obra, en: CampoBusqueda) -> tuple[str, ...]:
+    """Textos de la obra en los que se busca para cada campo.
+
+    Args:
+        obra: Obra.
+        en: Campo de búsqueda.
+
+    Returns:
+        Los textos de ese campo.
+    """
+    if en is CampoBusqueda.TITULO:
+        return (obra.titulo, obra.subtitulo or "")
+    if en is CampoBusqueda.AUTOR:
+        return tuple(c.nombre for c in obra.contribuciones)
+    if en is CampoBusqueda.MATERIA:
+        return tuple(obra.materias)
+    return sum((_textos(obra, c) for c in (CampoBusqueda.TITULO, CampoBusqueda.AUTOR, CampoBusqueda.MATERIA)), ())
+
+
+class RepositorioEjemplaresEnMemoria(_RepositorioEnMemoria):
+    """Copias en un diccionario código de barras -> ejemplar."""
+
+    def __init__(self) -> None:
+        self._ejemplares: dict[str, Ejemplar] = {}
+
+    def agregar(self, ejemplar: Ejemplar) -> None:
+        """Ver RepositorioEjemplares.agregar."""
+        self._ejemplares[ejemplar.codigo_barras] = ejemplar
+
+    def obtener(self, codigo: str) -> Ejemplar | None:
+        """Ver RepositorioEjemplares.obtener."""
+        return self._ejemplares.get(codigo)
+
+    def de_obra(self, id_obra: int) -> tuple[Ejemplar, ...]:
+        """Ver RepositorioEjemplares.de_obra."""
+        return tuple(sorted((e for e in self._ejemplares.values() if e.obra.id == id_obra),
+                            key=lambda e: e.codigo_barras))
+
+    def todos(self) -> tuple[Ejemplar, ...]:
+        """Ver RepositorioEjemplares.todos."""
+        return tuple(sorted(self._ejemplares.values(), key=lambda e: e.codigo_barras))
+
+    def copias_por_seccion(self) -> dict[str, int]:
+        """Ver RepositorioEjemplares.copias_por_seccion."""
+        return dict(Counter(e.seccion.codigo for e in self._ejemplares.values() if not e.de_baja))
+
+
+class RepositorioSeccionesEnMemoria(_RepositorioEnMemoria):
+    """Secciones en un diccionario código -> sección."""
+
+    def __init__(self) -> None:
+        self._secciones: dict[str, Seccion] = {}
+
+    def agregar(self, seccion: Seccion) -> None:
+        """Ver RepositorioSecciones.agregar."""
+        self._secciones[seccion.codigo] = seccion
+
+    def obtener(self, codigo: str) -> Seccion | None:
+        """Ver RepositorioSecciones.obtener."""
+        return self._secciones.get(codigo)
+
+    def todas(self) -> tuple[Seccion, ...]:
+        """Ver RepositorioSecciones.todas."""
+        return tuple(sorted(self._secciones.values(), key=lambda s: (s.orden, s.codigo)))
+
+
+class RepositorioSociosEnMemoria(_ConIds):
+    """Socios en un diccionario id -> socio."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._socios: dict[int, Socio] = {}
+
+    def agregar(self, socio: Socio) -> None:
+        """Ver RepositorioSocios.agregar."""
+        self._socios[self._numerar(socio, socio.nombre_completo)] = socio
+
+    def obtener(self, id_socio: int | None) -> Socio | None:
+        """Ver RepositorioSocios.obtener."""
+        return self._socios.get(id_socio) if id_socio is not None else None
+
+    def por_documento(self, documento: Documento) -> Socio | None:
+        """Ver RepositorioSocios.por_documento."""
+        return next((s for s in self._socios.values() if s.documento == documento), None)
+
+    def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Socio, ...]:
+        """Ver RepositorioSocios.todos."""
+        return _trozo(list(self._socios.values()), desde, limite)
+
+    def contar(self) -> int:
+        """Ver RepositorioSocios.contar."""
+        return len(self._socios)
+
+
+class RepositorioPrestamosEnMemoria(_RepositorioEnMemoria):
+    """Préstamos en una lista, con un índice de abiertos por código de barras.
+
+    El índice se limpia al leerlo: un préstamo cerrado deja de contar como activo sin
+    que nadie tenga que avisar al repositorio.
+    """
+
+    def __init__(self) -> None:
+        self._todos: list[Prestamo] = []
+        self._abiertos: dict[str, Prestamo] = {}
+
+    def agregar(self, prestamo: Prestamo) -> None:
+        """Ver RepositorioPrestamos.agregar."""
+        self._todos.append(prestamo)
+        self._abiertos[prestamo.ejemplar.codigo_barras] = prestamo
+
+    def activo_de(self, codigo: str) -> Prestamo | None:
+        """Ver RepositorioPrestamos.activo_de."""
+        prestamo = self._abiertos.get(codigo)
+        return prestamo if prestamo is not None and prestamo.activo else None
+
+    def activos(self) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.activos."""
+        return tuple(p for p in self._abiertos.values() if p.activo)
+
+    def activos_de(self, id_socio: int) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.activos_de."""
+        return tuple(p for p in self.activos() if p.socio.id == id_socio)
+
+    def de_socio(self, id_socio: int) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.de_socio."""
+        return tuple(p for p in self._todos if p.socio.id == id_socio)
+
+    def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.todos."""
+        return _trozo(self._todos, desde, limite)
+
+    def contar(self) -> int:
+        """Ver RepositorioPrestamos.contar."""
+        return len(self._todos)
+
+
+class RepositorioEsperasEnMemoria(_RepositorioEnMemoria):
+    """Colas en un diccionario id de obra -> deque de socios."""
+
+    def __init__(self) -> None:
+        self._colas: dict[int, deque[Socio]] = {}
+
+    def _foto(self) -> dict[str, Any]:
+        """Copia también cada cola, que se modifica en el sitio."""
+        return {"_colas": {obra: deque(cola) for obra, cola in self._colas.items()}}
+
+    def en_cola(self, id_obra: int) -> tuple[Socio, ...]:
+        """Ver RepositorioEsperas.en_cola."""
+        return tuple(self._colas.get(id_obra, ()))
+
+    def poner(self, id_obra: int, socio: Socio) -> int:
+        """Ver RepositorioEsperas.poner."""
+        cola = self._colas.setdefault(id_obra, deque())
+        cola.append(socio)
+        return len(cola)
+
+    def quitar(self, id_obra: int, socio: Socio) -> None:
+        """Ver RepositorioEsperas.quitar."""
+        cola = self._colas[id_obra]
+        cola.remove(socio)
+        if not cola:
+            del self._colas[id_obra]
+
+    def sacar_primero(self, id_obra: int) -> Socio | None:
+        """Ver RepositorioEsperas.sacar_primero."""
+        cola = self._colas.get(id_obra)
+        if not cola:
+            return None
+        socio = cola.popleft()
+        if not cola:
+            del self._colas[id_obra]
+        return socio
+
+    def obras_de(self, id_socio: int) -> tuple[int, ...]:
+        """Ver RepositorioEsperas.obras_de."""
+        return tuple(sorted(obra for obra, cola in self._colas.items() if any(s.id == id_socio for s in cola)))
+
+
+class RepositorioAvisosEnMemoria(_RepositorioEnMemoria):
+    """Avisos en un diccionario código de barras -> aviso."""
+
+    def __init__(self) -> None:
+        self._avisos: dict[str, AvisoReserva] = {}
+
+    def agregar(self, aviso: AvisoReserva) -> None:
+        """Ver RepositorioAvisos.agregar."""
+        self._avisos[aviso.ejemplar.codigo_barras] = aviso
+
+    def de_ejemplar(self, codigo: str) -> AvisoReserva | None:
+        """Ver RepositorioAvisos.de_ejemplar."""
+        return self._avisos.get(codigo)
+
+    def quitar(self, codigo: str) -> None:
+        """Ver RepositorioAvisos.quitar."""
+        del self._avisos[codigo]
+
+    def todos(self) -> tuple[AvisoReserva, ...]:
+        """Ver RepositorioAvisos.todos."""
+        return tuple(sorted(self._avisos.values(), key=_orden_aviso))
+
+    def de_socio(self, id_socio: int) -> tuple[AvisoReserva, ...]:
+        """Ver RepositorioAvisos.de_socio."""
+        return tuple(sorted((a for a in self._avisos.values() if a.socio.id == id_socio), key=_orden_aviso))
+
+
+def _orden_aviso(aviso: AvisoReserva) -> tuple:
+    """Orden de los avisos: por fecha y, a igual fecha, por código de la copia."""
+    return (aviso.fecha, aviso.ejemplar.codigo_barras)
+
+
+class RepositorioPagosEnMemoria(_RepositorioEnMemoria):
+    """Recibos en una lista."""
+
+    def __init__(self) -> None:
+        self._pagos: list[Pago] = []
+
+    def agregar(self, pago: Pago) -> None:
+        """Ver RepositorioPagos.agregar."""
+        self._pagos.append(pago)
+
+    def todos(self) -> tuple[Pago, ...]:
+        """Ver RepositorioPagos.todos."""
+        return tuple(self._pagos)
+
+    def de_socio(self, id_socio: int) -> tuple[Pago, ...]:
+        """Ver RepositorioPagos.de_socio."""
+        return tuple(p for p in self._pagos if p.socio.id == id_socio)
+
+
+class RepositorioCuentasEnMemoria(_ConIds):
+    """Cuentas en un diccionario id -> cuenta."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._cuentas: dict[int, Cuenta] = {}
+
+    def agregar(self, cuenta: Cuenta) -> None:
+        """Ver RepositorioCuentas.agregar."""
+        self._cuentas[self._numerar(cuenta, f"La cuenta {cuenta.email}")] = cuenta
+
+    def obtener(self, id_cuenta: int) -> Cuenta | None:
+        """Ver RepositorioCuentas.obtener."""
+        return self._cuentas.get(id_cuenta)
+
+    def por_email(self, email: str) -> Cuenta | None:
+        """Ver RepositorioCuentas.por_email."""
+        return next((c for c in self._cuentas.values() if c.email == email), None)
+
+    def de_socio(self, id_socio: int) -> Cuenta | None:
+        """Ver RepositorioCuentas.de_socio."""
+        return next((c for c in self._cuentas.values() if c.socio is not None and c.socio.id == id_socio), None)
+
+
+class UnidadDeTrabajoEnMemoria:
+    """Unidad de trabajo sobre los nueve repositorios en memoria.
+
+    Al abrir la transacción más externa se hace una foto de cada repositorio; deshacer
+    vuelve a ella y confirmar la descarta.
+    """
+
+    def __init__(self) -> None:
+        self.obras = RepositorioObrasEnMemoria()
+        self.secciones = RepositorioSeccionesEnMemoria()
+        self.ejemplares = RepositorioEjemplaresEnMemoria()
+        self.socios = RepositorioSociosEnMemoria()
+        self.prestamos = RepositorioPrestamosEnMemoria()
+        self.esperas = RepositorioEsperasEnMemoria()
+        self.avisos = RepositorioAvisosEnMemoria()
+        self.pagos = RepositorioPagosEnMemoria()
+        self.cuentas = RepositorioCuentasEnMemoria()
+        self.obras.tiene_copia_libre = self._tiene_copia_libre  # type: ignore[method-assign]
+        self._profundidad = 0
+        self._fotos: dict[str, dict[str, Any]] | None = None
+
+    def _tiene_copia_libre(self, obra: Obra) -> bool:
+        """True si alguna copia de la obra es prestable y no está prestada ni apartada."""
+        return any(e.prestable and self.prestamos.activo_de(e.codigo_barras) is None
+                   and self.avisos.de_ejemplar(e.codigo_barras) is None for e in self.ejemplares.de_obra(obra.id))
+
+    def _repositorios(self) -> dict[str, _RepositorioEnMemoria]:
+        """Los repositorios por nombre."""
+        return {n: r for n, r in vars(self).items() if isinstance(r, _RepositorioEnMemoria)}
+
+    def __enter__(self) -> UnidadDeTrabajoEnMemoria:
+        """Ver UnidadDeTrabajo.__enter__."""
+        if self._profundidad == 0:
+            self._fotos = {nombre: repo._foto() for nombre, repo in self._repositorios().items()}
+        self._profundidad += 1
+        return self
+
+    def __exit__(
+        self,
+        tipo: type[BaseException] | None,
+        error: BaseException | None,
+        traza: TracebackType | None,
+    ) -> None:
+        """Ver UnidadDeTrabajo.__exit__."""
+        self._profundidad -= 1
+        if self._profundidad == 0:
+            if error is None:
+                self.confirmar()
+            else:
+                self.deshacer()
+
+    def confirmar(self) -> None:
+        """Ver UnidadDeTrabajo.confirmar."""
+        self._fotos = None
+
+    def deshacer(self) -> None:
+        """Ver UnidadDeTrabajo.deshacer."""
+        if self._fotos is not None:
+            for nombre, repo in self._repositorios().items():
+                repo._restaurar(self._fotos[nombre])
+            self._fotos = None

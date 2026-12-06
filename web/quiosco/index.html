@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catálogo de la biblioteca</title>
+  <link rel="stylesheet" href="../comun/estilos.css">
+  <link rel="stylesheet" href="quiosco.css">
+  <script type="module" src="quiosco.js"></script>
+</head>
+<body class="quiosco">
+  <noscript>Este catálogo necesita JavaScript.</noscript>
+  <header class="cabecera">
+    <a href="#/" class="inicio" id="ir-inicio">
+      <strong id="nombre-biblioteca">Biblioteca</strong>
+      <span id="municipio"></span>
+    </a>
+    <!-- Solo el botón de la letra: una indicación de búsqueda a su lado hacía pensar que el botón buscaba. -->
+    <button type="button" id="letra"><span class="icono" aria-hidden="true">A+</span> Letra más grande</button>
+  </header>
+  <main id="contenido"></main>
+</body>
+</html>

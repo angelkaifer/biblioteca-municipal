@@ -1,0 +1,297 @@
+"""Préstamo de un ejemplar concreto a un socio.
+
+La multa queda registrada al cerrarse, así el total acumulado sale del histórico y no
+se pierde aunque el socio pague. El estado físico al devolver también queda guardado.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from .ejemplares import Ejemplar, EstadoFisico
+from .errores import ReglaIncumplida
+from .obras import Obra
+from .socios import Socio
+from .utilidades import fecha_o_hoy, formatear_euros
+from .validaciones import validar_decimal, validar_entero, validar_fecha, validar_opcional, validar_tipo
+
+
+class Prestamo:
+    """Une ejemplar y socio con sus fechas. Una vez cerrado no cambia.
+
+    El plazo lo fija el tipo de obra en el momento de prestar.
+
+    Args:
+        ejemplar: Copia que se presta.
+        socio: Socio que se la lleva.
+        fecha_salida: Día del préstamo; None para hoy en Madrid.
+
+    Raises:
+        TypeError: Si algún argumento no es del tipo esperado.
+    """
+
+    def __init__(self, ejemplar: Ejemplar, socio: Socio, fecha_salida: date) -> None:
+        self._ejemplar = validar_tipo(ejemplar, Ejemplar, "El ejemplar")
+        self._socio = validar_tipo(socio, Socio, "El socio")
+        self._fecha_salida = fecha_o_hoy(fecha_salida)
+        # El plazo se fija al prestar: si luego cambia la regla, no afecta a préstamos abiertos.
+        self._plazo = ejemplar.obra.plazo_prestamo
+        self._fecha_limite = self._fecha_salida + timedelta(days=self._plazo)
+        self._fecha_devolucion: date | None = None
+        self._multa: Decimal | None = None
+        self._estado_al_devolver: EstadoFisico | None = None
+        self._renovado = False  # Solo se permite una renovación.
+
+    @classmethod
+    def restaurar(
+        cls,
+        ejemplar: Ejemplar,
+        socio: Socio,
+        fecha_salida: date,
+        *,
+        plazo: int,
+        fecha_limite: date,
+        renovado: bool,
+        fecha_devolucion: date | None,
+        multa: Decimal | None,
+        estado_al_devolver: EstadoFisico | None,
+    ) -> Prestamo:
+        """Reconstruye un préstamo guardado, con su estado tal como quedó.
+
+        Lo usan los almacenes de datos: el plazo y el cargo se respetan como se fijaron
+        entonces, aunque hoy las tarifas sean otras.
+
+        Args:
+            ejemplar: Copia prestada.
+            socio: Socio del préstamo.
+            fecha_salida: Día del préstamo.
+            plazo: Días de plazo fijados al prestar.
+            fecha_limite: Fecha límite vigente (incluida la renovación).
+            renovado: Si ya se renovó.
+            fecha_devolucion: Día de devolución, o None si sigue abierto.
+            multa: Cargo fijado al cerrar, o None si sigue abierto.
+            estado_al_devolver: Estado al devolver, o None si sigue abierto.
+
+        Returns:
+            El préstamo reconstruido.
+
+        Raises:
+            TypeError: Si algún dato no es del tipo esperado.
+            ValueError: Si los datos no son coherentes (fechas anteriores a la salida,
+                cargo negativo o datos de cierre incompletos).
+        """
+        prestamo = cls(ejemplar, socio, fecha_salida)
+        plazo = validar_entero(plazo, "El plazo", minimo=1)
+        fecha_limite = validar_fecha(fecha_limite, "La fecha límite")
+        if fecha_limite < prestamo._fecha_salida:
+            raise ValueError("La fecha límite no puede ser anterior a la salida")
+        renovado = validar_tipo(renovado, bool, "Renovado")
+        cierre = (fecha_devolucion, multa, estado_al_devolver)
+        if any(dato is None for dato in cierre) and any(dato is not None for dato in cierre):
+            raise ValueError("Un préstamo cerrado necesita fecha de devolución, cargo y estado")
+        if fecha_devolucion is not None:
+            fecha_devolucion = validar_fecha(fecha_devolucion, "La fecha de devolución")
+            if fecha_devolucion < prestamo._fecha_salida:
+                raise ValueError("La devolución no puede ser anterior a la salida")
+            multa = validar_decimal(multa, "El cargo", minimo=Decimal("0"))
+            estado_al_devolver = validar_tipo(estado_al_devolver, EstadoFisico, "El estado al devolver")
+        prestamo._plazo = plazo
+        prestamo._fecha_limite = fecha_limite
+        prestamo._renovado = renovado
+        prestamo._fecha_devolucion = fecha_devolucion
+        prestamo._multa = multa
+        prestamo._estado_al_devolver = estado_al_devolver
+        return prestamo
+
+    @property
+    def plazo(self) -> int:
+        """Días de préstamo fijados al prestar."""
+        return self._plazo
+
+    @property
+    def ejemplar(self) -> Ejemplar:
+        """Copia prestada."""
+        return self._ejemplar
+
+    @property
+    def obra(self) -> Obra:
+        """Obra del ejemplar prestado."""
+        return self._ejemplar.obra
+
+    @property
+    def socio(self) -> Socio:
+        """Socio que tiene el préstamo."""
+        return self._socio
+
+    @property
+    def fecha_salida(self) -> date:
+        """Día en que salió el ejemplar."""
+        return self._fecha_salida
+
+    @property
+    def fecha_limite(self) -> date:
+        """Último día para devolver sin multa; cambia si se renueva."""
+        return self._fecha_limite
+
+    @property
+    def fecha_devolucion(self) -> date | None:
+        """Día de devolución, o None si sigue abierto."""
+        return self._fecha_devolucion
+
+    @property
+    def multa(self) -> Decimal | None:
+        """Cargo fijado al cerrar (multa o reposición), o None si sigue abierto."""
+        return self._multa
+
+    @property
+    def estado_al_devolver(self) -> EstadoFisico | None:
+        """Estado físico al devolverlo, o None si sigue abierto."""
+        return self._estado_al_devolver
+
+    @property
+    def activo(self) -> bool:
+        """True mientras no se haya devuelto."""
+        return self._fecha_devolucion is None
+
+    @property
+    def renovado(self) -> bool:
+        """True si ya se usó la única renovación permitida."""
+        return self._renovado
+
+    def dias_retraso(self, fecha: date) -> int:
+        """Calcula los días de retraso respecto a la fecha límite.
+
+        Args:
+            fecha: Día de referencia.
+
+        Returns:
+            Días de retraso; 0 si `fecha` no pasa de la fecha límite.
+        """
+        return max(0, (fecha - self._fecha_limite).days)
+
+    def retraso(self, fecha: date | None = None) -> int:
+        """Calcula el retraso del préstamo.
+
+        Args:
+            fecha: Día de referencia si sigue abierto. Por defecto, hoy en Madrid.
+                Si está cerrado se ignora y se usa la fecha de devolución.
+
+        Returns:
+            Días de retraso, 0 o más.
+
+        Raises:
+            TypeError: Si `fecha` no es una fecha.
+        """
+        if self._fecha_devolucion is not None:
+            return self.dias_retraso(self._fecha_devolucion)
+        return self.dias_retraso(fecha_o_hoy(fecha))
+
+    def _validar_operacion(self, fecha: date, operacion: str) -> None:
+        """Regla común a renovar y cerrar: préstamo abierto y fecha no anterior a la salida."""
+        if not self.activo:
+            raise ReglaIncumplida(f"El préstamo de {self._ejemplar} ya está cerrado")
+        if fecha < self._fecha_salida:
+            raise ValueError(f"La {operacion} no puede ser anterior a la salida")
+
+    def validar_renovacion(self, fecha: date) -> None:
+        """Comprueba, sin modificar nada, que el préstamo se puede renovar en esa fecha.
+
+        Args:
+            fecha: Día de la renovación.
+
+        Raises:
+            ValueError: Si está cerrado, ya se renovó, ha vencido o `fecha` es anterior
+                a la salida.
+        """
+        self._validar_operacion(fecha, "renovación")
+        if self._renovado:
+            raise ReglaIncumplida(f"El préstamo de {self._ejemplar} ya se renovó una vez")
+        # Decisión: un préstamo vencido no se renueva; antes hay que devolverlo y pagar.
+        if fecha > self._fecha_limite:
+            raise ReglaIncumplida(
+                f"El préstamo de {self._ejemplar} venció el "
+                f"{self._fecha_limite:%d/%m/%Y} y ya no se puede renovar"
+            )
+
+    def renovar(self, fecha: date | None = None) -> date:
+        """Suma otro plazo a la fecha límite. Solo se permite una vez.
+
+        Args:
+            fecha: Día de la renovación. Por defecto, hoy en Madrid.
+
+        Returns:
+            La nueva fecha límite.
+
+        Raises:
+            TypeError: Si `fecha` no es una fecha.
+            ValueError: Si no se puede renovar (ver `validar_renovacion`).
+        """
+        fecha = fecha_o_hoy(fecha)
+        self.validar_renovacion(fecha)
+        # Se suma al límite, no a la fecha de renovación: renovar pronto no hace perder días.
+        self._fecha_limite += timedelta(days=self._plazo)
+        self._renovado = True
+        return self._fecha_limite
+
+    def validar_cierre(self, fecha_devolucion: date, estado: EstadoFisico | None = None) -> None:
+        """Comprueba, sin modificar nada, que el préstamo se puede cerrar así.
+
+        Args:
+            fecha_devolucion: Día de la devolución.
+            estado: Estado físico con el que vuelve; None si no cambia.
+
+        Raises:
+            TypeError: Si `estado` no es un EstadoFisico.
+            ValueError: Si está cerrado, la fecha es anterior a la salida o el estado
+                es mejor que con el que salió.
+        """
+        self._validar_operacion(fecha_devolucion, "devolución")
+        estado = validar_opcional(estado, validar_tipo, EstadoFisico, "El estado al devolver")
+        # Un ejemplar no mejora con el uso: evita "arreglar" su estado por error al devolverlo.
+        if estado is not None and estado.value > self._ejemplar.estado_fisico.value:
+            raise ValueError(
+                f"{self._ejemplar} salió {self._ejemplar.estado_fisico.etiqueta.lower()} "
+                f"y no puede volver {estado.etiqueta.lower()}"
+            )
+
+    def cerrar(self, fecha_devolucion: date, estado: EstadoFisico | None = None) -> Decimal:
+        """Cierra el préstamo y fija el cargo.
+
+        Args:
+            fecha_devolucion: Día de la devolución; None para hoy en Madrid.
+            estado: Estado físico con el que vuelve; None si no cambia.
+
+        Returns:
+            El cargo: el valor de reposición si vuelve dañado; si no, la multa por
+            retraso (0 si llega a tiempo).
+
+        Raises:
+            TypeError: Si la fecha o el estado no son del tipo esperado.
+            ValueError: Si no se puede cerrar (ver `validar_cierre`).
+        """
+        fecha_devolucion = fecha_o_hoy(fecha_devolucion)
+        self.validar_cierre(fecha_devolucion, estado)
+        estado = self._ejemplar.estado_fisico if estado is None else estado
+        if estado is EstadoFisico.DANADO:
+            # Reponerlo cubre cualquier retraso: el tope de la multa ya es el valor de reposición.
+            cargo = self._ejemplar.valor_reposicion
+        else:
+            cargo = self._ejemplar.calcular_multa(self.dias_retraso(fecha_devolucion))
+        self._fecha_devolucion = fecha_devolucion
+        self._estado_al_devolver = estado
+        self._multa = cargo
+        return cargo
+
+    def __str__(self) -> str:
+        texto = (
+            f"{self._ejemplar} -> {self._socio.nombre_completo} | "
+            f"salida {self._fecha_salida:%d/%m/%Y}, límite {self._fecha_limite:%d/%m/%Y}"
+        )
+        if self._renovado:
+            texto += " (renovado)"
+        if self._fecha_devolucion is not None and self._multa is not None:
+            texto += f", devuelto {self._fecha_devolucion:%d/%m/%Y}, cargo {formatear_euros(self._multa)}"
+            if self._estado_al_devolver is EstadoFisico.DANADO:
+                texto += " (dañado: reposición)"
+        return texto

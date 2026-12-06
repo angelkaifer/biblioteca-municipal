@@ -1,0 +1,177 @@
+/**
+ * Vista del bibliotecario: sesión, menú y router por "#/ruta".
+ *
+ * Cada pantalla es un módulo de `pantallas/` con `mostrar(contenedor, ctx, parametros)`.
+ * `ctx` lleva los datos compartidos: la biblioteca (nombre, municipio, hoy), la cuenta
+ * y `ir(ruta)` para navegar.
+ */
+
+import { api, alCaducarLaSesion, entrar, sesion } from "../comun/api.js";
+import { fecha, h, poner } from "../comun/formato.js";
+import { cajaError } from "./ui.js";
+import * as mostrador from "./pantallas/mostrador.js";
+import * as catalogo from "./pantallas/catalogo.js";
+import * as secciones from "./pantallas/secciones.js";
+import * as socios from "./pantallas/socios.js";
+import * as avisos from "./pantallas/avisos.js";
+import * as informes from "./pantallas/informes.js";
+
+const RUTAS = [
+  [/^\/mostrador(?:\/(?<codigo>[^/]+))?$/, "mostrador", mostrador.mostrar],
+  [/^\/catalogo\/nueva$/, "catalogo", catalogo.mostrarNueva],
+  [/^\/catalogo\/obra\/(?<id>\d+)$/, "catalogo", catalogo.mostrarObra],
+  [/^\/catalogo$/, "catalogo", catalogo.mostrar],
+  [/^\/secciones$/, "secciones", secciones.mostrar],
+  [/^\/socios\/nuevo$/, "socios", socios.mostrarNuevo],
+  [/^\/socios\/(?<id>\d+)$/, "socios", socios.mostrarSocio],
+  [/^\/socios$/, "socios", socios.mostrar],
+  [/^\/avisos$/, "avisos", avisos.mostrar],
+  [/^\/informes$/, "informes", informes.mostrar],
+];
+
+const $ = (id) => document.getElementById(id);
+const ctx = {
+  biblioteca: { nombre: "Biblioteca", municipio: "", hoy: new Date().toISOString().slice(0, 10) },
+  cuenta: null,
+  ir: (ruta) => { location.hash = "#" + ruta; },
+};
+
+let navegacion = 0;
+
+async function enrutar() {
+  const ruta = location.hash.replace(/^#/, "") || "/mostrador";
+  const contenedor = $("contenido");
+  const numero = ++navegacion;
+  for (const [patron, seccion, mostrar] of RUTAS) {
+    const encaje = ruta.match(patron);
+    if (!encaje) continue;
+    for (const enlace of document.querySelectorAll(".lateral a")) {
+      enlace.classList.toggle("activa", enlace.dataset.seccion === seccion);
+    }
+    poner(contenedor, h("div.vacio", null, "Cargando…"));
+    try {
+      const pantalla = h("div.pila");
+      await mostrar(pantalla, ctx, encaje.groups || {});
+      if (numero === navegacion) poner(contenedor, pantalla); // Ignora pantallas que llegan tarde.
+    } catch (error) {
+      if (numero === navegacion) poner(contenedor, cajaError(error, "No se ha podido cargar la pantalla"));
+    }
+    contenedor.focus({ preventScroll: true });
+    return;
+  }
+  ctx.ir("/mostrador");
+}
+
+function mostrarAplicacion() {
+  $("pantalla-entrar").hidden = true;
+  $("aplicacion").hidden = false;
+  $("cuenta-email").textContent = ctx.cuenta.email;
+  $("fecha-hoy").textContent = `Hoy: ${fecha(ctx.biblioteca.hoy)}`;
+  enrutar();
+}
+
+function mostrarEntrada(mensaje) {
+  $("aplicacion").hidden = true;
+  $("pantalla-entrar").hidden = false;
+  poner($("entrar-error"), mensaje ? cajaError({ message: mensaje }, "No se ha podido entrar") : null);
+  $("formulario-entrar").email.focus();
+}
+
+async function entrarComoPersonal(email, contrasena) {
+  const cuenta = await entrar(email, contrasena);
+  if (cuenta.rol !== "BIBLIOTECARIO") {
+    sesion.borrar();
+    throw new Error("Esta pantalla es para el personal de la biblioteca.");
+  }
+  ctx.cuenta = cuenta;
+  return cuenta;
+}
+
+/** Diálogo de sesión caducada: vuelve a entrar sin perder la pantalla. */
+function pedirEntrarDeNuevo() {
+  if (!ctx.cuenta) return Promise.resolve(false); // Aún no había sesión: no hay nada que recuperar.
+  return new Promise((resolver) => {
+    const error = h("div");
+    const formulario = h("form", { method: "dialog" },
+      h("h2", null, "La sesión ha caducado"),
+      h("p.suave", null, "Vuelve a escribir tu contraseña para seguir donde estabas."),
+      h("label", null, "Email", h("input", { name: "email", type: "email", value: ctx.cuenta?.email || "", required: true })),
+      h("label", null, "Contraseña", h("input", { name: "contrasena", type: "password", required: true })),
+      error,
+      h("div.fila", null, h("button.primario", { type: "submit" }, "Entrar"),
+        h("button", { type: "button", value: "salir", onclick: () => dialogo.close() }, "Salir")));
+    const dialogo = h("dialog", null, formulario);
+    let ok = false;
+    formulario.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      try {
+        await entrarComoPersonal(formulario.email.value, formulario.contrasena.value);
+        ok = true;
+        dialogo.close();
+      } catch (e) {
+        poner(error, cajaError(e, "No se ha podido entrar"));
+      }
+    });
+    dialogo.addEventListener("close", () => {
+      dialogo.remove();
+      if (!ok) mostrarEntrada();
+      resolver(ok);
+    });
+    document.body.append(dialogo);
+    dialogo.showModal();
+    formulario.contrasena.focus();
+  });
+}
+
+async function iniciar() {
+  try {
+    ctx.biblioteca = await api.get("/biblioteca");
+  } catch {
+    // Sin datos de cabecera se sigue con los valores por defecto.
+  }
+  document.title = `${ctx.biblioteca.nombre} · Personal`;
+  $("nombre-biblioteca").textContent = ctx.biblioteca.nombre;
+  $("municipio").textContent = ctx.biblioteca.municipio;
+  $("entrar-titulo").textContent = ctx.biblioteca.nombre;
+
+  alCaducarLaSesion(pedirEntrarDeNuevo);
+  window.addEventListener("hashchange", () => { if (ctx.cuenta) enrutar(); });
+
+  $("formulario-entrar").addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    const f = evento.currentTarget;
+    const boton = f.querySelector("button");
+    boton.disabled = true;
+    try {
+      await entrarComoPersonal(f.email.value, f.contrasena.value);
+      f.reset();
+      mostrarAplicacion();
+    } catch (e) {
+      mostrarEntrada(e.message);
+    } finally {
+      boton.disabled = false;
+    }
+  });
+  $("salir").addEventListener("click", () => {
+    sesion.borrar();
+    ctx.cuenta = null;
+    mostrarEntrada();
+  });
+
+  if (sesion.token) {
+    try {
+      const cuenta = await api.get("/auth/yo");
+      if (cuenta.rol === "BIBLIOTECARIO") {
+        ctx.cuenta = cuenta;
+        mostrarAplicacion();
+        return;
+      }
+    } catch {
+      // Token caducado o no válido: se pide entrar.
+    }
+    sesion.borrar();
+  }
+  mostrarEntrada();
+}
+
+iniciar();
