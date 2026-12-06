@@ -97,6 +97,8 @@ legend { padding: 0 0.3rem; color: var(--suave); }
 .mensaje.ok { background: var(--ok-t); border-color: var(--ok); }
 .mensaje.mal { background: var(--mal-t); border-color: var(--mal); }
 .mensaje.aviso { background: var(--aviso-t); border-color: var(--aviso); }
+.mensaje.info { background: var(--info-t); border-color: var(--info); }
+.mensaje ol { margin: 0; padding-left: 1.2rem; }
 .mensaje strong { display: block; }
 
 /* Tablas */

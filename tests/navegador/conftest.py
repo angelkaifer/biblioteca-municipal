@@ -26,6 +26,8 @@ import escenario  # noqa: E402
 from apoyo import CLAVE, HOY, ajustes, fijar_hoy  # noqa: E402
 from biblioteca.api.app import create_app  # noqa: E402
 from biblioteca.api.seguridad import CifradorArgon2  # noqa: E402
+from biblioteca.dominio.notificaciones import Canal  # noqa: E402
+from biblioteca.infraestructura.canales import CanalEnMemoria  # noqa: E402
 from biblioteca.infraestructura.sql import crear_motor  # noqa: E402
 from biblioteca.infraestructura.sql.tablas import metadata  # noqa: E402
 
@@ -53,7 +55,8 @@ def servidor(tmp_path_factory):
         metadata.create_all(motor)
         cifrador = CifradorArgon2(time_cost=1, memory_cost=1024, parallelism=1)
         escenario.cargar(motor, cifrador, CLAVE)
-        app = create_app(ajustes(), motor)
+        # Emails en memoria: la API envía al momento el código de acceso y el correo de prueba.
+        app = create_app(ajustes(), motor, canales={Canal.EMAIL: CanalEnMemoria(Canal.EMAIL)})
         app.state.cifrador = cifrador
         puerto = _puerto_libre()
         servidor_uv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto, log_level="warning"))

@@ -19,14 +19,17 @@ from ...dominio.entidad import EntidadConId
 from .repositorios import (
     RepositorioAvisosSql,
     RepositorioCodigosAccesoSql,
+    RepositorioConfigAvisosSql,
     RepositorioCuentasSql,
     RepositorioEjemplaresSql,
     RepositorioEsperasSql,
+    RepositorioNotificacionesSql,
     RepositorioObrasSql,
     RepositorioPagosSql,
     RepositorioPrestamosSql,
     RepositorioSeccionesSql,
     RepositorioSociosSql,
+    RepositorioSuscripcionesPushSql,
     _RepositorioSql,
 )
 
@@ -57,9 +60,13 @@ class UnidadDeTrabajoSql:
         self.pagos = RepositorioPagosSql(self)
         self.cuentas = RepositorioCuentasSql(self)
         self.codigos_acceso = RepositorioCodigosAccesoSql(self)
+        self.notificaciones = RepositorioNotificacionesSql(self)
+        self.suscripciones_push = RepositorioSuscripcionesPushSql(self)
+        self.config_avisos = RepositorioConfigAvisosSql(self)
         self._por_tipo: dict[str, _RepositorioSql] = {
             r.TIPO: r for r in (self.obras, self.secciones, self.ejemplares, self.socios, self.prestamos, self.avisos,
-                                self.pagos, self.cuentas, self.codigos_acceso)
+                                self.pagos, self.cuentas, self.codigos_acceso, self.notificaciones,
+                                self.suscripciones_push, self.config_avisos)
         }
 
     # --- conexión y transacción ---

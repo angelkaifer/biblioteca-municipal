@@ -98,6 +98,7 @@ class SocioSalida(Esquema):
     caducidad_carnet: date
     multas_pendientes: Dinero
     contacto: ContactoEsquema
+    recordatorios: bool = Field(description="Si quiere los recordatorios opcionales (vence pronto, recoger mañana)")
 
     @classmethod
     def desde(cls, socio: Socio) -> SocioSalida:
@@ -115,7 +116,7 @@ class SocioSalida(Esquema):
                    limite_prestamos=tipo.limite_prestamos, estado=socio.estado.name,
                    suspendido_hasta=socio.suspendido_hasta, fecha_alta=socio.fecha_alta,
                    caducidad_carnet=socio.caducidad_carnet, multas_pendientes=socio.multas_pendientes,
-                   contacto=ContactoEsquema.desde(socio.contacto))
+                   contacto=ContactoEsquema.desde(socio.contacto), recordatorios=socio.recordatorios)
 
 
 class SocioResumen(Esquema):

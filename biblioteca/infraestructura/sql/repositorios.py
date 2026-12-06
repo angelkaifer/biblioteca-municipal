@@ -8,6 +8,7 @@ responda con lo que ya se ha hecho en la transacción (p. ej. un préstamo reci�
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Hashable
 
 from sqlalchemy import Select, delete, func, insert, or_, select, update
@@ -17,6 +18,14 @@ from ...dominio.cuentas import CodigoAcceso, Cuenta
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
 from ...dominio.entidad import EntidadConId
 from ...dominio.identificadores import Documento
+from ...dominio.notificaciones import (
+    AjustesAvisos,
+    EstadoAviso,
+    Notificacion,
+    PlantillaAviso,
+    SuscripcionPush,
+    TipoAviso,
+)
 from ...dominio.obras import Obra
 from ...dominio.pagos import Pago
 from ...dominio.prestamos import Prestamo
@@ -481,6 +490,12 @@ class RepositorioPrestamosSql(_RepositorioSql):
         ids = self._claves(select(t.prestamos.c.id).where(t.prestamos.c.socio_id == id_socio).order_by(t.prestamos.c.id))
         return tuple(self._cargar(i) for i in ids)
 
+    def devueltos_desde(self, fecha: date) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.devueltos_desde."""
+        c = t.prestamos.c
+        ids = self._claves(select(c.id).where(c.fecha_devolucion >= fecha).order_by(c.fecha_devolucion, c.id))
+        return tuple(self._cargar(i) for i in ids)
+
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Prestamo, ...]:
         """Ver RepositorioPrestamos.todos."""
         return tuple(self._cargar(i) for i in self._pagina(select(t.prestamos.c.id).order_by(t.prestamos.c.id),
@@ -709,3 +724,183 @@ class RepositorioCodigosAccesoSql(_RepositorioSql):
     def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
         """Ver _RepositorioSql._actualizar."""
         self._ejecutar(update(t.codigos_acceso).where(t.codigos_acceso.c.id == clave).values(**ahora))
+
+
+class RepositorioNotificacionesSql(_RepositorioSql):
+    """Registro de avisos en la tabla notificaciones."""
+
+    TIPO = "notificacion"
+
+    def agregar(self, notificacion: Notificacion) -> None:
+        """Ver RepositorioNotificaciones.agregar."""
+        self._sin_id(notificacion, "La notificación")
+        if self.existe(notificacion.clave):
+            raise ValueError(f"El aviso {notificacion.clave} ya está apuntado")
+        fila = tr.fila_notificacion(notificacion)
+        notificacion.asignar_id(self._ejecutar(insert(t.notificaciones).values(**fila)).inserted_primary_key[0])
+        self._uow.registrar(self.TIPO, notificacion.id, notificacion, fila, nuevo=True)
+
+    def existe(self, clave: str) -> bool:
+        """Ver RepositorioNotificaciones.existe."""
+        return bool(self._claves(select(t.notificaciones.c.id).where(t.notificaciones.c.clave == clave)))
+
+    def obtener(self, id_notificacion: int) -> Notificacion | None:
+        """Ver RepositorioNotificaciones.obtener."""
+        notificacion = self._uow.buscar(self.TIPO, id_notificacion)
+        if notificacion is not None:
+            return notificacion
+        fila = self._ejecutar(select(t.notificaciones).where(t.notificaciones.c.id == id_notificacion)).mappings().first()
+        if fila is None:
+            return None
+        notificacion = tr.notificacion_desde(fila, self._uow.socios.obtener(fila["socio_id"]))
+        return self._uow.registrar(self.TIPO, notificacion.id, notificacion, tr.fila_notificacion(notificacion))
+
+    def pendientes(self, hasta: datetime, limite: int) -> tuple[Notificacion, ...]:
+        """Ver RepositorioNotificaciones.pendientes."""
+        c = t.notificaciones.c
+        ids = self._claves(select(c.id).where(c.estado == EstadoAviso.PENDIENTE.name, c.proximo_intento <= hasta)
+                           .order_by(c.proximo_intento, c.id).limit(limite))
+        return tuple(self.obtener(i) for i in ids)
+
+    @staticmethod
+    def _filtro(consulta: Select, estado: EstadoAviso | None, id_socio: int | None,
+                creadas_desde: datetime | None = None) -> Select:
+        c = t.notificaciones.c
+        if estado is not None:
+            consulta = consulta.where(c.estado == estado.name)
+        if id_socio is not None:
+            consulta = consulta.where(c.socio_id == id_socio)
+        if creadas_desde is not None:
+            consulta = consulta.where(c.creada >= creadas_desde)
+        return consulta
+
+    def listar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
+               desde: int = 0, limite: int | None = None) -> tuple[Notificacion, ...]:
+        """Ver RepositorioNotificaciones.listar."""
+        consulta = self._filtro(select(t.notificaciones.c.id), estado, id_socio).order_by(t.notificaciones.c.id.desc())
+        return tuple(self.obtener(i) for i in self._pagina(consulta, desde, limite))
+
+    def contar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
+               creadas_desde: datetime | None = None) -> int:
+        """Ver RepositorioNotificaciones.contar."""
+        return self._contar(self._filtro(select(t.notificaciones.c.id), estado, id_socio, creadas_desde))
+
+    def borrar_anteriores(self, instante: datetime) -> int:
+        """Ver RepositorioNotificaciones.borrar_anteriores."""
+        c = t.notificaciones.c
+        ids = self._claves(select(c.id).where(c.creada < instante, c.estado != EstadoAviso.PENDIENTE.name))
+        if ids:
+            self._ejecutar(delete(t.notificaciones).where(c.id.in_(ids)))
+            for i in ids:
+                self._uow.olvidar(self.TIPO, i)
+        return len(ids)
+
+    def _filas(self, objeto: Notificacion) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_notificacion(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        self._ejecutar(update(t.notificaciones).where(t.notificaciones.c.id == clave).values(**ahora))
+
+
+class RepositorioSuscripcionesPushSql(_RepositorioSql):
+    """Suscripciones push en la tabla suscripciones_push (no cambian: se crean y se borran)."""
+
+    TIPO = "suscripcion_push"
+
+    def agregar(self, suscripcion: SuscripcionPush) -> None:
+        """Ver RepositorioSuscripcionesPush.agregar."""
+        self._sin_id(suscripcion, "La suscripción")
+        if self.por_endpoint(suscripcion.endpoint) is not None:
+            raise ValueError("Ese dispositivo ya está suscrito")
+        fila = tr.fila_suscripcion(suscripcion)
+        suscripcion.asignar_id(self._ejecutar(insert(t.suscripciones_push).values(**fila)).inserted_primary_key[0])
+        self._uow.registrar(self.TIPO, suscripcion.id, suscripcion, nuevo=True)
+
+    def _cargar(self, fila: Any) -> SuscripcionPush:
+        suscripcion = self._uow.buscar(self.TIPO, fila["id"])
+        if suscripcion is not None:
+            return suscripcion
+        suscripcion = tr.suscripcion_desde(fila, self._uow.socios.obtener(fila["socio_id"]))
+        return self._uow.registrar(self.TIPO, suscripcion.id, suscripcion)
+
+    def por_endpoint(self, endpoint: str) -> SuscripcionPush | None:
+        """Ver RepositorioSuscripcionesPush.por_endpoint."""
+        self._uow.volcar()
+        fila = self._ejecutar(select(t.suscripciones_push).where(
+            t.suscripciones_push.c.endpoint == endpoint)).mappings().first()
+        return None if fila is None else self._cargar(fila)
+
+    def de_socio(self, id_socio: int) -> tuple[SuscripcionPush, ...]:
+        """Ver RepositorioSuscripcionesPush.de_socio."""
+        self._uow.volcar()
+        c = t.suscripciones_push.c
+        filas = self._ejecutar(select(t.suscripciones_push).where(c.socio_id == id_socio).order_by(c.id)).mappings()
+        return tuple(self._cargar(f) for f in filas.all())
+
+    def quitar(self, suscripcion: SuscripcionPush) -> None:
+        """Ver RepositorioSuscripcionesPush.quitar."""
+        self._ejecutar(delete(t.suscripciones_push).where(t.suscripciones_push.c.id == suscripcion.id))
+        self._uow.olvidar(self.TIPO, suscripcion.id)
+
+
+class RepositorioConfigAvisosSql(_RepositorioSql):
+    """Ajustes (una fila) y textos editados de los avisos."""
+
+    TIPO = "config_avisos"
+
+    def ajustes(self) -> AjustesAvisos:
+        """Ver RepositorioConfigAvisos.ajustes."""
+        ajustes = self._uow.buscar(self.TIPO, "ajustes")
+        if ajustes is not None:
+            return ajustes
+        fila = self._ejecutar(select(t.ajustes_avisos).where(t.ajustes_avisos.c.id == 1)).mappings().first()
+        if fila is None:
+            # Primera vez: los de fábrica; la foto vacía hace que se inserten al confirmar.
+            return self._uow.registrar(self.TIPO, "ajustes", AjustesAvisos(), {}, nuevo=True)
+        ajustes = tr.ajustes_desde(fila)
+        return self._uow.registrar(self.TIPO, "ajustes", ajustes, tr.fila_ajustes(ajustes))
+
+    def plantilla(self, tipo: TipoAviso) -> PlantillaAviso:
+        """Ver RepositorioConfigAvisos.plantilla."""
+        guardada = self._uow.buscar(self.TIPO, tipo)
+        if guardada is not None:
+            return guardada
+        fila = self._ejecutar(select(t.plantillas_aviso).where(t.plantillas_aviso.c.tipo == tipo.name)).mappings().first()
+        if fila is None:
+            return PlantillaAviso.por_defecto(tipo)
+        plantilla = tr.plantilla_desde(fila)
+        return self._uow.registrar(self.TIPO, tipo, plantilla, tr.fila_plantilla(plantilla))
+
+    def personalizada(self, tipo: TipoAviso) -> bool:
+        """Ver RepositorioConfigAvisos.personalizada."""
+        return bool(self._claves(select(t.plantillas_aviso.c.tipo).where(t.plantillas_aviso.c.tipo == tipo.name)))
+
+    def guardar_plantilla(self, plantilla: PlantillaAviso) -> None:
+        """Ver RepositorioConfigAvisos.guardar_plantilla."""
+        if self._uow.buscar(self.TIPO, plantilla.tipo) is plantilla:
+            return  # Ya guardada: sus cambios se escriben al confirmar.
+        self.restaurar_plantilla(plantilla.tipo)
+        fila = tr.fila_plantilla(plantilla)
+        self._ejecutar(insert(t.plantillas_aviso).values(**fila))
+        self._uow.registrar(self.TIPO, plantilla.tipo, plantilla, fila, nuevo=True)
+
+    def restaurar_plantilla(self, tipo: TipoAviso) -> None:
+        """Ver RepositorioConfigAvisos.restaurar_plantilla."""
+        self._ejecutar(delete(t.plantillas_aviso).where(t.plantillas_aviso.c.tipo == tipo.name))
+        self._uow.olvidar(self.TIPO, tipo)
+
+    def _filas(self, objeto: AjustesAvisos | PlantillaAviso) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_ajustes(objeto) if isinstance(objeto, AjustesAvisos) else tr.fila_plantilla(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        if clave == "ajustes":
+            if antes:
+                self._ejecutar(update(t.ajustes_avisos).where(t.ajustes_avisos.c.id == 1).values(**ahora))
+            else:
+                self._ejecutar(insert(t.ajustes_avisos).values(**ahora))
+        else:
+            self._ejecutar(update(t.plantillas_aviso).where(t.plantillas_aviso.c.tipo == clave.name).values(**ahora))

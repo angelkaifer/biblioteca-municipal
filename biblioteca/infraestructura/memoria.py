@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections import Counter, deque
 from copy import copy
+from datetime import date, datetime
 from types import TracebackType
 from typing import Any, Sequence, TypeVar
 
@@ -19,6 +20,14 @@ from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
 from ..dominio.entidad import EntidadConId
 from ..dominio.identificadores import Documento
+from ..dominio.notificaciones import (
+    AjustesAvisos,
+    EstadoAviso,
+    Notificacion,
+    PlantillaAviso,
+    SuscripcionPush,
+    TipoAviso,
+)
 from ..dominio.obras import Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
@@ -281,6 +290,11 @@ class RepositorioPrestamosEnMemoria(_RepositorioEnMemoria):
         """Ver RepositorioPrestamos.de_socio."""
         return tuple(p for p in self._todos if p.socio.id == id_socio)
 
+    def devueltos_desde(self, fecha: date) -> tuple[Prestamo, ...]:
+        """Ver RepositorioPrestamos.devueltos_desde."""
+        return tuple(sorted((p for p in self._todos if p.fecha_devolucion is not None and p.fecha_devolucion >= fecha),
+                            key=lambda p: p.fecha_devolucion))
+
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Prestamo, ...]:
         """Ver RepositorioPrestamos.todos."""
         return _trozo(self._todos, desde, limite)
@@ -425,8 +439,116 @@ class RepositorioCodigosAccesoEnMemoria(_ConIds):
                             key=lambda c: c.id, reverse=True))
 
 
+class RepositorioNotificacionesEnMemoria(_ConIds):
+    """Registro de avisos en un diccionario id -> notificación."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._notificaciones: dict[int, Notificacion] = {}
+
+    def agregar(self, notificacion: Notificacion) -> None:
+        """Ver RepositorioNotificaciones.agregar."""
+        if self.existe(notificacion.clave):
+            raise ValueError(f"El aviso {notificacion.clave} ya está apuntado")
+        self._notificaciones[self._numerar(notificacion, "La notificación")] = notificacion
+
+    def existe(self, clave: str) -> bool:
+        """Ver RepositorioNotificaciones.existe."""
+        return any(n.clave == clave for n in self._notificaciones.values())
+
+    def obtener(self, id_notificacion: int) -> Notificacion | None:
+        """Ver RepositorioNotificaciones.obtener."""
+        return self._notificaciones.get(id_notificacion)
+
+    def pendientes(self, hasta: datetime, limite: int) -> tuple[Notificacion, ...]:
+        """Ver RepositorioNotificaciones.pendientes."""
+        listas = sorted((n for n in self._notificaciones.values() if n.toca_enviar(hasta)),
+                        key=lambda n: (n.proximo_intento, n.id))
+        return tuple(listas[:limite])
+
+    def _filtradas(self, estado: EstadoAviso | None, id_socio: int | None,
+                   creadas_desde: datetime | None = None) -> list[Notificacion]:
+        return [n for n in sorted(self._notificaciones.values(), key=lambda n: n.id, reverse=True)
+                if (estado is None or n.estado is estado) and (id_socio is None or n.socio.id == id_socio)
+                and (creadas_desde is None or n.creada >= creadas_desde)]
+
+    def listar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
+               desde: int = 0, limite: int | None = None) -> tuple[Notificacion, ...]:
+        """Ver RepositorioNotificaciones.listar."""
+        return _trozo(self._filtradas(estado, id_socio), desde, limite)
+
+    def contar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
+               creadas_desde: datetime | None = None) -> int:
+        """Ver RepositorioNotificaciones.contar."""
+        return len(self._filtradas(estado, id_socio, creadas_desde))
+
+    def borrar_anteriores(self, instante: datetime) -> int:
+        """Ver RepositorioNotificaciones.borrar_anteriores."""
+        viejas = [i for i, n in self._notificaciones.items()
+                  if n.creada < instante and n.estado is not EstadoAviso.PENDIENTE]
+        for i in viejas:
+            del self._notificaciones[i]
+        return len(viejas)
+
+
+class RepositorioSuscripcionesPushEnMemoria(_ConIds):
+    """Suscripciones push en un diccionario id -> suscripción."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._suscripciones: dict[int, SuscripcionPush] = {}
+
+    def agregar(self, suscripcion: SuscripcionPush) -> None:
+        """Ver RepositorioSuscripcionesPush.agregar."""
+        if self.por_endpoint(suscripcion.endpoint) is not None:
+            raise ValueError("Ese dispositivo ya está suscrito")
+        self._suscripciones[self._numerar(suscripcion, "La suscripción")] = suscripcion
+
+    def por_endpoint(self, endpoint: str) -> SuscripcionPush | None:
+        """Ver RepositorioSuscripcionesPush.por_endpoint."""
+        return next((s for s in self._suscripciones.values() if s.endpoint == endpoint), None)
+
+    def de_socio(self, id_socio: int) -> tuple[SuscripcionPush, ...]:
+        """Ver RepositorioSuscripcionesPush.de_socio."""
+        return tuple(s for _, s in sorted(self._suscripciones.items()) if s.socio.id == id_socio)
+
+    def quitar(self, suscripcion: SuscripcionPush) -> None:
+        """Ver RepositorioSuscripcionesPush.quitar."""
+        self._suscripciones.pop(suscripcion.id, None)
+
+
+class RepositorioConfigAvisosEnMemoria(_RepositorioEnMemoria):
+    """Ajustes y textos editados de los avisos."""
+
+    def __init__(self) -> None:
+        self._ajustes: AjustesAvisos | None = None
+        self._plantillas: dict[TipoAviso, PlantillaAviso] = {}
+
+    def ajustes(self) -> AjustesAvisos:
+        """Ver RepositorioConfigAvisos.ajustes."""
+        if self._ajustes is None:
+            self._ajustes = AjustesAvisos()
+        return self._ajustes
+
+    def plantilla(self, tipo: TipoAviso) -> PlantillaAviso:
+        """Ver RepositorioConfigAvisos.plantilla."""
+        return self._plantillas.get(tipo) or PlantillaAviso.por_defecto(tipo)
+
+    def personalizada(self, tipo: TipoAviso) -> bool:
+        """Ver RepositorioConfigAvisos.personalizada."""
+        return tipo in self._plantillas
+
+    def guardar_plantilla(self, plantilla: PlantillaAviso) -> None:
+        """Ver RepositorioConfigAvisos.guardar_plantilla."""
+        self._plantillas[plantilla.tipo] = plantilla
+
+    def restaurar_plantilla(self, tipo: TipoAviso) -> None:
+        """Ver RepositorioConfigAvisos.restaurar_plantilla."""
+        self._plantillas.pop(tipo, None)
+
+
 class UnidadDeTrabajoEnMemoria:
-    """Unidad de trabajo sobre los diez repositorios en memoria.
+    """Unidad de trabajo sobre los trece repositorios en memoria.
 
     Al abrir la transacción más externa se hace una foto de cada repositorio; deshacer
     vuelve a ella y confirmar la descarta.
@@ -443,6 +565,9 @@ class UnidadDeTrabajoEnMemoria:
         self.pagos = RepositorioPagosEnMemoria()
         self.cuentas = RepositorioCuentasEnMemoria()
         self.codigos_acceso = RepositorioCodigosAccesoEnMemoria()
+        self.notificaciones = RepositorioNotificacionesEnMemoria()
+        self.suscripciones_push = RepositorioSuscripcionesPushEnMemoria()
+        self.config_avisos = RepositorioConfigAvisosEnMemoria()
         self.obras.tiene_copia_libre = self._tiene_copia_libre  # type: ignore[method-assign]
         self._profundidad = 0
         self._fotos: dict[str, dict[str, Any]] | None = None
