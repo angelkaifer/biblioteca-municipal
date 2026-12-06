@@ -58,6 +58,7 @@ class AjustesFidelidadSalida(Esquema):
     tope_anios: int = Field(description="Años de antigüedad que cuentan como mucho")
     puntos_devolucion: int = Field(description="Puntos por devolver a tiempo y sin cargo")
     puntos_reserva: int = Field(description="Puntos por recoger una copia de la lista de espera")
+    puntos_valoracion: int = Field(description="Puntos por valorar una actividad a la que se asistió")
     tope_semanal: int = Field(description="Puntos de uso que cuentan como mucho en una semana")
     meses_uso: int = Field(description="Meses hacia atrás que cuentan para los puntos de uso")
     anios_por_sello: int = Field(description="Cada cuántos años se gana un sello")
@@ -68,7 +69,7 @@ class AjustesFidelidadSalida(Esquema):
         """Construye la salida de las reglas."""
         return cls(puntos_por_anio=ajustes.puntos_por_anio, tope_anios=ajustes.tope_anios,
                    puntos_devolucion=ajustes.puntos_devolucion, puntos_reserva=ajustes.puntos_reserva,
-                   tope_semanal=ajustes.tope_semanal, meses_uso=ajustes.meses_uso,
+                   puntos_valoracion=ajustes.puntos_valoracion, tope_semanal=ajustes.tope_semanal, meses_uso=ajustes.meses_uso,
                    anios_por_sello=ajustes.anios_por_sello,
                    niveles=[NivelSalida.desde_nivel(n) for n in ajustes.niveles])
 
@@ -80,6 +81,7 @@ class AjustesFidelidadCambio(Esquema):
     tope_anios: int | None = Field(None, ge=0, le=50)
     puntos_devolucion: int | None = Field(None, ge=0, le=100)
     puntos_reserva: int | None = Field(None, ge=0, le=100)
+    puntos_valoracion: int | None = Field(None, ge=0, le=100)
     tope_semanal: int | None = Field(None, ge=1, le=1000)
     meses_uso: int | None = Field(None, ge=1, le=36)
     anios_por_sello: int | None = Field(None, ge=1, le=25)

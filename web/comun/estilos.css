@@ -128,3 +128,12 @@ dialog form { display: grid; gap: 0.8rem; }
 .datos dd { margin: 0; }
 .datos dd button.enlace { padding: 0; }
 .acciones { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+
+/* Actividades: estrellas de la valoración. */
+.estrellas { color: var(--aviso); font-weight: 700; }
+.estrellas-entrada { display: flex; flex-wrap: wrap; gap: 0.4rem; border: none; padding: 0; margin: 0; }
+.estrellas-entrada legend { font-weight: 600; margin-bottom: 0.3rem; }
+.estrellas-entrada label { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.4rem 0.6rem;
+  border: 1px solid var(--linea); border-radius: var(--radio); color: var(--aviso); cursor: pointer; }
+.estrellas-entrada label:has(input:checked) { background: var(--aviso-t); border-color: var(--aviso); }
+.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

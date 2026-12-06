@@ -1,4 +1,4 @@
-"""Esquema de la base de datos: 22 tablas (SQLAlchemy Core).
+"""Esquema de la base de datos: 26 tablas (SQLAlchemy Core).
 
 Es la referencia de las migraciones de Alembic. Las longitudes salen de dominio.limites y
 los valores permitidos de los Enum del dominio, así esquema y dominio no se contradicen.
@@ -34,6 +34,7 @@ from sqlalchemy import (
 )
 
 from ...dominio import limites
+from ...dominio.actividades import EstadoActividad, EstadoInscripcion
 from ...dominio.cuentas import Rol
 from ...dominio.ejemplares import EstadoFisico
 from ...dominio.fidelidad import MAX_NOMBRE_NIVEL, MotivoPuntos
@@ -296,6 +297,7 @@ ajustes_fidelidad = Table(
     Column("tope_anios", Integer, nullable=False),
     Column("puntos_devolucion", Integer, nullable=False),
     Column("puntos_reserva", Integer, nullable=False),
+    Column("puntos_valoracion", Integer, nullable=False, server_default="5"),
     Column("tope_semanal", Integer, nullable=False),
     Column("meses_uso", Integer, nullable=False),
     Column("anios_por_sello", Integer, nullable=False),
@@ -304,6 +306,7 @@ ajustes_fidelidad = Table(
     CheckConstraint("tope_anios BETWEEN 0 AND 50", name="tope_anios"),
     CheckConstraint("puntos_devolucion BETWEEN 0 AND 100", name="puntos_devolucion"),
     CheckConstraint("puntos_reserva BETWEEN 0 AND 100", name="puntos_reserva"),
+    CheckConstraint("puntos_valoracion BETWEEN 0 AND 100", name="puntos_valoracion"),
     CheckConstraint("tope_semanal BETWEEN 1 AND 1000", name="tope_semanal"),
     CheckConstraint("meses_uso BETWEEN 1 AND 36", name="meses_uso"),
     CheckConstraint("anios_por_sello BETWEEN 1 AND 25", name="anios_por_sello"),
@@ -330,14 +333,75 @@ movimientos_puntos = Table(
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False),
     Column("prestamo_id", Integer, ForeignKey("prestamos.id")),
+    Column("inscripcion_id", Integer, ForeignKey("inscripciones.id")),
     Column("fecha", Date, nullable=False),
     Column("motivo", String(12), nullable=False),
     Column("puntos", Integer, nullable=False),
-    CheckConstraint("puntos > 0", name="puntos"),
+    # Positivos, salvo la anulación de una asistencia, que va en negativo.
+    CheckConstraint("(motivo = 'ANULACION' AND puntos < 0) OR (motivo <> 'ANULACION' AND puntos > 0)", name="puntos"),
     CheckConstraint(_valores("motivo", MotivoPuntos), name="motivo"),
+    CheckConstraint("prestamo_id IS NULL OR inscripcion_id IS NULL", name="un_origen"),
     UniqueConstraint("prestamo_id", "motivo"),
 )
 Index("ix_movimientos_puntos_socio_fecha", movimientos_puntos.c.socio_id, movimientos_puntos.c.fecha)
+
+# ===================== Actividades =====================
+actividades = Table(
+    "actividades", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("titulo", String(limites.TITULO_ACTIVIDAD), nullable=False),
+    Column("categoria", String(limites.CATEGORIA_ACTIVIDAD), nullable=False),
+    Column("inicio", DateTime(timezone=True), nullable=False, index=True),
+    Column("fin", DateTime(timezone=True), nullable=False),
+    Column("lugar", String(limites.LUGAR), nullable=False),
+    Column("descripcion", String(limites.DESCRIPCION_ACTIVIDAD)),
+    Column("publico", String(limites.PUBLICO_ACTIVIDAD), nullable=False),
+    Column("edad_minima", Integer, nullable=False),
+    Column("accesibilidad", String(limites.ACCESIBILIDAD)),
+    Column("aforo", Integer),
+    Column("con_inscripcion", Boolean(create_constraint=True, name="con_inscripcion"), nullable=False),
+    Column("horas_cierre", Integer, nullable=False),
+    Column("puntos_asistencia", Integer, nullable=False),
+    Column("estado", String(10), nullable=False),
+    Column("motivo_cancelacion", String(limites.MOTIVO_CANCELACION)),
+    Column("cancelada_el", DateTime(timezone=True)),
+    CheckConstraint("fin > inicio", name="horario"),
+    CheckConstraint("edad_minima BETWEEN 0 AND 99", name="edad_minima"),
+    CheckConstraint("aforo IS NULL OR aforo BETWEEN 1 AND 10000", name="aforo"),
+    CheckConstraint("horas_cierre BETWEEN 0 AND 72", name="horas_cierre"),
+    CheckConstraint("puntos_asistencia BETWEEN 0 AND 100", name="puntos_asistencia"),
+    CheckConstraint(_valores("estado", EstadoActividad), name="estado"),
+    CheckConstraint(
+        "(estado = 'CANCELADA' AND motivo_cancelacion IS NOT NULL AND cancelada_el IS NOT NULL) OR "
+        "(estado <> 'CANCELADA' AND motivo_cancelacion IS NULL AND cancelada_el IS NULL)", name="cancelacion"),
+)
+
+inscripciones = Table(
+    # Una fila por socio y actividad: si se da de baja y vuelve, se reutiliza (entra al final).
+    "inscripciones", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("actividad_id", Integer, ForeignKey("actividades.id"), nullable=False),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
+    Column("creada", DateTime(timezone=True), nullable=False),
+    Column("estado", String(10), nullable=False),
+    Column("plaza_desde", DateTime(timezone=True)),
+    Column("desde_espera", Boolean(create_constraint=True, name="desde_espera"), nullable=False),
+    Column("baja_el", DateTime(timezone=True)),
+    Column("asistio", Boolean(create_constraint=True, name="asistio")),
+    CheckConstraint(_valores("estado", EstadoInscripcion), name="estado"),
+    CheckConstraint("(estado = 'INSCRITO') = (plaza_desde IS NOT NULL)", name="plaza"),
+    CheckConstraint("asistio IS NULL OR estado = 'INSCRITO'", name="asistencia_con_plaza"),
+    UniqueConstraint("actividad_id", "socio_id"),
+)
+
+valoraciones = Table(
+    "valoraciones", metadata,
+    Column("inscripcion_id", Integer, ForeignKey("inscripciones.id"), primary_key=True),
+    Column("estrellas", Integer, nullable=False),
+    Column("comentario", String(limites.COMENTARIO_VALORACION)),
+    Column("fecha", Date, nullable=False),
+    CheckConstraint("estrellas BETWEEN 1 AND 5", name="estrellas"),
+)
 
 # ===================== Acceso =====================
 cuentas = Table(

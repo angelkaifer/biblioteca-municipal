@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Mapping
 
+from ...dominio.actividades import Actividad, EstadoActividad, EstadoInscripcion, Inscripcion, Valoracion
 from ...dominio.contacto import Contacto, Direccion
 from ...dominio.cuentas import CodigoAcceso, Cuenta, Rol
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
@@ -337,8 +338,8 @@ def ajustes_reservas_desde(fila: Mapping[str, Any]) -> AjustesReservas:
 
 
 # Campos de ajustes_fidelidad (todos menos el id y los niveles, que van en su tabla).
-CAMPOS_FIDELIDAD = ("puntos_por_anio", "tope_anios", "puntos_devolucion", "puntos_reserva", "tope_semanal",
-                    "meses_uso", "anios_por_sello")
+CAMPOS_FIDELIDAD = ("puntos_por_anio", "tope_anios", "puntos_devolucion", "puntos_reserva", "puntos_valoracion",
+                    "tope_semanal", "meses_uso", "anios_por_sello")
 
 
 def filas_ajustes_fidelidad(ajustes: AjustesFidelidad) -> dict[str, Any]:
@@ -385,22 +386,122 @@ def fila_movimiento(movimiento: MovimientoPuntos, id_prestamo: int | None) -> Fi
     Returns:
         La fila.
     """
-    return {"socio_id": movimiento.socio.id, "prestamo_id": id_prestamo, "fecha": movimiento.fecha,
+    inscripcion = movimiento.inscripcion
+    return {"socio_id": movimiento.socio.id, "prestamo_id": id_prestamo,
+            "inscripcion_id": None if inscripcion is None else inscripcion.id, "fecha": movimiento.fecha,
             "motivo": movimiento.motivo.name, "puntos": movimiento.puntos}
 
 
-def movimiento_desde(fila: Mapping[str, Any], socio: Socio, prestamo: Prestamo | None) -> MovimientoPuntos:
+def movimiento_desde(fila: Mapping[str, Any], socio: Socio, prestamo: Prestamo | None,
+                     inscripcion: Inscripcion | None = None) -> MovimientoPuntos:
     """Reconstruye un apunte de puntos.
 
     Args:
         fila: Fila de movimientos_puntos.
         socio: Su socio, ya cargado.
         prestamo: Su préstamo, ya cargado, o None.
+        inscripcion: Su inscripción, ya cargada, o None.
 
     Returns:
         El apunte.
     """
-    return MovimientoPuntos(socio, fila["fecha"], MotivoPuntos[fila["motivo"]], fila["puntos"], prestamo)
+    return MovimientoPuntos(socio, fila["fecha"], MotivoPuntos[fila["motivo"]], fila["puntos"], prestamo, inscripcion)
+
+
+# Campos de actividades que pasan tal cual entre fila y constructor.
+CAMPOS_ACTIVIDAD = ("titulo", "categoria", "lugar", "descripcion", "publico", "edad_minima", "accesibilidad",
+                    "aforo", "con_inscripcion", "horas_cierre", "puntos_asistencia")
+
+
+def fila_actividad(actividad: Actividad) -> Fila:
+    """Fila de actividades (sin el id).
+
+    Args:
+        actividad: Actividad.
+
+    Returns:
+        La fila.
+    """
+    return {**{campo: getattr(actividad, campo) for campo in CAMPOS_ACTIVIDAD}, "inicio": actividad.inicio,
+            "fin": actividad.fin, "estado": actividad.estado.name, "motivo_cancelacion": actividad.motivo_cancelacion,
+            "cancelada_el": actividad.cancelada_el}
+
+
+def actividad_desde(fila: Mapping[str, Any]) -> Actividad:
+    """Reconstruye una actividad.
+
+    Args:
+        fila: Fila de actividades.
+
+    Returns:
+        La actividad, con su id.
+    """
+    actividad = Actividad.restaurar(
+        **{campo: fila[campo] for campo in CAMPOS_ACTIVIDAD}, inicio=_utc(fila["inicio"]), fin=_utc(fila["fin"]),
+        estado=EstadoActividad[fila["estado"]], motivo_cancelacion=fila["motivo_cancelacion"],
+        cancelada_el=_utc(fila["cancelada_el"]))
+    actividad.asignar_id(fila["id"])
+    return actividad
+
+
+def fila_inscripcion(inscripcion: Inscripcion) -> Fila:
+    """Fila de inscripciones (sin el id).
+
+    Args:
+        inscripcion: Inscripción.
+
+    Returns:
+        La fila.
+    """
+    return {"actividad_id": inscripcion.actividad.id, "socio_id": inscripcion.socio.id, "creada": inscripcion.creada,
+            "estado": inscripcion.estado.name, "plaza_desde": inscripcion.plaza_desde,
+            "desde_espera": inscripcion.desde_espera, "baja_el": inscripcion.baja_el, "asistio": inscripcion.asistio}
+
+
+def inscripcion_desde(fila: Mapping[str, Any], actividad: Actividad, socio: Socio) -> Inscripcion:
+    """Reconstruye una inscripción.
+
+    Args:
+        fila: Fila de inscripciones.
+        actividad: Su actividad, ya cargada.
+        socio: Su socio, ya cargado.
+
+    Returns:
+        La inscripción, con su id.
+    """
+    asistio = fila["asistio"]
+    inscripcion = Inscripcion.restaurar(
+        actividad, socio, _utc(fila["creada"]), estado=EstadoInscripcion[fila["estado"]],
+        plaza_desde=_utc(fila["plaza_desde"]), desde_espera=bool(fila["desde_espera"]), baja_el=_utc(fila["baja_el"]),
+        asistio=None if asistio is None else bool(asistio))
+    inscripcion.asignar_id(fila["id"])
+    return inscripcion
+
+
+def fila_valoracion(valoracion: Valoracion) -> Fila:
+    """Fila de valoraciones.
+
+    Args:
+        valoracion: Valoración.
+
+    Returns:
+        La fila.
+    """
+    return {"inscripcion_id": valoracion.inscripcion.id, "estrellas": valoracion.estrellas,
+            "comentario": valoracion.comentario, "fecha": valoracion.fecha}
+
+
+def valoracion_desde(fila: Mapping[str, Any], inscripcion: Inscripcion) -> Valoracion:
+    """Reconstruye una valoración.
+
+    Args:
+        fila: Fila de valoraciones.
+        inscripcion: Su inscripción, ya cargada.
+
+    Returns:
+        La valoración.
+    """
+    return Valoracion(inscripcion, fila["estrellas"], fila["comentario"], fila["fecha"])
 
 
 def fila_pago(pago: Pago) -> Fila:

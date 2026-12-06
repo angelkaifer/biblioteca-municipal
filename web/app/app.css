@@ -48,3 +48,12 @@ kbd { border: 1px solid var(--linea); border-bottom-width: 2px; border-radius: 4
 .pestanas-personal button.activa { border-bottom-color: var(--marca); color: var(--marca); }
 .texto-email { white-space: pre-wrap; font-family: inherit; margin: 0; padding: 0.8rem; background: var(--fondo); border-radius: var(--radio); }
 .vista-previa:empty { display: none; }
+
+/* Actividades: al imprimir la lista, solo la ficha y la tabla. */
+@media print {
+  .lateral, .no-imprimir, #avisos-flotantes { display: none !important; }
+  .aplicacion { display: block; }
+  main { padding: 0; max-width: none; }
+  .tarjeta { border: none; box-shadow: none; padding: 0; }
+  td .fila button:not(.primario) { display: none; }
+}
