@@ -10,7 +10,7 @@
 *.db-shm
 *.sqlite
 *.sqlite3
-copias/
+/copias/
 *.sql
 *.sql.gz
 *.dump

@@ -1,4 +1,4 @@
-# Biblioteca municipal: Postgres + migraciones + API (con la interfaz web) + proceso de avisos.
+# Biblioteca municipal: Postgres + migraciones + API (con la interfaz web) + avisos + copias de seguridad.
 #
 #   cp .env.example .env        # y rellena los secretos (ver README, apartado Docker)
 #   docker compose up -d --build
@@ -130,6 +130,47 @@ services:
     stop_grace_period: 30s
     <<: *endurecido
 
+  copias:
+    # Copia diaria de la base con rotación (docker/copias/copias.sh). Misma imagen que «db»: trae pg_dump.
+    # Arranca como root solo para dar la carpeta de copias al usuario postgres y baja a él enseguida.
+    #   docker compose run --rm copias copiar                         copia ahora
+    #   docker compose run --rm copias listar
+    #   docker compose run --rm copias restaurar                      simulación con la última (no toca nada)
+    #   docker compose run --rm copias restaurar NOMBRE.dump --aplicar
+    image: postgres:18
+    entrypoint: ["bash", "/scripts/copias.sh"]
+    command: ["servicio"]
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-biblioteca_admin}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}
+      TZ: ${BIBLIOTECA_ZONA:-Europe/Madrid}
+      BIBLIOTECA_COPIA_HORA: ${BIBLIOTECA_COPIA_HORA:-03:00}
+      BIBLIOTECA_COPIAS_DIARIAS: ${BIBLIOTECA_COPIAS_DIARIAS:-7}
+      BIBLIOTECA_COPIAS_SEMANALES: ${BIBLIOTECA_COPIAS_SEMANALES:-4}
+      BIBLIOTECA_COPIAS_MENSUALES: ${BIBLIOTECA_COPIAS_MENSUALES:-6}
+    volumes:
+      # Por defecto un volumen de Docker; pon una carpeta del equipo (p. ej. ./copias o D:/copias) en
+      # BIBLIOTECA_CARPETA_COPIAS para verlas y llevarlas a otro disco. Contienen datos personales.
+      - ${BIBLIOTECA_CARPETA_COPIAS:-copias}:/copias
+      - ./docker/copias:/scripts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(stat -c %Y /tmp/latido) )) -lt 180"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    read_only: true
+    tmpfs: [/tmp, /var/run/postgresql]
+    # Solo lo justo para dar la carpeta a postgres (CHOWN, FOWNER, DAC_OVERRIDE) y bajar a él (SETUID, SETGID).
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+
   mailpit:
     # Buzón falso para desarrollo: atrapa todos los emails y los enseña en http://127.0.0.1:8025/.
     # Solo arranca con --profile correo; nunca en producción.
@@ -144,3 +185,4 @@ services:
 
 volumes:
   datos-postgres:
+  copias:
