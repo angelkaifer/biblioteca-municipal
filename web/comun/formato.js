@@ -26,6 +26,18 @@ export function fechaHora(iso) {
   return new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
 }
 
+/** Instante ISO → "viernes, 13 de marzo, 18:00" en hora de Madrid. */
+export function diaHora(iso) {
+  return new Date(iso).toLocaleString("es-ES", {
+    weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid",
+  });
+}
+
+/** Instante ISO → "19:30" en hora de Madrid. */
+export function hora(iso) {
+  return new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
+}
+
 /** Días entre dos fechas ISO (b - a), sin horas. */
 export function diasEntre(a, b) {
   const utc = (iso) => {

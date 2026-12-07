@@ -63,9 +63,11 @@ def test_ajustes_invalidos(api):
 
 def test_plantillas_editar_vista_previa_y_restaurar(api):
     plantillas = api.cliente.get(f"{URL}/mensajes/plantillas", headers=api.marta).json()
-    assert [p["tipo"] for p in plantillas] == ["VENCE_PRONTO", "RETRASO", "COPIA_APARTADA", "RECOGER_MANANA",
-                                               "CARGO", "CODIGO_ACCESO"]
-    cargo = plantillas[4]
+    assert [p["tipo"] for p in plantillas] == ["VENCE_PRONTO", "RETRASO", "COPIA_APARTADA", "RECORDATORIO_TURNO",
+                                               "ULTIMO_DIA_TURNO", "RECOGER_MANANA", "CARGO", "CODIGO_ACCESO",
+                                               "ACTIVIDAD_INSCRITO", "PLAZA_ACTIVIDAD", "ACTIVIDAD_CANCELADA",
+                                               "RECUERDA_ACTIVIDAD", "VALORAR_ACTIVIDAD"]
+    cargo = plantillas[6]
     assert "importe" in cargo["huecos"] and cargo["personalizada"] is False and cargo["desactivable"] is False
 
     editada = api.cliente.patch(f"{URL}/mensajes/plantillas/CARGO", json={"asunto": "Cargo de {importe}"},

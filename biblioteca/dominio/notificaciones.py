@@ -47,10 +47,17 @@ class TipoAviso(Enum):
 
     VENCE_PRONTO = ("Préstamo que vence pronto", True, ("titulo", "fecha_limite", "dias"))
     RETRASO = ("Préstamo vencido", False, ("titulo", "fecha_limite", "dias_retraso", "multa"))
-    COPIA_APARTADA = ("Copia apartada para recoger", False, ("titulo", "fecha_limite", "dias"))
+    COPIA_APARTADA = ("Te toca en la lista de espera", False, ("titulo", "fecha_limite", "dias"))
+    RECORDATORIO_TURNO = ("Recordatorio para aceptar", False, ("titulo", "fecha_limite", "dias"))
+    ULTIMO_DIA_TURNO = ("Último día para aceptar", False, ("titulo", "fecha_limite"))
     RECOGER_MANANA = ("Mañana acaba el plazo para recoger", True, ("titulo", "fecha_limite"))
     CARGO = ("Cargo al devolver", False, ("titulo", "importe", "motivo"))
     CODIGO_ACCESO = ("Código de acceso", False, ("codigo", "caduca"))
+    ACTIVIDAD_INSCRITO = ("Inscripción en una actividad", False, ("titulo", "fecha", "hora", "lugar"))
+    PLAZA_ACTIVIDAD = ("Plaza desde la lista de espera", False, ("titulo", "fecha", "hora", "lugar"))
+    ACTIVIDAD_CANCELADA = ("Actividad cancelada", False, ("titulo", "fecha", "hora", "motivo"))
+    RECUERDA_ACTIVIDAD = ("Actividad mañana", True, ("titulo", "fecha", "hora", "lugar"))
+    VALORAR_ACTIVIDAD = ("¿Qué te pareció?", True, ("titulo", "fecha"))
 
     def __init__(self, etiqueta: str, desactivable: bool, huecos: tuple[str, ...]) -> None:
         self.etiqueta = etiqueta
@@ -481,17 +488,34 @@ TEXTOS_POR_DEFECTO: Mapping[TipoAviso, tuple[str, str, str]] = MappingProxyType(
         "«{titulo}» lleva {dias_retraso} días de retraso. Multa hasta hoy: {multa}.",
     ),
     TipoAviso.COPIA_APARTADA: (
-        "Te hemos apartado «{titulo}»",
-        "Hola, {nombre}:\n\nLa copia de «{titulo}» que esperabas ya está en el mostrador. "
-        "Te la guardamos {dias} días, hasta el {fecha_limite}. Ven con tu carnet a recogerla.\n\n"
-        "Si ya no la quieres, puedes renunciar desde Mi biblioteca para que pase al siguiente:\n"
-        "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "Te hemos apartado «{titulo}». Recógela antes del {fecha_limite}.",
+        "Te toca: «{titulo}» te espera",
+        "Hola, {nombre}:\n\nHa quedado libre una copia de «{titulo}» y eres el primero de la lista de espera. "
+        "Te la hemos apartado en el mostrador.\n\nTienes {dias} días para aceptarla, hasta el {fecha_limite} incluido. "
+        "Cuando la aceptes te la guardamos unos días más para que pases a recogerla; el préstamo empieza el día que "
+        "te la lleves.\n\nAcéptala, o dinos que ya no la quieres, en Mi biblioteca:\n{enlace_portal}\n\n"
+        "Si no respondes a tiempo, pasará a la siguiente persona de la lista.\n\nUn saludo,\n{biblioteca}",
+        "Te toca: «{titulo}» te espera. Acéptala antes del {fecha_limite}.",
+    ),
+    TipoAviso.RECORDATORIO_TURNO: (
+        "Recuerda: tienes «{titulo}» apartada para ti",
+        "Hola, {nombre}:\n\nTe recordamos que tienes apartada «{titulo}» y aún no nos has dicho si la quieres. "
+        "Te quedan {dias} días para aceptarla, hasta el {fecha_limite} incluido.\n\n"
+        "Puedes aceptarla o renunciar en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+        "Te quedan {dias} días para aceptar «{titulo}».",
+    ),
+    TipoAviso.ULTIMO_DIA_TURNO: (
+        "ÚLTIMO DÍA: acepta hoy «{titulo}» o perderás tu turno",
+        "Hola, {nombre}:\n\nHOY, {fecha_limite}, ES EL ÚLTIMO DÍA para aceptar «{titulo}».\n\n"
+        "Si no la aceptas hoy, PERDERÁS TU TURNO: la copia pasará a la siguiente persona de la lista de espera "
+        "y, si la quieres más adelante, tendrás que volver a apuntarte al final.\n\n"
+        "Acéptala ahora en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+        "ÚLTIMO DÍA: si no aceptas hoy «{titulo}», perderás tu turno.",
     ),
     TipoAviso.RECOGER_MANANA: (
         "Mañana acaba el plazo para recoger «{titulo}»",
-        "Hola, {nombre}:\n\nTe recordamos que tienes apartada «{titulo}» hasta mañana, {fecha_limite}. "
-        "Si no pasas a recogerla, pasará a la siguiente persona de la lista.\n\nUn saludo,\n{biblioteca}",
+        "Hola, {nombre}:\n\nAceptaste «{titulo}» y te la guardamos en el mostrador hasta mañana, {fecha_limite}. "
+        "Ven con tu carnet a recogerla: si no pasas, pasará a la siguiente persona de la lista.\n\n"
+        "Un saludo,\n{biblioteca}",
         "Mañana ({fecha_limite}) acaba el plazo para recoger «{titulo}».",
     ),
     TipoAviso.CARGO: (
@@ -507,6 +531,41 @@ TEXTOS_POR_DEFECTO: Mapping[TipoAviso, tuple[str, str, str]] = MappingProxyType(
         "para crear tu cuenta o poner una contraseña nueva. Sirve una sola vez, hasta el {caduca}.\n\n"
         "Si no lo has pedido tú, avisa en el mostrador.\n\n{biblioteca}",
         "Tu código de acceso está en tu email.",
+    ),
+    TipoAviso.ACTIVIDAD_INSCRITO: (
+        "Inscripción confirmada: {titulo}",
+        "Hola, {nombre}:\n\nTienes plaza en «{titulo}», el {fecha} a las {hora}, en {lugar}.\n\n"
+        "Si al final no puedes venir, date de baja en Mi biblioteca para que la plaza pase a otra persona:\n"
+        "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+        "Tienes plaza en «{titulo}», el {fecha} a las {hora}.",
+    ),
+    TipoAviso.PLAZA_ACTIVIDAD: (
+        "Ya tienes plaza en «{titulo}»",
+        "Hola, {nombre}:\n\nSe ha liberado una plaza y era tuya por la lista de espera: ya estás inscrito en "
+        "«{titulo}», el {fecha} a las {hora}, en {lugar}.\n\nSi ya no puedes venir, date de baja en Mi biblioteca "
+        "para que pase a la siguiente persona:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+        "Ya tienes plaza en «{titulo}», el {fecha} a las {hora}.",
+    ),
+    TipoAviso.ACTIVIDAD_CANCELADA: (
+        "Cancelada: {titulo} ({fecha})",
+        "Hola, {nombre}:\n\nSentimos avisarte de que «{titulo}», prevista el {fecha} a las {hora}, se ha "
+        "cancelado.\n\nMotivo: {motivo}\n\nPuedes ver otras actividades en Mi biblioteca:\n{enlace_portal}\n\n"
+        "Un saludo,\n{biblioteca}",
+        "Se ha cancelado «{titulo}» ({fecha}): {motivo}",
+    ),
+    TipoAviso.RECUERDA_ACTIVIDAD: (
+        "Mañana: {titulo}",
+        "Hola, {nombre}:\n\nTe recordamos que mañana, {fecha}, a las {hora}, tienes «{titulo}» en {lugar}.\n\n"
+        "Si no puedes venir, date de baja en Mi biblioteca para que otra persona aproveche la plaza:\n"
+        "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+        "Mañana a las {hora}: «{titulo}» en {lugar}.",
+    ),
+    TipoAviso.VALORAR_ACTIVIDAD: (
+        "¿Qué te pareció «{titulo}»?",
+        "Hola, {nombre}:\n\nGracias por venir a «{titulo}» el {fecha}. Nos ayuda mucho saber qué te pareció: "
+        "puedes valorarla con estrellas y, si quieres, dejarnos un comentario (solo lo lee el personal).\n\n"
+        "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+        "¿Qué te pareció «{titulo}»? Valórala en Mi biblioteca.",
     ),
 })
 

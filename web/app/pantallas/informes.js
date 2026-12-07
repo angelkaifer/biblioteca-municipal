@@ -28,7 +28,7 @@ export async function mostrar(contenedor, ctx) {
       tabla(["Copia", "Obra", "Socio", "Vence", ""], prestados, (p) => {
         const v = vencimiento(p.fecha_limite, ctx.biblioteca.hoy);
         return [h("span.mono", null, p.codigo_barras), p.titulo, p.socio_nombre,
-          h("div.fila", null, fecha(p.fecha_limite), chapa(v.texto, v.clase)), p.renovado ? chapa("renovado", "info") : null];
+          h("div.fila", null, fecha(p.fecha_limite), chapa(v.texto, v.clase)), p.renovaciones ? chapa(p.renovaciones === 1 ? "renovado" : `renovado ×${p.renovaciones}`, "info") : null];
       }, (p) => ctx.ir(`/mostrador/${encodeURIComponent(p.codigo_barras)}`))),
     h("div.tarjeta.pila", null, h("h2", null, "Deudores"),
       tabla(["Socio", "Debe"], deudores, (d) => [d.nombre_completo, h("span.texto-mal", null, euros(d.multas_pendientes))],

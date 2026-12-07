@@ -56,7 +56,9 @@ def servidor(tmp_path_factory):
         cifrador = CifradorArgon2(time_cost=1, memory_cost=1024, parallelism=1)
         escenario.cargar(motor, cifrador, CLAVE)
         # Emails en memoria: la API envía al momento el código de acceso y el correo de prueba.
-        app = create_app(ajustes(), motor, canales={Canal.EMAIL: CanalEnMemoria(Canal.EMAIL)})
+        # «Rellenar desde ISBN» sin salir a internet: una fuente fija (ver escenario.ConsultaFija).
+        app = create_app(ajustes(), motor, canales={Canal.EMAIL: CanalEnMemoria(Canal.EMAIL)},
+                         consultas=(escenario.ConsultaFija(),))
         app.state.cifrador = cifrador
         puerto = _puerto_libre()
         servidor_uv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto, log_level="warning"))

@@ -14,9 +14,24 @@ from sqlalchemy import Engine
 import fabricas as f
 from biblioteca import Biblioteca, Contribucion, FormatoAudiovisual, RolAutoria, Seccion
 from biblioteca.aplicacion.cuentas import ServicioCuentas
+from biblioteca.aplicacion.importacion import FichaImportada
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql
 
 EMAIL_PERSONAL = "marta@biblioteca.es"
+ISBN_EN_FUENTE = "9788423345670"  # El único libro que tiene la fuente en línea de las pruebas.
+
+
+class ConsultaFija:
+    """Fuente en línea de las pruebas de interfaz: conoce un solo libro (y no trae el idioma, como Open Library)."""
+
+    nombre = "Fuente de prueba"
+
+    def buscar(self, isbn: str) -> FichaImportada | None:
+        if isbn != ISBN_EN_FUENTE:
+            return None
+        return FichaImportada(origen="prueba:1", titulo="El camino", anio=1950, isbn=isbn, paginas=240,
+                              editorial="Destino", contribuciones=(("Delibes, Miguel", RolAutoria.AUTOR),),
+                              materias=("Novela", "Infancia"))
 
 
 def cargar(motor: Engine, cifrador, clave: str) -> None:
@@ -61,8 +76,10 @@ def cargar(motor: Engine, cifrador, clave: str) -> None:
     ejemplares = {c: f.ejemplar(obra, c, ubicacion=u, **extra) for c, (obra, u, extra) in copias.items()}
     bib.agregar_ejemplares(*ejemplares.values())
 
-    ana = f.socio("Ana", "García López", documento="12345678Z")
-    luis = f.socio("Luis", "Martín Ruiz", date(1958, 3, 2), documento="X1234567L")
+    # Antigüedad para el plan de fidelidad: Ana, 3 años (75 puntos); Luis, 18 (450: Gran lector).
+    ana = f.socio("Ana", "García López", documento="12345678Z", fecha_alta=date(2023, 3, 1))
+    luis = f.socio("Luis", "Martín Ruiz", date(1958, 3, 2), documento="X1234567L", fecha_alta=date(2008, 1, 15),
+                   caducidad_carnet=date(2030, 1, 15))
     eva = f.socio("Eva", "Sánchez Gil", date(2001, 9, 30), documento="00000023T")
     leo = f.socio("Leo", "Pérez Gil", date(2013, 11, 20), documento="10000000Z")
     for s in (ana, luis, eva, leo):
@@ -73,7 +90,9 @@ def cargar(motor: Engine, cifrador, clave: str) -> None:
     bib.prestar(luis, ejemplares["QJ-0002"], date(2026, 2, 10))  # Vence antes de hoy: con retraso.
     bib.prestar(luis, ejemplares["AL-0001"], date(2026, 3, 1))
     bib.reservar(eva, alien, date(2026, 3, 2))
-    bib.devolver(ejemplares["AL-0001"], date(2026, 3, 8))  # Eva debe dinero: se le aparta con aviso.
+    bib.devolver(ejemplares["AL-0001"], date(2026, 3, 8))  # Le toca a Eva: se le aparta (hasta el 10/03).
+    bib.prestar(ana, ejemplares["SV-0002"], date(2026, 2, 1))
+    bib.devolver(ejemplares["SV-0002"], date(2026, 2, 10))  # A tiempo: +10 puntos para Ana.
     bib.prestar(ana, ejemplares["CA-0001"], date(2026, 3, 5))
     bib.prestar(leo, ejemplares["PR-0001"], date(2026, 3, 9))
 

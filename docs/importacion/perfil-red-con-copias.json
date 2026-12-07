@@ -1,0 +1,18 @@
+{
+  "_nota": "PLANTILLA para un catálogo con ejemplares (p. ej. el de las Bibliotecas Públicas de Madrid). Abre el fichero, mira en qué campo local vienen las copias y ajusta campo_copias y los subcampos ANTES de usarlo. Las secciones de la derecha tienen que existir ya en tu biblioteca.",
+  "nombre": "Red de bibliotecas con copias",
+  "campo_copias": "949",
+  "subcampo_codigo": "a",
+  "subcampo_signatura": "b",
+  "subcampo_ubicacion": "c",
+  "subcampo_biblioteca": "d",
+  "_bibliotecas": "Solo las copias de estas bibliotecas de origen. Lista vacía = todas.",
+  "bibliotecas": [],
+  "_secciones": "Ubicación de origen (sin distinguir mayúsculas) -> código de tu sección.",
+  "secciones": {
+    "Narrativa adultos": "N",
+    "Infantil": "I"
+  },
+  "_seccion_por_defecto": "Sección para ubicaciones sin equivalencia; null = esas copias se rechazan y salen en el informe.",
+  "seccion_por_defecto": null
+}

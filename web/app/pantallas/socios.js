@@ -10,6 +10,7 @@ import {
 } from "../../comun/ui.js";
 import { buscarSocio, chapaSocio, cobrar } from "./comunes.js";
 import { tablaMensajes } from "./mensajes.js";
+import { tarjetaActividadesSocio } from "./actividades.js";
 
 let desdeLista = 0;
 
@@ -59,9 +60,10 @@ export async function mostrar(contenedor, ctx) {
 // ---------------------------------------------------------------- ficha
 
 export async function mostrarSocio(contenedor, ctx, { id }) {
-  const [socio, prestamos, avisos, pagos, mensajes] = await Promise.all([
+  const [socio, prestamos, avisos, pagos, mensajes, condiciones, nivel, actividades] = await Promise.all([
     api.get(`/socios/${id}`), api.get(`/socios/${id}/prestamos`), api.get(`/socios/${id}/avisos`), api.get(`/socios/${id}/pagos`),
-    api.get(`/socios/${id}/mensajes`, { limite: 5 }),
+    api.get(`/socios/${id}/mensajes`, { limite: 5 }), api.get(`/socios/${id}/condiciones`), api.get(`/socios/${id}/fidelidad`),
+    api.get(`/socios/${id}/actividades`),
   ]);
   const recargar = () => mostrarSocio(contenedor, ctx, { id });
   const deuda = Number(socio.multas_pendientes);
@@ -99,7 +101,11 @@ export async function mostrarSocio(contenedor, ctx, { id }) {
         h("dt", null, "Carnet"), h("dd.mono", null, socio.numero_carnet),
         h("dt", null, "Documento"), h("dd", null, socio.documento),
         h("dt", null, "Nacimiento"), h("dd", null, fecha(socio.fecha_nacimiento)),
-        h("dt", null, "Préstamos"), h("dd", null, `${abiertos.length} de ${socio.limite_prestamos}`),
+        h("dt", null, "Préstamos"), h("dd", null, `${abiertos.length} de ${condiciones.limite_prestamos}`),
+        h("dt", null, "Nivel"), h("dd", null, `${nivel.nivel.nombre} · ${nivel.total} puntos (${nivel.puntos_antiguedad} por `
+          + `${nivel.anios} año(s) de antigüedad + ${nivel.puntos_uso} por uso)`,
+          nivel.nivel.beneficios.length ? h("span.suave", null, ` · ${nivel.nivel.beneficios.join(", ")}`
+            + (condiciones.nivel ? "" : " (en pausa mientras tenga multas, suspensión o el carnet caducado)")) : null),
         h("dt", null, "Deuda"), h("dd", { clase: deuda > 0 ? "texto-mal" : "texto-ok" }, deuda > 0 ? euros(deuda) : "Sin deuda"),
         socio.suspendido_hasta ? [h("dt", null, "Suspendido hasta"), h("dd", null, fecha(socio.suspendido_hasta))] : null,
         h("dt", null, "Alta"), h("dd", null, fecha(socio.fecha_alta)),
@@ -126,6 +132,7 @@ export async function mostrarSocio(contenedor, ctx, { id }) {
         h("span.mono", null, p.codigo_barras), p.titulo, fecha(p.fecha_salida), fecha(p.fecha_devolucion),
         p.cargo && Number(p.cargo) > 0 ? h("span.texto-mal", null, euros(p.cargo)) : "—",
       ])),
+    tarjetaActividadesSocio(actividades, ctx),
     h("div.tarjeta.pila", null, h("h2", null, "Recibos"),
       tabla(["Fecha", "Concepto", "Importe"], [...pagos].reverse(), (p) => [fecha(p.fecha), p.concepto, euros(p.importe)])),
     h("div.tarjeta.pila", null,

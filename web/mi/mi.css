@@ -14,7 +14,7 @@
 
 .pestanas {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(6, 1fr);
   height: calc(var(--pestanas) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
   background: var(--tarjeta); border-top: 1px solid var(--linea);
 }
@@ -64,3 +64,42 @@
 /* Los avisos flotantes, por encima de las pestañas del móvil. */
 .portal #avisos-flotantes { bottom: calc(var(--pestanas) + env(safe-area-inset-bottom) + 0.8rem); }
 @media (min-width: 48rem) { .portal #avisos-flotantes { bottom: 1rem; } }
+
+/* Plan de fidelidad. */
+progress.nivel { width: 100%; height: 0.8rem; accent-color: var(--marca); }
+.nivel-socio .cifra-grande { font-size: 1.5rem; }
+.beneficios { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; }
+.desglose { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; margin: 0; }
+.desglose dd { margin: 0; font-weight: 700; text-align: right; }
+.nivel-actual { background: var(--marca-t); border-radius: var(--radio); padding: 0.8rem; }
+.sellos { gap: 0.5rem; }
+.sello {
+  display: inline-grid; place-items: center; min-width: 4.2rem; min-height: 4.2rem; padding: 0.3rem;
+  border: 3px double var(--marca); border-radius: 50%; color: var(--marca); font-weight: 800; font-size: 0.85rem;
+  text-align: center;
+}
+
+/* Ruta de temporada: cartón de retos, recorrido de premios, sellos y certificado. */
+.pila-corta { display: grid; gap: 0.2rem; }
+.carton { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.casilla-reto { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.7rem; border: 2px dashed var(--linea); border-radius: var(--radio); }
+.casilla-reto.cumplido { border-style: solid; border-color: var(--marca); background: var(--marca-t); }
+.numero-reto { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%;
+  border: 2px solid var(--marca); color: var(--marca); font-weight: 800; }
+.cumplido .numero-reto { background: var(--marca); color: var(--tarjeta); }
+.recorrido { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
+.recorrido li { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: center; padding: 0.5rem 0.7rem;
+  border-left: 4px solid var(--linea); }
+.recorrido li.conseguido { border-left-color: var(--marca); background: var(--marca-t); }
+.recorrido .paso { font-weight: 700; min-width: 4.5rem; }
+.sello-temporada { min-width: 6rem; min-height: 6rem; font-size: 0.75rem; }
+.certificado { display: grid; gap: 0.6rem; justify-items: center; text-align: center; padding: 2rem 1.5rem;
+  border: 6px double var(--marca); border-radius: var(--radio); background: var(--tarjeta); }
+.certificado h1 { font-size: 2rem; letter-spacing: 0.1em; text-transform: uppercase; margin: 0; }
+.certificado-biblioteca { font-weight: 700; color: var(--marca); margin: 0; }
+.certificado-nombre { font-size: 1.6rem; font-weight: 800; margin: 0; }
+.certificado-retos { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.15rem; }
+@media print {
+  .portal .cabecera-socio, .portal .pestanas, .no-imprimir { display: none !important; }
+  .certificado { border-color: #000; color: #000; }
+}

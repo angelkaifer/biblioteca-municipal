@@ -7,7 +7,9 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Query, status
 
 from ...aplicacion.paginacion import LIMITE_MAXIMO, LIMITE_POR_DEFECTO
+from ...aplicacion.servicio import Biblioteca
 from ...dominio.cuentas import Cuenta, Rol
+from ...dominio.reservas import AvisoReserva
 from ...dominio.socios import Socio
 from ..dependencias import Bib, Bibliotecario, CuentaActual, exigir_propio
 from ..errores import prohibido
@@ -15,6 +17,8 @@ from ..esquemas.comunes import PaginaSalida, errores
 from ..esquemas.operacion import (
     AvisoSalida,
     DevolucionCrear,
+    PlazosReservaCambio,
+    PlazosReservaSalida,
     PrestamoCrear,
     PrestamoSalida,
     ReservaCrear,
@@ -26,10 +30,26 @@ reservas = APIRouter(prefix="/reservas", tags=["Operación diaria"])
 avisos = APIRouter(prefix="/avisos", tags=["Operación diaria"])
 
 
+def salida_aviso(biblioteca: Biblioteca, aviso: AvisoReserva) -> AvisoSalida:
+    """Salida de un aviso con lo que el socio tendría que resolver para recogerlo hoy.
+
+    Args:
+        biblioteca: Biblioteca de la petición.
+        aviso: Aviso pendiente.
+
+    Returns:
+        El esquema de salida.
+    """
+    return AvisoSalida.desde(aviso, biblioteca.impedimento_para_recoger(aviso))
+
+
 @prestamos.post("", response_model=PrestamoSalida, status_code=status.HTTP_201_CREATED,
                 responses=errores(401, 403, 404, 409, 422))
 def prestar(datos: PrestamoCrear, biblioteca: Bib, _: Bibliotecario) -> PrestamoSalida:
-    """Prestar una copia a un socio en el mostrador. La fecha es la de hoy en Madrid."""
+    """Prestar una copia a un socio en el mostrador. La fecha es la de hoy en Madrid.
+
+    Si la copia estaba apartada para ese socio por su turno en la lista de espera, es la recogida.
+    """
     socio = biblioteca.obtener_socio(datos.socio_id)
     return PrestamoSalida.desde(biblioteca.prestar(socio, biblioteca.obtener_ejemplar(datos.codigo_barras)))
 
@@ -99,15 +119,28 @@ def cancelar_reserva(id_obra: int, biblioteca: Bib, cuenta: CuentaActual, socio_
     biblioteca.cancelar_reserva(socio, biblioteca.obtener_obra(id_obra))
 
 
-@avisos.post("/{codigo}/aceptar", response_model=PrestamoSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 404, 409))
-def aceptar_aviso(codigo: str, biblioteca: Bib, _: Bibliotecario) -> PrestamoSalida:
-    """Entregar la copia apartada en el mostrador: se convierte en préstamo.
+@avisos.get("/plazos", response_model=PlazosReservaSalida, responses=errores(401))
+def ver_plazos(biblioteca: Bib, _: CuentaActual) -> PlazosReservaSalida:
+    """Días para aceptar y para recoger una copia apartada (el portal los explica al socio)."""
+    return PlazosReservaSalida.desde(biblioteca.plazos_reserva)
 
-    Solo el personal: el préstamo empieza cuando la copia sale de la biblioteca, no desde casa.
+
+@avisos.patch("/plazos", response_model=PlazosReservaSalida, responses=errores(401, 403, 422))
+def cambiar_plazos(datos: PlazosReservaCambio, biblioteca: Bib, _: Bibliotecario) -> PlazosReservaSalida:
+    """Cambiar los plazos. Los avisos ya dados conservan los suyos."""
+    return PlazosReservaSalida.desde(biblioteca.cambiar_plazos_reserva(**datos.model_dump(exclude_none=True)))
+
+
+@avisos.post("/{codigo}/aceptar", response_model=AvisoSalida, responses=errores(401, 403, 404, 409))
+def aceptar_aviso(codigo: str, biblioteca: Bib, cuenta: CuentaActual) -> AvisoSalida:
+    """Aceptar la copia apartada (el propio socio desde el portal, o el personal).
+
+    No es un préstamo: se le guarda unos días para que la recoja; el préstamo empieza cuando el
+    mostrador se la entrega con ``POST /prestamos``.
     """
     aviso = biblioteca.aviso_de_ejemplar(biblioteca.obtener_ejemplar(codigo))
-    return PrestamoSalida.desde(biblioteca.aceptar_reserva(aviso.socio, aviso.ejemplar))
+    exigir_propio(cuenta, aviso.socio)
+    return salida_aviso(biblioteca, biblioteca.aceptar_reserva(aviso.socio, aviso.ejemplar))
 
 
 @avisos.post("/{codigo}/renunciar", status_code=status.HTTP_204_NO_CONTENT, responses=errores(401, 403, 404))
@@ -120,8 +153,8 @@ def renunciar_aviso(codigo: str, biblioteca: Bib, cuenta: CuentaActual) -> None:
 
 @avisos.get("", response_model=list[AvisoSalida], responses=errores(401, 403))
 def listar_avisos(biblioteca: Bib, _: Bibliotecario) -> list[AvisoSalida]:
-    """Copias apartadas pendientes de que el socio decida, primero las que caducan antes."""
-    return [AvisoSalida.desde(a) for a in biblioteca.avisos_por_caducidad()]
+    """Copias apartadas por turno de la lista de espera (por aceptar o por recoger), primero las que caducan antes."""
+    return [salida_aviso(biblioteca, a) for a in biblioteca.avisos_por_caducidad()]
 
 
 @avisos.post("/liberar-caducados", response_model=list[AvisoSalida], responses=errores(401, 403))

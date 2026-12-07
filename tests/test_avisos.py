@@ -6,7 +6,6 @@ Los avisos se activan el 01/12/2026 y la tarea diaria sale a las 9:00 en Madrid.
 """
 
 from datetime import date, datetime, timedelta
-from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -144,42 +143,93 @@ def test_pausados_no_apuntan_ni_reparten(avisos, prestado, email):
     assert registro(avisos)[0].estado is EstadoAviso.PENDIENTE
 
 
-# ------------------------------------------------------------ copias apartadas, recoger y cargos
+# ------------------------------------------------------------ turno de la lista de espera y cargos
 @pytest.fixture
 def apartada(esc, prestado):
-    """Eva tiene QJ-0002 y Luis, con una multa pendiente, espera El Quijote. Ana devuelve QJ-0001 el 05/12.
+    """Eva tiene QJ-0002 y Luis espera El Quijote. Ana devuelve QJ-0001 el sábado 05/12.
 
-    Como Luis no puede llevárselo, la copia se le aparta 3 días (si pudiera, se le prestaría directamente).
+    Le toca a Luis: se le aparta (nunca se presta sola). A mano: 3 días para aceptar contando el 5
+    (5, 6 y 7); el 8 caduca. Si acepta, 3 días más para recogerla.
     """
     esc.bib.prestar(esc.eva, esc.qj2, ACTIVACION)
-    esc.luis.cargar_multa(Decimal("1.00"))
     esc.bib.reservar(esc.luis, esc.quijote, ACTIVACION)
     esc.bib.devolver(esc.qj1, date(2026, 12, 5))
     return esc.bib.aviso_de_ejemplar(esc.qj1)
 
 
-def test_copia_apartada_se_avisa_en_el_barrido_de_cualquier_hora(esc, avisos, apartada, email):
-    assert apartada.fecha_limite == date(2026, 12, 8)
-    assert avisos.barrer(a_las(date(2026, 12, 5), 7)) == 1  # No espera a la tarea diaria.
+def _tipos_del_dia(avisos, dia):
+    avisos.barrer(a_las(dia))
+    return [n.tipo for n in registro(avisos) if n.creada.astimezone(MADRID).date() == dia]
+
+
+def test_le_toca_y_se_avisa_al_momento_sin_esperar_a_la_tarea_diaria(esc, avisos, apartada, email):
+    assert apartada.fecha_limite == date(2026, 12, 7) and esc.bib.prestamo_activo(esc.qj1) is None
+    assert avisos.barrer(a_las(date(2026, 12, 5), 7)) == 1
     avisos.repartir(a_las(date(2026, 12, 5), 7))
     _, mensaje = email.enviados[0]
-    assert mensaje.asunto == "Te hemos apartado «Don Quijote de la Mancha»"
-    assert "Te la guardamos 3 días, hasta el 08/12/2026" in mensaje.texto
+    assert mensaje.asunto == "Te toca: «Don Quijote de la Mancha» te espera"
+    assert "Tienes 3 días para aceptarla, hasta el 07/12/2026 incluido" in mensaje.texto
+    assert "el préstamo empieza el día que te la lleves" in mensaje.texto
     assert mensaje.enlace.endswith("/mi/#/reservas")
 
 
-def test_recoger_manana(esc, avisos, apartada):
-    avisos.barrer(a_las(date(2026, 12, 7)))
-    tipos = {n.tipo for n in registro(avisos)}
-    assert tipos == {TipoAviso.COPIA_APARTADA, TipoAviso.RECOGER_MANANA}
+def test_dia_2_recordatorio_y_dia_3_ultimo_aviso(esc, avisos, apartada, email):
+    assert _tipos_del_dia(avisos, date(2026, 12, 5)) == [TipoAviso.COPIA_APARTADA]
+    assert _tipos_del_dia(avisos, date(2026, 12, 6)) == [TipoAviso.RECORDATORIO_TURNO]
+    assert _tipos_del_dia(avisos, date(2026, 12, 7)) == [TipoAviso.ULTIMO_DIA_TURNO]
+    avisos.repartir(a_las(date(2026, 12, 7)))
+    textos = {m.asunto: m.texto for _, m in email.enviados}
+    assert "Te quedan 2 días para aceptarla, hasta el 07/12/2026 incluido" in textos[
+        "Recuerda: tienes «Don Quijote de la Mancha» apartada para ti"]
+    ultimo = textos["ÚLTIMO DÍA: acepta hoy «Don Quijote de la Mancha» o perderás tu turno"]
+    assert "HOY, 07/12/2026, ES EL ÚLTIMO DÍA" in ultimo and "PERDERÁS TU TURNO" in ultimo
+    # El 8 caduca: la tarea diaria la libera y, sin nadie más en la cola, no hay más avisos.
+    assert _tipos_del_dia(avisos, date(2026, 12, 8)) == [] and esc.bib.avisos == ()
+
+
+def test_los_avisos_del_turno_no_se_pueden_desactivar(esc, avisos, apartada):
+    avisos.cambiar_recordatorios(esc.luis, False)
+    assert _tipos_del_dia(avisos, date(2026, 12, 5)) == [TipoAviso.COPIA_APARTADA]
+    assert _tipos_del_dia(avisos, date(2026, 12, 6)) == [TipoAviso.RECORDATORIO_TURNO]
+
+
+def test_si_acepta_no_hay_mas_recordatorios_y_se_avisa_la_vispera_de_recoger(esc, avisos, apartada):
+    avisos.barrer(a_las(date(2026, 12, 5)))
+    esc.bib.aceptar_reserva(esc.luis, esc.qj1, date(2026, 12, 5))  # Puede recogerla hasta el 08/12.
+    assert _tipos_del_dia(avisos, date(2026, 12, 6)) == []
+    assert _tipos_del_dia(avisos, date(2026, 12, 7)) == [TipoAviso.RECOGER_MANANA]
+    assert avisos.repartir(a_las(date(2026, 12, 7))).descartadas == 1  # El del día 1 ya no vale: aceptó.
+
+
+def test_aceptar_antes_del_reparto_descarta_el_aviso_pendiente(esc, avisos, apartada):
+    avisos.barrer(a_las(date(2026, 12, 6)))  # Recordatorio del día 2 (y el del día 1).
+    esc.bib.aceptar_reserva(esc.luis, esc.qj1, date(2026, 12, 6))
+    reparto = avisos.repartir(a_las(date(2026, 12, 6)))
+    assert reparto.descartadas == 2
+    assert {n.ultimo_error for n in registro(avisos)} == {"Ya la ha aceptado"}
+
+
+def test_plazo_de_un_solo_dia_solo_avisa_el_primero(esc, avisos, prestado):
+    esc.bib.cambiar_plazos_reserva(dias_para_aceptar=1)
+    esc.bib.prestar(esc.eva, esc.qj2, ACTIVACION)
+    esc.bib.reservar(esc.luis, esc.quijote, ACTIVACION)
+    esc.bib.devolver(esc.qj1, date(2026, 12, 5))
+    assert _tipos_del_dia(avisos, date(2026, 12, 5)) == [TipoAviso.COPIA_APARTADA]
+    assert _tipos_del_dia(avisos, date(2026, 12, 6)) == []  # Caducó y no hay nadie más.
 
 
 def test_la_tarea_diaria_libera_las_caducadas_y_avisa_al_siguiente(esc, avisos, apartada):
     esc.bib.reservar(esc.ana, esc.quijote, date(2026, 12, 5))
-    esc.ana.cargar_multa(Decimal("1.00"))
-    avisos.barrer(a_las(date(2026, 12, 9)))  # A Luis se le pasó el plazo: la copia pasa a Ana.
+    avisos.barrer(a_las(date(2026, 12, 8)))  # A Luis se le pasó el plazo: la copia pasa a Ana.
     apartadas = [n.socio for n in registro(avisos) if n.tipo is TipoAviso.COPIA_APARTADA]
     assert esc.ana in apartadas
+
+
+def test_recoger_la_copia_crea_el_prestamo_ese_dia(esc, avisos, apartada):
+    esc.bib.aceptar_reserva(esc.luis, esc.qj1, date(2026, 12, 6))
+    prestamo = esc.bib.prestar(esc.luis, esc.qj1, date(2026, 12, 8))
+    # A mano: sale el 08/12 y un libro dura 21 días -> 29/12 (no desde el 05/12, cuando quedó libre).
+    assert prestamo.desde_lista and prestamo.fecha_limite == date(2026, 12, 29)
 
 
 def test_cargo_por_retraso_al_devolver(esc, avisos, prestado, email):
@@ -221,9 +271,9 @@ def test_si_lo_renovo_se_descarta_el_vence_pronto(esc, avisos, prestado):
 
 def test_si_recogio_la_copia_se_descarta(esc, avisos, apartada):
     avisos.barrer(a_las(date(2026, 12, 5), 7))
-    esc.bib.pagar_multa(esc.luis, Decimal("1.00"), date(2026, 12, 5))
-    esc.bib.aceptar_reserva(esc.luis, esc.qj1, date(2026, 12, 5))
+    esc.bib.prestar(esc.luis, esc.qj1, date(2026, 12, 5))  # Va al mostrador y se la lleva.
     assert avisos.repartir(a_las(date(2026, 12, 5), 8)).descartadas == 1
+    assert registro(avisos)[0].ultimo_error == "Ya la ha recogido o ha renunciado"
 
 
 # ------------------------------------------------------------ reparto: fallos y reintentos
@@ -372,3 +422,73 @@ def test_conservar_borra_el_registro_antiguo(esc, avisos, prestado):
     avisos.barrer(a_las(date(2027, 1, 20)))  # 31 días: se borra.
     assert registro(avisos) == ()
 
+
+
+# ------------------------------------------------------------ actividades
+# Club de lectura el viernes 11/12/2026 a las 18:00 con 1 plaza; Ana se apunta el 07/12 y Luis espera.
+@pytest.fixture
+def club(esc):
+    from biblioteca.aplicacion.actividades import ServicioActividades
+
+    act = ServicioActividades(esc.bib._uow)
+    actividad = act.crear("Club de lectura: Nada", "Club de lectura", a_las(date(2026, 12, 11), 18, 0),
+                          a_las(date(2026, 12, 11), 19, 30), "Sala polivalente", aforo=1)
+    act.inscribir(actividad, esc.ana, a_las(date(2026, 12, 7), 10))
+    act.inscribir(actividad, esc.luis, a_las(date(2026, 12, 7), 11))
+    return act, actividad
+
+
+def test_inscripcion_confirmada_al_momento(esc, avisos, club, email):
+    assert _tipos_del_dia(avisos, date(2026, 12, 7)) == [TipoAviso.ACTIVIDAD_INSCRITO]  # Solo Ana: Luis espera.
+    avisos.repartir(a_las(date(2026, 12, 7)))
+    (destino, mensaje), = email.enviados
+    assert mensaje.asunto == "Inscripción confirmada: Club de lectura: Nada"
+    assert "Tienes plaza en «Club de lectura: Nada», el 11/12/2026 a las 18:00, en Sala polivalente." in mensaje.texto
+    assert mensaje.enlace.endswith("/mi/#/actividades")
+
+
+def test_plaza_desde_la_espera_y_baja_descarta_lo_pendiente(esc, avisos, club, email):
+    act, actividad = club
+    avisos.barrer(a_las(date(2026, 12, 7), 12))
+    act.desapuntar(actividad, esc.ana, a_las(date(2026, 12, 7), 13))  # Antes del reparto.
+    avisos.barrer(a_las(date(2026, 12, 7), 14))
+    reparto = avisos.repartir(a_las(date(2026, 12, 7), 14))
+    assert (reparto.enviadas, reparto.descartadas) == (1, 1)
+    (n_luis,) = [n for n in registro(avisos) if n.estado is EstadoAviso.ENVIADA]
+    assert (n_luis.tipo, n_luis.socio) == (TipoAviso.PLAZA_ACTIVIDAD, esc.luis)
+    (n_ana,) = [n for n in registro(avisos) if n.estado is EstadoAviso.DESCARTADA]
+    assert n_ana.ultimo_error == "Ya no tiene plaza: se dio de baja"
+
+
+def test_cancelada_avisa_a_inscritos_y_espera_con_motivo(esc, avisos, club, email):
+    act, actividad = club
+    act.cancelar(actividad, "Enfermedad de la ponente", a_las(date(2026, 12, 8), 9))
+    avisos.barrer(a_las(date(2026, 12, 8), 10))
+    tipos = sorted((n.socio.nombre, n.tipo.name) for n in registro(avisos))
+    assert tipos == [("Ana", "ACTIVIDAD_CANCELADA"), ("Luis", "ACTIVIDAD_CANCELADA")]  # Ni la inscripción de Ana.
+    avisos.repartir(a_las(date(2026, 12, 8), 10))
+    asuntos = [m.asunto for _, m in email.enviados]
+    assert asuntos == ["Cancelada: Club de lectura: Nada (11/12/2026)"] * 2
+    assert "Motivo: Enfermedad de la ponente" in email.enviados[0][1].texto
+
+
+def test_recordatorio_la_vispera_y_valorar_al_dia_siguiente(esc, avisos, club, email):
+    act, actividad = club
+    avisos.barrer(a_las(date(2026, 12, 7)))
+    assert _tipos_del_dia(avisos, date(2026, 12, 9)) == []
+    assert _tipos_del_dia(avisos, date(2026, 12, 10)) == [TipoAviso.RECUERDA_ACTIVIDAD]
+    avisos.repartir(a_las(date(2026, 12, 10)))
+    assert email.enviados[-1][1].texto_push == "Mañana a las 18:00: «Club de lectura: Nada» en Sala polivalente."
+    act.marcar_asistencia(actividad, esc.ana, True, a_las(date(2026, 12, 11), 18))
+    assert _tipos_del_dia(avisos, date(2026, 12, 11)) == []
+    assert _tipos_del_dia(avisos, date(2026, 12, 12)) == [TipoAviso.VALORAR_ACTIVIDAD]
+    act.valorar(actividad, esc.ana, 5, None, a_las(date(2026, 12, 12), 9, 45))
+    reparto = avisos.repartir(a_las(date(2026, 12, 12), 10))
+    assert reparto.descartadas == 1  # Valoró antes de que saliera el aviso.
+
+
+def test_recordatorio_y_valorar_se_pueden_desactivar(esc, avisos, club):
+    act, actividad = club
+    avisos.cambiar_recordatorios(esc.ana, False)
+    assert _tipos_del_dia(avisos, date(2026, 12, 7)) == [TipoAviso.ACTIVIDAD_INSCRITO]  # Este no es opcional.
+    assert _tipos_del_dia(avisos, date(2026, 12, 10)) == []

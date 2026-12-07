@@ -91,7 +91,6 @@ class SocioSalida(Esquema):
     documento: str
     fecha_nacimiento: date
     tipo: nombres(TipoSocio)  # type: ignore[valid-type]
-    limite_prestamos: int
     estado: nombres(EstadoSocio)  # type: ignore[valid-type]
     suspendido_hasta: date | None
     fecha_alta: date
@@ -113,7 +112,7 @@ class SocioSalida(Esquema):
         tipo = socio.tipo()
         return cls(id=socio.id, numero_carnet=socio.numero_carnet, nombre=socio.nombre, apellidos=socio.apellidos,
                    documento=socio.documento.valor, fecha_nacimiento=socio.fecha_nacimiento, tipo=tipo.name,
-                   limite_prestamos=tipo.limite_prestamos, estado=socio.estado.name,
+                   estado=socio.estado.name,
                    suspendido_hasta=socio.suspendido_hasta, fecha_alta=socio.fecha_alta,
                    caducidad_carnet=socio.caducidad_carnet, multas_pendientes=socio.multas_pendientes,
                    contacto=ContactoEsquema.desde(socio.contacto), recordatorios=socio.recordatorios)
@@ -139,13 +138,15 @@ class ContactoCambio(Esquema):
 
 
 class CondicionesSalida(Esquema):
-    """Condiciones de préstamo del socio hoy. Un plan de membresía añadirá aquí su nivel y puntos."""
+    """Condiciones de préstamo del socio hoy, con los beneficios de su nivel (ver /socios/{id}/fidelidad)."""
 
     limite_prestamos: int
     prestamos_abiertos: int
     renovaciones: int = Field(description="Renovaciones permitidas por préstamo")
-    dias_para_recoger: int = Field(description="Días que se guarda una copia apartada")
-    motivo: str = Field(description="De dónde salen, p. ej. 'socio adulto'")
+    dias_para_aceptar: int = Field(description="Días para aceptar una copia apartada, contando el día en que toca")
+    dias_para_recoger: int = Field(description="Días para recogerla tras aceptarla (con los extra de su nivel)")
+    motivo: str = Field(description="De dónde salen, p. ej. 'socio adulto, nivel Gran lector'")
+    nivel: str | None = Field(description="Nivel cuyos beneficios incluyen; vacío si no hay o están en pausa por un impedimento")
     plazos: dict[str, int] = Field(description="Días de préstamo por tipo de obra")
 
 
