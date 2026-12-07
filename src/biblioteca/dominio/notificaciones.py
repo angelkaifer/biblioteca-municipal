@@ -683,6 +683,17 @@ class AjustesAvisos(Editable):
         return self._activo_desde
 
     @property
+    def desde(self) -> date:
+        """Día desde el que se avisa, para el barrido (que solo trabaja con los avisos activos).
+
+        Raises:
+            ReglaIncumplida: Si los avisos no se han activado nunca.
+        """
+        if self._activo_desde is None:
+            raise ReglaIncumplida("Los avisos no están activos")
+        return self._activo_desde
+
+    @property
     def ultima_diaria(self) -> date | None:
         """Último día en que se hizo la tarea diaria."""
         return self._ultima_diaria

@@ -9,6 +9,7 @@ from pydantic import Field
 
 from ...dominio import limites
 from ...dominio.contacto import Contacto, Direccion
+from ...dominio.identificadores import Documento
 from ...dominio.socios import EstadoSocio, Socio, TipoSocio, Tutor
 from .comunes import Dinero, Esquema, nombres
 
@@ -64,7 +65,7 @@ class TutorEsquema(Esquema):
         if self.telefono and not self.email:
             raise ValueError("El teléfono del tutor va con su email")
         contacto = Contacto(self.email, self.telefono or None) if self.email else None
-        return Tutor(self.nombre, self.documento, self.relacion, contacto)
+        return Tutor(self.nombre, Documento(self.documento), self.relacion, contacto)
 
     @classmethod
     def desde(cls, tutor: Tutor | None) -> TutorEsquema | None:

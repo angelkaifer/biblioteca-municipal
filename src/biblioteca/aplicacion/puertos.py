@@ -88,11 +88,11 @@ class RepositorioObras(Protocol):
         """
         ...
 
-    def obtener(self, id_obra: int) -> Obra | None:
+    def obtener(self, id_obra: int | None) -> Obra | None:
         """Busca una obra por id.
 
         Args:
-            id_obra: Id de la obra.
+            id_obra: Id de la obra; None (entidad sin guardar) nunca encuentra nada.
 
         Returns:
             La obra, o None si no existe.
@@ -258,11 +258,11 @@ class RepositorioSocios(Protocol):
         """
         ...
 
-    def obtener(self, id_socio: int) -> Socio | None:
+    def obtener(self, id_socio: int | None) -> Socio | None:
         """Busca un socio por id.
 
         Args:
-            id_socio: Id del socio.
+            id_socio: Id del socio; None (entidad sin guardar) nunca encuentra nada.
 
         Returns:
             El socio, o None si no existe.
@@ -1224,24 +1224,96 @@ class UnidadDeTrabajo(Protocol):
     Los bloques anidados forman parte de la transacción más externa.
     """
 
-    obras: RepositorioObras
-    secciones: RepositorioSecciones
-    ejemplares: RepositorioEjemplares
-    socios: RepositorioSocios
-    prestamos: RepositorioPrestamos
-    esperas: RepositorioEsperas
-    avisos: RepositorioAvisos
-    pagos: RepositorioPagos
-    fidelidad: RepositorioFidelidad
-    actividades: RepositorioActividades
-    temporadas: RepositorioTemporadas
-    cuentas: RepositorioCuentas
-    codigos_acceso: RepositorioCodigosAcceso
-    notificaciones: RepositorioNotificaciones
-    suscripciones_push: RepositorioSuscripcionesPush
-    config_avisos: RepositorioConfigAvisos
-    privacidad: RepositorioPrivacidad
-    auditoria: RepositorioAuditoria
+    # Solo lectura: cada implementación expone sus propios repositorios (subtipos de estos contratos).
+    @property
+    def obras(self) -> RepositorioObras:
+        """Obras del catálogo."""
+        ...
+
+    @property
+    def secciones(self) -> RepositorioSecciones:
+        """Secciones de la biblioteca."""
+        ...
+
+    @property
+    def ejemplares(self) -> RepositorioEjemplares:
+        """Ejemplares (copias físicas)."""
+        ...
+
+    @property
+    def socios(self) -> RepositorioSocios:
+        """Socios."""
+        ...
+
+    @property
+    def prestamos(self) -> RepositorioPrestamos:
+        """Préstamos."""
+        ...
+
+    @property
+    def esperas(self) -> RepositorioEsperas:
+        """Listas de espera."""
+        ...
+
+    @property
+    def avisos(self) -> RepositorioAvisos:
+        """Copias apartadas para un socio."""
+        ...
+
+    @property
+    def pagos(self) -> RepositorioPagos:
+        """Pagos de multas."""
+        ...
+
+    @property
+    def fidelidad(self) -> RepositorioFidelidad:
+        """Puntos del plan de fidelidad."""
+        ...
+
+    @property
+    def actividades(self) -> RepositorioActividades:
+        """Actividades e inscripciones."""
+        ...
+
+    @property
+    def temporadas(self) -> RepositorioTemporadas:
+        """Temporadas, rutas y sellos."""
+        ...
+
+    @property
+    def cuentas(self) -> RepositorioCuentas:
+        """Cuentas de acceso."""
+        ...
+
+    @property
+    def codigos_acceso(self) -> RepositorioCodigosAcceso:
+        """Códigos de acceso de un uso."""
+        ...
+
+    @property
+    def notificaciones(self) -> RepositorioNotificaciones:
+        """Bandeja de salida de avisos."""
+        ...
+
+    @property
+    def suscripciones_push(self) -> RepositorioSuscripcionesPush:
+        """Suscripciones a notificaciones push."""
+        ...
+
+    @property
+    def config_avisos(self) -> RepositorioConfigAvisos:
+        """Ajustes y plantillas de los avisos."""
+        ...
+
+    @property
+    def privacidad(self) -> RepositorioPrivacidad:
+        """Ajustes y consultas de protección de datos."""
+        ...
+
+    @property
+    def auditoria(self) -> RepositorioAuditoria:
+        """Registro de auditoría."""
+        ...
 
     def __enter__(self) -> UnidadDeTrabajo:
         """Abre la transacción (o se une a la que ya está abierta).

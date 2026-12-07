@@ -128,7 +128,7 @@ class ConsultaOpenLibrary(ConsultaIsbn):
             anio=int(anio.group()) if anio else None,
             isbn=limpio,
             paginas=paginas if isinstance(paginas, int) and paginas > 0 else None,
-            editorial=(nombres("publishers") or [None])[0],
+            editorial=next(iter(nombres("publishers")), None),
             contribuciones=tuple((n, RolAutoria.AUTOR) for n in nombres("authors")),
             materias=tuple(nombres("subjects")[:10]),
         )

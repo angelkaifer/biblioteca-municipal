@@ -13,6 +13,7 @@ Convenciones:
 from __future__ import annotations
 
 from enum import Enum
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -80,7 +81,7 @@ def _valores(columna: str, valores: tuple[object, ...] | type[Enum]) -> str:
     return f"{columna} IN ({', '.join(repr(v) for v in lista)})"
 
 
-def _obra_id(**extra: object) -> Column:
+def _obra_id(**extra: Any) -> Column:
     """Columna obra_id que apunta a obras y se borra con ella.
 
     Args:

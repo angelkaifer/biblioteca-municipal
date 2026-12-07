@@ -25,7 +25,8 @@ def _plegar(linea: str) -> list[str]:
 
     Las líneas de continuación empiezan con un espacio, que también cuenta.
     """
-    trozos, actual = [], ""
+    trozos: list[str] = []
+    actual = ""
     for caracter in linea:
         prefijo = " " if trozos else ""
         if len((prefijo + actual + caracter).encode()) > ANCHO_LINEA:

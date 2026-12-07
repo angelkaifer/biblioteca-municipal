@@ -82,6 +82,6 @@ def anonimizar(
     Hay que escribir su número de carnet para confirmarlo. No se puede con préstamos sin devolver ni con deuda.
     """
     socio = biblioteca.obtener_socio(id_socio)
-    if datos.numero_carnet.strip().lstrip("0") != socio.numero_carnet.lstrip("0"):
+    if datos.numero_carnet.strip().lstrip("0") != (socio.numero_carnet or "").lstrip("0"):
         raise ReglaIncumplida("El número de carnet no coincide: no se ha anonimizado nada")
     return SocioSalida.desde(privacidad.anonimizar(socio))

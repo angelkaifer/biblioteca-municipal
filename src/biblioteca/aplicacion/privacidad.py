@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, Literal, overload
 
 from ..dominio import utilidades
 from ..dominio.errores import ReglaIncumplida
@@ -182,7 +182,7 @@ class ServicioPrivacidad:
         """
         socio_registrado(self._uow, socio)
         ahora = ahora or utilidades.ahora_utc()
-        uow, id_socio = self._uow, socio.id
+        uow, id_socio = self._uow, socio.id_guardado
         cuenta = uow.cuentas.de_socio(id_socio)
         inscripciones = uow.actividades.inscripciones_de_socio(id_socio)
         return {
@@ -206,7 +206,9 @@ class ServicioPrivacidad:
                 {"fecha": _fecha(p.fecha), "importe": str(p.importe), "concepto": p.concepto}
                 for p in uow.pagos.de_socio(id_socio)
             ],
-            "listas_de_espera": [uow.obras.obtener(i).titulo for i in uow.esperas.obras_de(id_socio)],
+            "listas_de_espera": [
+                obra.titulo for i in uow.esperas.obras_de(id_socio) if (obra := uow.obras.obtener(i)) is not None
+            ],
             "copias_apartadas": [
                 {
                     "titulo": a.ejemplar.obra.titulo,
@@ -335,9 +337,9 @@ class ServicioPrivacidad:
         if corte is None:
             return ()
         return tuple(
-            (s, max(ajustes.baja_prevista(s.caducidad_carnet), fecha))
+            (s, max(prevista, fecha))
             for s in self._uow.privacidad.caducados_hasta(corte)
-            if self._se_puede_dar_de_baja(s)
+            if self._se_puede_dar_de_baja(s) and (prevista := ajustes.baja_prevista(s.caducidad_carnet)) is not None
         )
 
     def _se_puede_dar_de_baja(self, socio: Socio) -> bool:
@@ -352,6 +354,10 @@ class ServicioPrivacidad:
             and avisos.activo_desde <= fecha - timedelta(days=DIAS_AVISO_INACTIVIDAD)
         )
 
+    @overload
+    def aplicar_plazos(self, fecha: date | None = None, *, forzar: Literal[True]) -> ResultadoPlazos: ...
+    @overload
+    def aplicar_plazos(self, fecha: date | None = None, *, forzar: bool = False) -> ResultadoPlazos | None: ...
     def aplicar_plazos(self, fecha: date | None = None, *, forzar: bool = False) -> ResultadoPlazos | None:
         """Aplica los plazos de conservación. Una vez al día; repetirlo el mismo día no hace nada.
 

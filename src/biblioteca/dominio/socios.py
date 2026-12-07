@@ -122,6 +122,11 @@ class Socio(EntidadConId, Editable):
 
     ANIOS_VALIDEZ_CARNET = 5
     EDAD_MAXIMA = 120
+    # Datos personales: se vacían al anonimizar.
+    _documento: Documento | None
+    _fecha_nacimiento: date | None
+    _contacto: Contacto | None
+    _tutor: Tutor | None
     # Renovar el carnet = nueva caducidad. Estado y multas solo cambian con sus reglas.
     CAMPOS_EDITABLES = frozenset({"nombre", "apellidos", "fecha_nacimiento", "contacto", "caducidad_carnet", "tutor"})
 
@@ -283,6 +288,23 @@ class Socio(EntidadConId, Editable):
         if self._tutor is not None and self._tutor.contacto is not None and self.tipo(fecha) is TipoSocio.INFANTIL:
             return self._tutor.contacto
         return self._contacto
+
+    def email_avisos(self, fecha: date | None = None) -> str:
+        """Email al que se le avisa: el de `contacto_avisos`.
+
+        Args:
+            fecha: Día de referencia. Por defecto, hoy en Madrid.
+
+        Returns:
+            El email del tutor (menor de 14 con tutor localizable) o el del socio.
+
+        Raises:
+            ReglaIncumplida: Si el socio está anonimizado y ya no tiene datos de contacto.
+        """
+        contacto = self.contacto_avisos(fecha)
+        if contacto is None:
+            raise ReglaIncumplida(f"{self.nombre_completo} está anonimizado: no tiene email")
+        return contacto.email
 
     def edad(self, fecha: date | None = None) -> int:
         """Calcula la edad en años cumplidos.

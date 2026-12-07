@@ -25,7 +25,7 @@ def nombres(enumerado: type[Enum]) -> Any:
     Returns:
         Un Literal para usar como tipo de campo.
     """
-    return Literal[tuple(m.name for m in enumerado)]  # type: ignore[valid-type]
+    return Literal[tuple(m.name for m in enumerado)]
 
 
 class Esquema(BaseModel):

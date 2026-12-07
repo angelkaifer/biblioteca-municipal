@@ -64,12 +64,12 @@ def puestos(inscripciones: tuple[Inscripcion, ...]) -> dict[int, int]:
         Id de inscripción -> puesto.
     """
     en_espera = [i for i in inscripciones if i.estado is EstadoInscripcion.EN_ESPERA]
-    return {i.id: puesto for puesto, i in enumerate(en_espera, start=1)}
+    return {i.id_guardado: puesto for puesto, i in enumerate(en_espera, start=1)}
 
 
 def _salida_inscripcion(servicio: ServicioActividades, inscripcion: Inscripcion) -> InscripcionSalida:
     return InscripcionSalida.desde(
-        inscripcion, puestos(servicio.inscripciones(inscripcion.actividad)).get(inscripcion.id)
+        inscripcion, puestos(servicio.inscripciones(inscripcion.actividad)).get(inscripcion.id_guardado)
     )
 
 
@@ -169,7 +169,7 @@ def inscripciones(id_actividad: int, servicio: Actividades, _: Bibliotecario) ->
     """Lista de la actividad en orden de llegada (con plaza, en espera y bajas), para pasar lista."""
     todas = servicio.inscripciones(servicio.obtener(id_actividad))
     puesto = puestos(todas)
-    return [InscripcionSalida.desde(i, puesto.get(i.id)) for i in todas]
+    return [InscripcionSalida.desde(i, puesto.get(i.id_guardado)) for i in todas]
 
 
 @router.put(
@@ -259,7 +259,7 @@ def actividades_del_socio(
             MiActividadSalida(
                 actividad=salida(servicio, actividad, ahora),
                 estado=inscripcion.estado.name,
-                puesto_espera=puestos(servicio.inscripciones(actividad)).get(inscripcion.id),
+                puesto_espera=puestos(servicio.inscripciones(actividad)).get(inscripcion.id_guardado),
                 asistio=inscripcion.asistio,
                 inasistencia=inscripcion.inasistencia(ahora),
                 puede_valorar=servicio.puede_valorar(inscripcion, ahora) is None,

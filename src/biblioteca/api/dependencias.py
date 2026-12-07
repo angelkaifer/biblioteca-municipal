@@ -131,7 +131,7 @@ def cuenta_opcional(
     except NoEncontrado:
         cuenta = None
     # Versión distinta: la contraseña cambió después de emitir el token (sesión cerrada).
-    if cuenta is None or not cuenta.activa or cuenta.version_sesion != datos[1]:
+    if datos is None or cuenta is None or not cuenta.activa or cuenta.version_sesion != datos[1]:
         raise no_autenticado("La sesión no es válida o ha caducado")
     anotar_cuenta(request, cuenta)
     return cuenta

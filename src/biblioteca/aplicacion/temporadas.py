@@ -44,10 +44,10 @@ def hechos_de(uow: UnidadDeTrabajo, socio: Socio, temporada: Temporada) -> Hecho
     def dentro(dia: date | None) -> bool:
         return dia is not None and inicio <= dia <= fin
 
-    prestamos = uow.prestamos.de_socio(socio.id)
+    prestamos = uow.prestamos.de_socio(socio.id_guardado)
     hace_un_anio = sumar_anios(inicio, -1)
-    asistidas = [i for i in uow.actividades.inscripciones_de_socio(socio.id) if i.asistio is True]
-    valoradas = [uow.actividades.valoracion_de(i.id) for i in asistidas]
+    asistidas = [i for i in uow.actividades.inscripciones_de_socio(socio.id_guardado) if i.asistio is True]
+    valoradas = [uow.actividades.valoracion_de(i.id_guardado) for i in asistidas]
     return Hechos(
         prestamos=tuple(p for p in prestamos if dentro(p.fecha_salida)),
         devoluciones=tuple(p for p in prestamos if dentro(p.fecha_devolucion)),
@@ -88,10 +88,14 @@ def revisar_ruta(uow: UnidadDeTrabajo, socio: Socio, fecha: date) -> Progreso | 
         El progreso, o None si ese día no hay temporada o ninguna ruta es para su edad.
     """
     temporada = uow.temporadas.en_curso(fecha)
-    progreso = None if temporada is None else progreso_de(uow, socio, temporada)
+    if temporada is None:
+        return None
+    progreso = progreso_de(uow, socio, temporada)
     if progreso is None:
         return None
-    apuntadas = {m.casilla for m in uow.fidelidad.de_socio(socio.id, temporada.inicio) if m.temporada is temporada}
+    apuntadas = {
+        m.casilla for m in uow.fidelidad.de_socio(socio.id_guardado, temporada.inicio) if m.temporada is temporada
+    }
 
     def apuntar(casilla: int, puntos: int) -> None:
         if puntos > 0 and casilla not in apuntadas:
@@ -102,7 +106,7 @@ def revisar_ruta(uow: UnidadDeTrabajo, socio: Socio, fecha: date) -> Progreso | 
     for premio in progreso.alcanzados:
         apuntar(premio.retos, premio.puntos)
     if progreso.completada:
-        if not any(s.temporada is temporada for s in uow.temporadas.sellos_de(socio.id)):
+        if not any(s.temporada is temporada for s in uow.temporadas.sellos_de(socio.id_guardado)):
             uow.temporadas.agregar_sello(Sello(socio, temporada, fecha))
         apuntar(len(progreso.ruta.retos), temporada.puntos_final)
     return progreso
@@ -130,7 +134,7 @@ class ServicioTemporadas:
         """Comprueba que los retos de sección apuntan a secciones de la biblioteca."""
         for ruta in rutas:
             for reto in ruta.retos:
-                if reto.tipo is TipoReto.SECCION and self._uow.secciones.obtener(reto.parametro) is None:
+                if reto.tipo is TipoReto.SECCION and self._uow.secciones.obtener(reto.parametro or "") is None:
                     raise NoEncontrado(f"El reto «{reto.titulo}» pide la sección {reto.parametro}, que no existe")
 
     def _sin_solapes(self, temporada: Temporada, inicio: date, fin: date) -> None:
@@ -259,7 +263,7 @@ class ServicioTemporadas:
             TypeError: Si el socio no es un Socio.
             NoEncontrado: Si no está registrado.
         """
-        return self._uow.temporadas.sellos_de(socio_registrado(self._uow, socio).id)
+        return self._uow.temporadas.sellos_de(socio_registrado(self._uow, socio).id_guardado)
 
     def sello_de(self, socio: Socio, temporada: Temporada) -> Sello | None:
         """Sello del socio en esa temporada (para el certificado), o None si no la completó."""

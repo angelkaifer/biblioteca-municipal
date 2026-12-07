@@ -71,7 +71,7 @@ class SeccionSalida(SeccionResumen):
     copias: int | None = Field(None, description="Copias en el catálogo (sin las de baja). Solo para el personal")
 
     @classmethod
-    def desde(cls, seccion: Seccion, copias: int | None = None) -> SeccionSalida:  # type: ignore[override]
+    def desde(cls, seccion: Seccion, copias: int | None = None) -> SeccionSalida:
         """Construye la salida de una sección.
 
         Args:

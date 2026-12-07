@@ -307,8 +307,8 @@ class Biblioteca:
         copias: dict[int, list[Ejemplar]] = {}
         for ejemplar in self._uow.ejemplares.todos():
             if not ejemplar.de_baja:
-                copias.setdefault(ejemplar.obra.id, []).append(ejemplar)
-        return tuple((obra, tuple(copias.get(obra.id, ()))) for obra in self._uow.obras.todas())
+                copias.setdefault(ejemplar.obra.id_guardado, []).append(ejemplar)
+        return tuple((obra, tuple(copias.get(obra.id_guardado, ()))) for obra in self._uow.obras.todas())
 
     def modificar_obra(self, obra: Obra, **cambios: Any) -> Obra:
         """Corrige datos de una obra (ver CAMPOS_EDITABLES de su clase).
@@ -692,7 +692,7 @@ class Biblioteca:
             ValueError: Si la obra no está en el catálogo.
         """
         self._comprobar_obra(obra)
-        return self._uow.ejemplares.de_obra(obra.id)
+        return self._uow.ejemplares.de_obra(obra.id_guardado)
 
     def disponibles(self, obra: Obra) -> tuple[Ejemplar, ...]:
         """Lista las copias que se pueden llevar ahora mismo.
@@ -732,7 +732,7 @@ class Biblioteca:
                 "madre, padre o tutor legal"
             )
         # El documento identifica a la persona: no puede tener dos carnets.
-        if self._uow.socios.por_documento(socio.documento) is not None:
+        if socio.documento is not None and self._uow.socios.por_documento(socio.documento) is not None:
             raise Duplicado(f"Ya hay un socio con el documento {socio.documento}")
         with self._uow:
             self._uow.socios.agregar(socio)
@@ -869,13 +869,13 @@ class Biblioteca:
         if activos:
             raise ReglaIncumplida(f"{socio.nombre_completo} tiene {len(activos)} préstamos sin devolver")
         with self._uow:
-            for id_obra in self._uow.esperas.obras_de(socio.id):
+            for id_obra in self._uow.esperas.obras_de(socio.id_guardado):
                 self._uow.esperas.quitar(id_obra, socio)
-            for aviso in self._uow.avisos.de_socio(socio.id):
+            for aviso in self._uow.avisos.de_socio(socio.id_guardado):
                 self._uow.avisos.quitar(aviso.ejemplar.codigo_barras)
                 self._ofrecer_al_siguiente(aviso.ejemplar, fecha)
             socio.dar_de_baja(fecha)
-            cuenta = self._uow.cuentas.de_socio(socio.id)
+            cuenta = self._uow.cuentas.de_socio(socio.id_guardado)
             if cuenta is not None:
                 cuenta.desactivar()
         return socio
@@ -970,10 +970,10 @@ class Biblioteca:
         """
         self._comprobar_socio(socio)
         reservas = []
-        for id_obra in self._uow.esperas.obras_de(socio.id):
+        for id_obra in self._uow.esperas.obras_de(socio.id_guardado):
             cola = self._uow.esperas.en_cola(id_obra)
             puesto = next(i for i, s in enumerate(cola, 1) if s.id == socio.id)
-            reservas.append(ReservaDeSocio(self._uow.obras.obtener(id_obra), puesto, len(cola)))
+            reservas.append(ReservaDeSocio(self.obtener_obra(id_obra), puesto, len(cola)))
         return tuple(sorted(reservas, key=lambda r: r.obra.titulo.casefold()))
 
     def cambiar_contacto(self, socio: Socio, email: str, telefono: str | None) -> Socio:
@@ -1151,7 +1151,7 @@ class Biblioteca:
         except ValueError as error:
             return str(error)
         # Decisión: si alguien espera la obra, renovar le quitaría el turno.
-        if self._uow.esperas.en_cola(prestamo.ejemplar.obra.id):
+        if self._uow.esperas.en_cola(prestamo.ejemplar.obra.id_guardado):
             return f"'{prestamo.ejemplar.obra.titulo}' tiene socios en lista de espera"
         # Mismas reglas del socio que al pedir (baja, suspensión, carnet, multas).
         return prestamo.socio.motivo_para_no_prestar(fecha)
@@ -1183,14 +1183,14 @@ class Biblioteca:
             raise ReglaIncumplida(f"'{obra.titulo}' tiene copias disponibles: préstala directamente")
         if any(p.obra is obra for p in self.prestamos_activos_de(socio)):
             raise ReglaIncumplida(f"{socio.nombre_completo} ya tiene una copia de '{obra.titulo}'")
-        if any(a.ejemplar.obra is obra for a in self._uow.avisos.de_socio(socio.id)):
+        if any(a.ejemplar.obra is obra for a in self._uow.avisos.de_socio(socio.id_guardado)):
             raise ReglaIncumplida(f"{socio.nombre_completo} ya tiene una copia de '{obra.titulo}' apartada")
         # La edad no cambia esperando unos días: mejor avisar ya que dejarle en una cola inútil.
         self._exigir(self._motivo_edad(socio, obra, fecha))
-        if socio in self._uow.esperas.en_cola(obra.id):
+        if socio in self._uow.esperas.en_cola(obra.id_guardado):
             raise ReglaIncumplida(f"{socio.nombre_completo} ya está en la lista de espera de '{obra.titulo}'")
         with self._uow:
-            return self._uow.esperas.poner(obra.id, socio)
+            return self._uow.esperas.poner(obra.id_guardado, socio)
 
     def cancelar_reserva(self, socio: Socio, obra: Obra) -> None:
         """Saca al socio de la lista de espera antes de que le llegue el turno.
@@ -1206,10 +1206,10 @@ class Biblioteca:
         """
         self._comprobar_socio(socio)
         self._comprobar_obra(obra)
-        if socio not in self._uow.esperas.en_cola(obra.id):
+        if socio not in self._uow.esperas.en_cola(obra.id_guardado):
             raise ReglaIncumplida(f"{socio.nombre_completo} no está en la lista de espera de '{obra.titulo}'")
         with self._uow:
-            self._uow.esperas.quitar(obra.id, socio)
+            self._uow.esperas.quitar(obra.id_guardado, socio)
 
     def lista_espera(self, obra: Obra) -> tuple[Socio, ...]:
         """Muestra la lista de espera de una obra.
@@ -1225,7 +1225,7 @@ class Biblioteca:
             ValueError: Si la obra no está en el catálogo.
         """
         self._comprobar_obra(obra)
-        return self._uow.esperas.en_cola(obra.id)
+        return self._uow.esperas.en_cola(obra.id_guardado)
 
     @property
     def avisos(self) -> tuple[AvisoReserva, ...]:
@@ -1252,7 +1252,7 @@ class Biblioteca:
             ValueError: Si el socio no está registrado.
         """
         self._comprobar_socio(socio)
-        return self._uow.avisos.de_socio(socio.id)
+        return self._uow.avisos.de_socio(socio.id_guardado)
 
     def aviso_de_ejemplar(self, ejemplar: Ejemplar) -> AvisoReserva:
         """Busca el aviso pendiente de una copia apartada.
@@ -1399,7 +1399,7 @@ class Biblioteca:
         Decisión: nunca se presta sola. El socio puede no enterarse a tiempo y el plazo del
         préstamo correría con el libro en la estantería: se le aparta y decide en sus días.
         """
-        socio = self._uow.esperas.sacar_primero(ejemplar.obra.id)
+        socio = self._uow.esperas.sacar_primero(ejemplar.obra.id_guardado)
         if socio is None:
             return
         dias = self._uow.avisos.ajustes().dias_para_aceptar
@@ -1433,7 +1433,8 @@ class Biblioteca:
         prestamo.validar_cierre(fecha, estado)  # Valida antes de tocar nada: atomicidad.
         with self._uow:
             cargo = prestamo.cerrar(fecha, estado)
-            ejemplar.estado_fisico = prestamo.estado_al_devolver
+            if estado is not None:
+                ejemplar.estado_fisico = estado
             if cargo > 0:
                 prestamo.socio.cargar_multa(cargo)
             elif prestamo.retraso() == 0:
@@ -1453,7 +1454,9 @@ class Biblioteca:
     def _puntuacion(self, socio: Socio, fecha: date) -> Puntuacion:
         """Puntuación sin comprobaciones (la usa la política de condiciones)."""
         ajustes = self._uow.fidelidad.ajustes()
-        return ajustes.puntuacion(socio, self._uow.fidelidad.de_socio(socio.id, ajustes.inicio_uso(fecha)), fecha)
+        return ajustes.puntuacion(
+            socio, self._uow.fidelidad.de_socio(socio.id_guardado, ajustes.inicio_uso(fecha)), fecha
+        )
 
     def puntuacion(self, socio: Socio, fecha: date | None = None) -> Puntuacion:
         """Puntuación y nivel del socio en el plan de fidelidad: antigüedad más uso reciente.
@@ -1488,7 +1491,7 @@ class Biblioteca:
         """
         self._comprobar_socio(socio)
         desde = validar_opcional(desde, validar_fecha, "La fecha")
-        return self._uow.fidelidad.de_socio(socio.id, desde)
+        return self._uow.fidelidad.de_socio(socio.id_guardado, desde)
 
     @property
     def ajustes_fidelidad(self) -> AjustesFidelidad:
@@ -1575,7 +1578,7 @@ class Biblioteca:
             ValueError: Si el socio no está registrado.
         """
         self._comprobar_socio(socio)
-        return self._uow.pagos.de_socio(socio.id)
+        return self._uow.pagos.de_socio(socio.id_guardado)
 
     # --- listados por páginas ---
     @staticmethod
@@ -1683,7 +1686,7 @@ class Biblioteca:
             NoEncontrado: Si el socio no está registrado.
         """
         self._comprobar_socio(socio)
-        return self._uow.prestamos.de_socio(socio.id)
+        return self._uow.prestamos.de_socio(socio.id_guardado)
 
     # --- informes en datos (para la API u otros formatos) ---
     def prestados_por_vencimiento(self) -> tuple[Prestamo, ...]:

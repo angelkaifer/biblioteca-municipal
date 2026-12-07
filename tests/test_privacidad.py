@@ -63,7 +63,7 @@ def test_tutor_valida_y_recibe_los_avisos_del_menor():
         Tutor("Marta Gil", f.dni(), "Madre", contacto="marta@ejemplo.es")
     tutora = Tutor("Marta Gil", f.dni(), "Madre", Contacto("marta@ejemplo.es"))
     nina = f.socio("Lucía", nacimiento=date(2016, 3, 1), tutor=tutora)
-    assert nina.contacto_avisos(HOY).email == "marta@ejemplo.es"
+    assert nina.contacto_avisos(HOY).email == nina.email_avisos(HOY) == "marta@ejemplo.es"
     # Con 14 años cumplidos (01/03/2030) los avisos vuelven a su propio email.
     assert nina.contacto_avisos(date(2030, 3, 1)).email == "socio@ejemplo.es"
     sin_email = f.socio("Pablo", nacimiento=date(2016, 3, 1), tutor=Tutor("Luis Gil", f.dni(), "Padre"))
@@ -89,6 +89,8 @@ def test_anonimizar_borra_lo_personal_y_conserva_el_tramo():
     assert socio.tipo(date(2040, 1, 1)) is TipoSocio.INFANTIL
     assert (socio.estado, socio.baja_el, socio.anonimizado_el) == (EstadoSocio.BAJA, date(2025, 6, 1), HOY)
     assert socio.contacto_avisos() is None and not socio.recordatorios and not socio.es_lector_anonimo
+    with pytest.raises(ReglaIncumplida, match="no tiene email"):
+        socio.email_avisos()
     with pytest.raises(ReglaIncumplida, match="anonimizado"):
         socio.contacto = f.contacto()
     with pytest.raises(ReglaIncumplida, match="anonimizado"):

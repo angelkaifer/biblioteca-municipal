@@ -15,7 +15,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, BinaryIO
+from typing import IO, cast
 
 from defusedxml.ElementTree import iterparse
 
@@ -107,9 +107,10 @@ class RegistroMarc:
 
 
 # ============================================================ Formatos
-def _abrir(ruta: Path) -> BinaryIO:
+def _abrir(ruta: Path) -> IO[bytes]:
     """Abre el fichero, descomprimiendo si es .gz."""
-    return gzip.open(ruta, "rb") if ruta.suffix.lower() == ".gz" else open(ruta, "rb")
+    # GzipFile es un fichero binario más, aunque los tipos de la biblioteca estándar no lo digan así.
+    return cast(IO[bytes], gzip.open(ruta, "rb")) if ruta.suffix.lower() == ".gz" else open(ruta, "rb")
 
 
 def _local(etiqueta: str) -> str:
