@@ -27,6 +27,9 @@ from .validaciones import (
     validar_tipo,
 )
 
+# Tipos de obra del catálogo, como los nombra la base de datos y la API (Obra.tipo en minúsculas).
+TIPOS_OBRA = ("libro", "revista", "audiovisual")
+
 
 class RolAutoria(Enum):
     """Papel de una persona en una obra."""

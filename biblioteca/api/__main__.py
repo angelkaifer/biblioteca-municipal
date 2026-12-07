@@ -23,6 +23,7 @@ from ..aplicacion.actividades import ServicioActividades
 from ..aplicacion.cuentas import ServicioCuentas
 from ..aplicacion.datos_demo import ResumenDemo, sembrar
 from ..aplicacion.servicio import Biblioteca
+from ..aplicacion.temporadas import ServicioTemporadas
 from ..dominio.errores import ReglaIncumplida
 from ..infraestructura.sql import UnidadDeTrabajoSql, crear_motor
 from .ajustes import AjustesBase
@@ -75,7 +76,8 @@ def sembrar_demo(url: str | None = None) -> ResumenDemo:
     motor = crear_motor(url or ajustes.database_url)
     uow = UnidadDeTrabajoSql(motor)
     try:
-        return sembrar(Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow), actividades=ServicioActividades(uow))
+        return sembrar(Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow), actividades=ServicioActividades(uow),
+                       temporadas=ServicioTemporadas(uow))
     except ReglaIncumplida as error:
         raise SystemExit(str(error)) from error
     finally:
@@ -101,7 +103,7 @@ def main(argumentos: Sequence[str] | None = None) -> None:
     elif datos.orden == "sembrar-demo":
         r = sembrar_demo()
         print(f"Datos de ejemplo cargados: {r.secciones} secciones, {r.obras} obras, {r.ejemplares} copias, {r.socios} socios, "
-              f"{r.prestamos_abiertos} préstamos abiertos, {r.avisos} aviso(s) y {r.actividades} actividades", file=sys.stderr)
+              f"{r.prestamos_abiertos} préstamos abiertos, {r.avisos} aviso(s), {r.actividades} actividades y {r.temporadas} temporada", file=sys.stderr)
 
 
 if __name__ == "__main__":

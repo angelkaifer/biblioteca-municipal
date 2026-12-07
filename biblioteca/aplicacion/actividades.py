@@ -23,8 +23,10 @@ from ..dominio.fidelidad import MotivoPuntos, MovimientoPuntos
 from ..dominio.socios import EstadoSocio, Socio
 from ..dominio.utilidades import fecha_local, inicio_del_dia
 from ..dominio.validaciones import validar_instante, validar_tipo
+from .comprobaciones import socio_registrado
 from .paginacion import LIMITE_POR_DEFECTO, Pagina, validar_pagina
 from .puertos import UnidadDeTrabajo
+from .temporadas import revisar_ruta
 
 MIN_VALORACIONES_PUBLICAS = 3  # Con menos, una sola opinión pesaría demasiado: no se publica la media.
 MOTIVOS_ASISTENCIA = (MotivoPuntos.ASISTENCIA, MotivoPuntos.ANULACION)
@@ -171,12 +173,6 @@ class ServicioActividades:
         if actividad.id is None or self._uow.actividades.obtener(actividad.id) is not actividad:
             raise NoEncontrado(f"La actividad «{actividad.titulo}» no está registrada")
         return actividad
-
-    def _comprobar_socio(self, socio: Socio) -> Socio:
-        validar_tipo(socio, Socio, "El socio")
-        if socio.id is None or self._uow.socios.obtener(socio.id) is not socio:
-            raise NoEncontrado(f"El socio {socio.nombre_completo} no está registrado")
-        return socio
 
     def modificar(self, actividad: Actividad, ahora: datetime | None = None, **cambios: Any) -> Actividad:
         """Corrige la ficha. Si se amplía el aforo, las plazas nuevas pasan a la lista de espera.
@@ -358,7 +354,7 @@ class ServicioActividades:
             Duplicado: Si ya estaba apuntado.
         """
         self._comprobar(actividad)
-        self._comprobar_socio(socio)
+        socio_registrado(self._uow, socio)
         ahora = self._ahora(ahora)
         motivo = actividad.motivo_para_no_inscribir(ahora)
         if motivo is not None:
@@ -471,7 +467,7 @@ class ServicioActividades:
             NoEncontrado: Si el socio no está registrado, o se marca que no vino a alguien sin plaza.
         """
         self._comprobar(actividad)
-        self._comprobar_socio(socio)
+        socio_registrado(self._uow, socio)
         validar_tipo(asistio, bool, "Asistió")
         ahora = self._ahora(ahora)
         if actividad.cancelada:
@@ -494,6 +490,7 @@ class ServicioActividades:
                 inscripcion.volver(ahora, EstadoInscripcion.INSCRITO)
             inscripcion.marcar_asistencia(asistio)
             self._ajustar_puntos_asistencia(inscripcion)
+            revisar_ruta(self._uow, socio, actividad.dia)
         return inscripcion
 
     def _ajustar_puntos_asistencia(self, inscripcion: Inscripcion) -> None:
@@ -577,6 +574,7 @@ class ServicioActividades:
             if puntos > 0:
                 self._uow.fidelidad.agregar(MovimientoPuntos(socio, hoy, MotivoPuntos.VALORACION, puntos,
                                                              inscripcion=inscripcion))
+            revisar_ruta(self._uow, socio, hoy)
         return valoracion
 
     def valoraciones(self, actividad: Actividad) -> tuple[Valoracion, ...]:

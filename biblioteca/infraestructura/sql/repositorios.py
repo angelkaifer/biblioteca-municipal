@@ -34,6 +34,7 @@ from ...dominio.prestamos import Prestamo
 from ...dominio.reservas import AjustesReservas, AvisoReserva
 from ...dominio.secciones import Seccion
 from ...dominio.socios import Socio
+from ...dominio.temporadas import Sello, Temporada
 from . import tablas as t
 from . import traductores as tr
 
@@ -713,7 +714,9 @@ class RepositorioFidelidadSql(_RepositorioSql):
             return movimiento
         prestamo = None if fila["prestamo_id"] is None else self._uow.prestamos._cargar(fila["prestamo_id"])
         inscripcion = None if fila["inscripcion_id"] is None else self._uow.actividades.inscripcion(fila["inscripcion_id"])
-        movimiento = tr.movimiento_desde(fila, self._uow.socios.obtener(fila["socio_id"]), prestamo, inscripcion)
+        temporada = None if fila["temporada_id"] is None else self._uow.temporadas.obtener(fila["temporada_id"])
+        movimiento = tr.movimiento_desde(fila, self._uow.socios.obtener(fila["socio_id"]), prestamo, inscripcion,
+                                         temporada)
         return self._uow.registrar(self.TIPO, fila["id"], movimiento)
 
     def de_socio(self, id_socio: int, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
@@ -885,6 +888,110 @@ class RepositorioActividadesSql(_RepositorioSql):
         tipo, id_bd = clave
         tabla = t.actividades if tipo == "a" else t.inscripciones
         self._ejecutar(update(tabla).where(tabla.c.id == id_bd).values(**ahora))
+
+
+# ===================== Temporadas =====================
+class RepositorioTemporadasSql(_RepositorioSql):
+    """Temporadas (con rutas, retos y premios) y sellos. Claves en el mapa: ("t", id) y ("s", socio, temporada)."""
+
+    TIPO = "temporada"
+
+    def agregar(self, temporada: Temporada) -> None:
+        """Ver RepositorioTemporadas.agregar."""
+        self._sin_id(temporada, "La temporada")
+        filas = tr.filas_temporada(temporada)
+        temporada.asignar_id(self._ejecutar(insert(t.temporadas).values(**filas["temporada"])).inserted_primary_key[0])
+        self._insertar_hijas(temporada.id, filas)
+        self._uow.registrar(self.TIPO, ("t", temporada.id), temporada, filas, nuevo=True)
+
+    def _insertar_hijas(self, id_temporada: int, filas: dict[str, Any]) -> None:
+        """Inserta las rutas (con sus retos) y los premios de una temporada.
+
+        Args:
+            id_temporada: Id de la temporada.
+            filas: Filas devueltas por traductores.filas_temporada.
+        """
+        for ruta in filas["rutas"]:
+            datos = {k: v for k, v in ruta.items() if k != "retos"}
+            id_ruta = self._ejecutar(insert(t.rutas_temporada).values(temporada_id=id_temporada, **datos)
+                                     ).inserted_primary_key[0]
+            self._ejecutar(insert(t.retos), [{"ruta_id": id_ruta, **reto} for reto in ruta["retos"]])
+        if filas["premios"]:
+            self._ejecutar(insert(t.premios_ruta), [{"temporada_id": id_temporada, **p} for p in filas["premios"]])
+
+    def obtener(self, id_temporada: int) -> Temporada | None:
+        """Ver RepositorioTemporadas.obtener."""
+        temporada = self._uow.buscar(self.TIPO, ("t", id_temporada))
+        if temporada is not None:
+            return temporada
+        fila = self._ejecutar(select(t.temporadas).where(t.temporadas.c.id == id_temporada)).mappings().first()
+        if fila is None:
+            return None
+        r, x, p = t.rutas_temporada.c, t.retos.c, t.premios_ruta.c
+        rutas = list(self._ejecutar(select(t.rutas_temporada).where(r.temporada_id == id_temporada)
+                                    .order_by(r.orden)).mappings().all())
+        retos: dict[int, list[Any]] = {}
+        if rutas:
+            for reto in self._ejecutar(select(t.retos).where(x.ruta_id.in_([f["id"] for f in rutas]))
+                                       .order_by(x.ruta_id, x.orden)).mappings().all():
+                retos.setdefault(reto["ruta_id"], []).append(reto)
+        premios = list(self._ejecutar(select(t.premios_ruta).where(p.temporada_id == id_temporada)
+                                      .order_by(p.retos)).mappings().all())
+        temporada = tr.temporada_desde(fila, rutas, retos, premios)
+        return self._uow.registrar(self.TIPO, ("t", temporada.id), temporada, tr.filas_temporada(temporada))
+
+    def todas(self) -> tuple[Temporada, ...]:
+        """Ver RepositorioTemporadas.todas."""
+        c = t.temporadas.c
+        return tuple(self.obtener(i) for i in self._claves(select(c.id).order_by(c.inicio.desc(), c.id.desc())))
+
+    def en_curso(self, fecha: date) -> Temporada | None:
+        """Ver RepositorioTemporadas.en_curso."""
+        c = t.temporadas.c
+        ids = self._claves(select(c.id).where(c.inicio <= fecha, c.fin >= fecha)
+                           .order_by(c.inicio.desc(), c.id.desc()).limit(1))
+        return self.obtener(ids[0]) if ids else None
+
+    def agregar_sello(self, sello: Sello) -> None:
+        """Ver RepositorioTemporadas.agregar_sello."""
+        clave = ("s", sello.socio.id, sello.temporada.id)
+        if self._uow.buscar(self.TIPO, clave) is not None or self._claves(
+                select(t.sellos_temporada.c.fecha).where(t.sellos_temporada.c.socio_id == sello.socio.id,
+                                                         t.sellos_temporada.c.temporada_id == sello.temporada.id)):
+            raise ValueError("Ese sello ya estaba guardado")
+        self._ejecutar(insert(t.sellos_temporada).values(**tr.fila_sello(sello)))
+        self._uow.registrar(self.TIPO, clave, sello, nuevo=True)
+
+    def sellos_de(self, id_socio: int) -> tuple[Sello, ...]:
+        """Ver RepositorioTemporadas.sellos_de."""
+        c = t.sellos_temporada.c
+        self._uow.volcar()
+        sellos = []
+        for fila in self._ejecutar(select(t.sellos_temporada).where(c.socio_id == id_socio)
+                                   .order_by(c.fecha, c.temporada_id)).mappings().all():
+            clave = ("s", id_socio, fila["temporada_id"])
+            sello = self._uow.buscar(self.TIPO, clave)
+            if sello is None:
+                sello = self._uow.registrar(self.TIPO, clave, Sello(self._uow.socios.obtener(id_socio),
+                                                                    self.obtener(fila["temporada_id"]), fila["fecha"]))
+            sellos.append(sello)
+        return tuple(sellos)
+
+    def _filas(self, objeto: Temporada) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas. Solo cambian las temporadas: los sellos son inmutables."""
+        return tr.filas_temporada(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar. Rutas, retos y premios se reescriben enteros si cambian."""
+        id_temporada = clave[1]
+        if antes["temporada"] != ahora["temporada"]:
+            self._ejecutar(update(t.temporadas).where(t.temporadas.c.id == id_temporada).values(**ahora["temporada"]))
+        if antes["rutas"] != ahora["rutas"] or antes["premios"] != ahora["premios"]:
+            rutas = select(t.rutas_temporada.c.id).where(t.rutas_temporada.c.temporada_id == id_temporada)
+            self._ejecutar(delete(t.retos).where(t.retos.c.ruta_id.in_(rutas)))
+            self._ejecutar(delete(t.rutas_temporada).where(t.rutas_temporada.c.temporada_id == id_temporada))
+            self._ejecutar(delete(t.premios_ruta).where(t.premios_ruta.c.temporada_id == id_temporada))
+            self._insertar_hijas(id_temporada, ahora)
 
 
 # ===================== Cuentas =====================
