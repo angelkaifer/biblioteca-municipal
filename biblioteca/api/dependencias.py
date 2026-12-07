@@ -30,6 +30,7 @@ from ..dominio.errores import NoEncontrado
 from ..dominio.socios import Socio
 from ..infraestructura.sql import UnidadDeTrabajoSql
 from .ajustes import Ajustes
+from .auditoria import anotar_cuenta
 from .errores import ErrorApi, no_autenticado, prohibido
 from .seguridad import leer_token
 
@@ -129,6 +130,7 @@ def cuenta_opcional(cuentas: Cuentas, request: Request,
     # Versión distinta: la contraseña cambió después de emitir el token (sesión cerrada).
     if cuenta is None or not cuenta.activa or cuenta.version_sesion != datos[1]:
         raise no_autenticado("La sesión no es válida o ha caducado")
+    anotar_cuenta(request, cuenta)
     return cuenta
 
 

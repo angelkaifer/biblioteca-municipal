@@ -242,6 +242,9 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > rol ADMINISTRADOR. Las cuentas de bibliotecario que ya había **pasan a administrador** (podían hacerlo todo) y
 > toman como nombre lo que va antes de la @ de su email. `alembic downgrade 0011` las devuelve a bibliotecario.
 
+> La migración **0013** (auditoría) crea la tabla `auditoria` y el plazo `ajustes_privacidad.meses_auditoria`
+> (24 meses). `alembic downgrade 0012` borra el registro.
+
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
 
@@ -286,6 +289,11 @@ uvicorn biblioteca.api.app:create_app --factory --reload
   ver la sesión y cambiarla (`403 CAMBIAR_CONTRASENA` en todo lo demás); la web lo pide nada más entrar. Nadie se
   da de baja ni se cambia el rol a sí mismo, así siempre queda un administrador activo. Dar de baja cierra las
   sesiones; la cuenta se conserva.
+- **Registro de auditoría**: cada POST, PUT, PATCH o DELETE de la API queda apuntado solo (middleware): cuenta,
+  ruta de la operación, sus parámetros (`id_socio=5`), código HTTP (también los intentos rechazados, como una
+  contraseña mal puesta) e IP. **Nunca el cuerpo**: ni contraseñas ni datos personales. Se consulta en
+  `GET /api/v1/auditoria` y en la pantalla **Registro** (solo administradores) y se borra pasados los meses
+  fijados en Privacidad (24 por defecto).
 - **Cuentas de socio sin contraseñas puestas por el personal**: `POST /socios/{id}/codigo-acceso` (personal) da un
   código de un solo uso (`XXXX-XXXX`, 72 h, se guarda solo su hash y anula los anteriores). El socio lo usa en
   `POST /auth/activar` con su carnet y una contraseña nueva: crea la cuenta o, si olvidó la contraseña, la cambia.
@@ -527,8 +535,8 @@ con la API (como lo haría una app de móvil).
   `F2` vuelve al código y `Esc` limpia), **Catálogo** (buscar, catalogar por tipo, copias con sección y signatura
   propuesta, lista de espera, bajas),
   **Secciones** (código del tejuelo, nombre, planta, lugar y orden; una mudanza se edita una vez y la ven todas
-  sus copias; solo se retira una sección vacía), **Personal** (solo administradores: altas, bajas, roles y
-  contraseñas provisionales), **Socios** (alta, ficha con nivel, préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos**, **Actividades** (programar, duplicar, cancelar con aviso, lista para imprimir,
+  sus copias; solo se retira una sección vacía), **Personal** y **Registro** (solo administradores: altas,
+  bajas, roles, contraseñas provisionales y quién cambió qué), **Socios** (alta, ficha con nivel, préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos**, **Actividades** (programar, duplicar, cancelar con aviso, lista para imprimir,
   apuntar o dar de baja, asistencia «Vino / No vino» y quien viene sin apuntarse, valoraciones y balance por
   categoría), **Fidelidad** (puntos, topes y niveles), **Temporadas** (rutas con sus retos y el recorrido de premios) e
   **Informes** del día. Las bajas piden escribir el código o el carnet para confirmar.

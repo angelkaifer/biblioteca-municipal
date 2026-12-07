@@ -22,6 +22,7 @@ from types import TracebackType
 from typing import Mapping, Protocol, runtime_checkable
 
 from ..dominio.actividades import Actividad, Inscripcion, Valoracion
+from ..dominio.auditoria import ApunteAuditoria, FiltroAuditoria
 from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
 from ..dominio.fidelidad import AjustesFidelidad, MovimientoPuntos
@@ -1148,6 +1149,53 @@ class RepositorioPrivacidad(Protocol):
         ...
 
 
+class RepositorioAuditoria(Protocol):
+    """Registro de auditoría: apuntes de las operaciones que cambian algo."""
+
+    def agregar(self, apunte: ApunteAuditoria) -> None:
+        """Guarda un apunte.
+
+        Args:
+            apunte: Apunte nuevo.
+        """
+        ...
+
+    def listar(self, filtro: FiltroAuditoria, desde: int = 0, limite: int | None = None) -> tuple[ApunteAuditoria, ...]:
+        """Apuntes que cumplen el filtro, el más reciente primero.
+
+        Args:
+            filtro: Qué apuntes.
+            desde: Cuántos saltar.
+            limite: Cuántos como mucho. None = todos.
+
+        Returns:
+            La página.
+        """
+        ...
+
+    def contar(self, filtro: FiltroAuditoria) -> int:
+        """Cuenta los apuntes que cumplen el filtro.
+
+        Args:
+            filtro: Qué apuntes.
+
+        Returns:
+            El número.
+        """
+        ...
+
+    def borrar_anteriores(self, instante: datetime) -> int:
+        """Borra los apuntes de antes de un instante (plazo de conservación).
+
+        Args:
+            instante: Límite: se borran los anteriores.
+
+        Returns:
+            Cuántos se han borrado.
+        """
+        ...
+
+
 @runtime_checkable
 class UnidadDeTrabajo(Protocol):
     """Agrupa los repositorios y guarda los cambios de una operación todos juntos o ninguno.
@@ -1173,6 +1221,7 @@ class UnidadDeTrabajo(Protocol):
     suscripciones_push: RepositorioSuscripcionesPush
     config_avisos: RepositorioConfigAvisos
     privacidad: RepositorioPrivacidad
+    auditoria: RepositorioAuditoria
 
     def __enter__(self) -> UnidadDeTrabajo:
         """Abre la transacción (o se une a la que ya está abierta).

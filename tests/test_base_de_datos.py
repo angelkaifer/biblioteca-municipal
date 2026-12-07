@@ -463,3 +463,30 @@ def test_la_migracion_0012_hace_administradores_a_los_bibliotecarios_que_habia(t
         assert "nombre" not in {col["name"] for col in inspect(c).get_columns("cuentas")}
     motor.dispose()
     command.upgrade(_alembic(url), "head")
+
+
+def test_la_migracion_0013_crea_el_registro_y_su_plazo(tmp_path):
+    url = f.url_vacia(tmp_path)
+    command.upgrade(_alembic(url), "0012")
+    motor = crear_motor(url)
+    with motor.begin() as c:  # Ajustes de privacidad guardados antes de que existiera el plazo del registro.
+        c.execute(text("INSERT INTO ajustes_privacidad (id, meses_anonimizar_baja, meses_historial) VALUES (1, 12, 36)"))
+    motor.dispose()
+
+    command.upgrade(_alembic(url), "head")
+    uow = UnidadDeTrabajoSql(crear_motor(url))
+    assert uow.privacidad.ajustes().meses_auditoria == 24
+    uow.cerrar()
+    uow._motor.dispose()
+    motor = crear_motor(url)
+    with motor.begin() as c:
+        with pytest.raises(IntegrityError):  # La cuenta y su rol van juntos.
+            c.execute(text("INSERT INTO auditoria (instante, metodo, ruta, objeto, estado, cuenta_id) "
+                           "VALUES (CURRENT_TIMESTAMP, 'POST', '/api/v1/socios', '', 201, 1)"))
+    motor.dispose()
+
+    command.downgrade(_alembic(url), "0012")
+    motor = crear_motor(url)
+    assert "auditoria" not in inspect(motor).get_table_names()
+    motor.dispose()
+    command.upgrade(_alembic(url), "head")

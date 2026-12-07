@@ -16,6 +16,7 @@ from sqlalchemy import Select, delete, func, insert, or_, select, update
 
 from ...aplicacion.puertos import CampoBusqueda, FiltroObras
 from ...dominio.actividades import Actividad, Inscripcion, Valoracion
+from ...dominio.auditoria import ApunteAuditoria, FiltroAuditoria
 from ...dominio.cuentas import CodigoAcceso, Cuenta
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
 from ...dominio.entidad import EntidadConId
@@ -1388,3 +1389,44 @@ class RepositorioPrivacidadSql(_RepositorioSql):
             self._ejecutar(update(t.ajustes_privacidad).where(t.ajustes_privacidad.c.id == 1).values(**ahora))
         else:
             self._ejecutar(insert(t.ajustes_privacidad).values(**ahora))
+
+
+# ===================== Auditoría =====================
+class RepositorioAuditoriaSql(_RepositorioSql):
+    """Apuntes de auditoría en la tabla auditoria. Son inmutables: no pasan por el mapa de identidad."""
+
+    TIPO = "auditoria"
+
+    def agregar(self, apunte: ApunteAuditoria) -> None:
+        """Ver RepositorioAuditoria.agregar."""
+        self._ejecutar(insert(t.auditoria).values(**tr.fila_apunte(apunte)))
+
+    @staticmethod
+    def _filtro(consulta: Select, filtro: FiltroAuditoria) -> Select:
+        c = t.auditoria.c
+        if filtro.cuenta_id is not None:
+            consulta = consulta.where(c.cuenta_id == filtro.cuenta_id)
+        if filtro.ruta is not None:
+            consulta = consulta.where(func.lower(c.ruta).contains(filtro.ruta.lower(), autoescape=True))
+        if filtro.desde is not None:
+            consulta = consulta.where(c.instante >= filtro.desde)
+        if filtro.hasta is not None:
+            consulta = consulta.where(c.instante < filtro.hasta)
+        if filtro.solo_hechos:
+            consulta = consulta.where(c.estado.between(200, 299))
+        return consulta
+
+    def listar(self, filtro: FiltroAuditoria, desde: int = 0, limite: int | None = None) -> tuple[ApunteAuditoria, ...]:
+        """Ver RepositorioAuditoria.listar."""
+        consulta = self._filtro(select(t.auditoria), filtro).order_by(t.auditoria.c.id.desc())
+        if desde or limite is not None:
+            consulta = consulta.offset(desde).limit(limite)
+        return tuple(tr.apunte_desde(f) for f in self._ejecutar(consulta).mappings())
+
+    def contar(self, filtro: FiltroAuditoria) -> int:
+        """Ver RepositorioAuditoria.contar."""
+        return self._contar(self._filtro(select(t.auditoria.c.id), filtro))
+
+    def borrar_anteriores(self, instante: datetime) -> int:
+        """Ver RepositorioAuditoria.borrar_anteriores."""
+        return self._ejecutar(delete(t.auditoria).where(t.auditoria.c.instante < instante)).rowcount
