@@ -1,0 +1,5 @@
+# Commits de solo formato que «git blame» debe saltarse (GitHub lo aplica solo).
+# En local: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Aplica ruff format a todo el código
+9048480c0d308e1530259609d64057b76505fe6f
