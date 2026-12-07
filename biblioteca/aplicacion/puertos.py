@@ -40,6 +40,7 @@ from ..dominio.prestamos import Prestamo
 from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
 from ..dominio.socios import Socio
+from ..dominio.temporadas import Sello, Temporada
 
 
 class CampoBusqueda(Enum):
@@ -49,9 +50,6 @@ class CampoBusqueda(Enum):
     AUTOR = "autor"
     MATERIA = "materia"
     TODO = "título, autor o materia"
-
-
-TIPOS_OBRA = ("libro", "revista", "audiovisual")
 
 
 @dataclass(frozen=True)
@@ -564,6 +562,67 @@ class RepositorioFidelidad(Protocol):
         ...
 
 
+class RepositorioTemporadas(Protocol):
+    """Temporadas (con sus rutas, retos y premios) y los sellos ganados."""
+
+    def agregar(self, temporada: Temporada) -> None:
+        """Guarda una temporada nueva y le asigna id.
+
+        Args:
+            temporada: Temporada sin id.
+        """
+        ...
+
+    def obtener(self, id_temporada: int) -> Temporada | None:
+        """Busca una temporada.
+
+        Args:
+            id_temporada: Id.
+
+        Returns:
+            La temporada, o None.
+        """
+        ...
+
+    def todas(self) -> tuple[Temporada, ...]:
+        """Todas las temporadas, de la más reciente a la más antigua.
+
+        Returns:
+            Las temporadas.
+        """
+        ...
+
+    def en_curso(self, fecha: date) -> Temporada | None:
+        """Temporada de ese día, o None.
+
+        Args:
+            fecha: Día.
+
+        Returns:
+            La temporada, o None.
+        """
+        ...
+
+    def agregar_sello(self, sello: Sello) -> None:
+        """Guarda un sello ganado.
+
+        Args:
+            sello: Sello.
+        """
+        ...
+
+    def sellos_de(self, id_socio: int) -> tuple[Sello, ...]:
+        """Sellos de temporada de un socio, del más antiguo al más reciente.
+
+        Args:
+            id_socio: Id del socio.
+
+        Returns:
+            Sus sellos.
+        """
+        ...
+
+
 class RepositorioActividades(Protocol):
     """Actividades, sus inscripciones y sus valoraciones."""
 
@@ -1004,6 +1063,7 @@ class UnidadDeTrabajo(Protocol):
     pagos: RepositorioPagos
     fidelidad: RepositorioFidelidad
     actividades: RepositorioActividades
+    temporadas: RepositorioTemporadas
     cuentas: RepositorioCuentas
     codigos_acceso: RepositorioCodigosAcceso
     notificaciones: RepositorioNotificaciones
