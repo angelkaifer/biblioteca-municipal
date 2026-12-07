@@ -41,9 +41,13 @@ def push():
 
 @pytest.fixture
 def avisos(esc, email, push):
-    servicio = ServicioAvisos(esc.bib._uow, {Canal.EMAIL: email, Canal.PUSH: push},
-                              nombre_biblioteca="Biblioteca del barrio", url_publica=URL + "/",
-                              liberar_caducados=esc.bib.liberar_avisos_caducados)
+    servicio = ServicioAvisos(
+        esc.bib._uow,
+        {Canal.EMAIL: email, Canal.PUSH: push},
+        nombre_biblioteca="Biblioteca del barrio",
+        url_publica=URL + "/",
+        liberar_caducados=esc.bib.liberar_avisos_caducados,
+    )
     servicio.cambiar_ajustes(activo=True, hoy=ACTIVACION)
     return servicio
 
@@ -85,8 +89,10 @@ def test_el_barrido_es_idempotente(avisos, prestado):
     assert len(registro(avisos)) == 1
 
 
-@pytest.mark.parametrize("dia, numero, retraso, multa", [
-    (date(2026, 12, 23), 1, 1, "0,50 €"), (date(2026, 12, 30), 2, 8, "4,00 €"), (date(2027, 1, 6), 3, 15, "7,50 €")])
+@pytest.mark.parametrize(
+    "dia, numero, retraso, multa",
+    [(date(2026, 12, 23), 1, 1, "0,50 €"), (date(2026, 12, 30), 2, 8, "4,00 €"), (date(2027, 1, 6), 3, 15, "7,50 €")],
+)
 def test_avisos_de_retraso(avisos, prestado, email, dia, numero, retraso, multa):
     avisos.barrer(a_las(dia))
     (n,) = registro(avisos)
@@ -103,8 +109,9 @@ def test_la_secuencia_de_retrasos_dia_a_dia(avisos, prestado):
         dia += timedelta(days=1)
     claves = sorted(n.clave for n in registro(avisos) if n.tipo is TipoAviso.RETRASO)
     assert claves == [f"retraso:QJ-0001:1:2026-12-01:{i}:email" for i in (1, 2, 3)]
-    assert [n.creada.date() for n in sorted(registro(avisos), key=lambda n: n.creada)
-            if n.tipo is TipoAviso.RETRASO] == [date(2026, 12, 23), date(2026, 12, 30), date(2027, 1, 6)]
+    assert [
+        n.creada.date() for n in sorted(registro(avisos), key=lambda n: n.creada) if n.tipo is TipoAviso.RETRASO
+    ] == [date(2026, 12, 23), date(2026, 12, 30), date(2027, 1, 6)]
 
 
 def test_no_se_avisa_de_lo_que_ya_pasaba_antes_de_activar(esc, avisos, prestado):
@@ -179,8 +186,10 @@ def test_dia_2_recordatorio_y_dia_3_ultimo_aviso(esc, avisos, apartada, email):
     assert _tipos_del_dia(avisos, date(2026, 12, 7)) == [TipoAviso.ULTIMO_DIA_TURNO]
     avisos.repartir(a_las(date(2026, 12, 7)))
     textos = {m.asunto: m.texto for _, m in email.enviados}
-    assert "Te quedan 2 días para aceptarla, hasta el 07/12/2026 incluido" in textos[
-        "Recuerda: tienes «Don Quijote de la Mancha» apartada para ti"]
+    assert (
+        "Te quedan 2 días para aceptarla, hasta el 07/12/2026 incluido"
+        in textos["Recuerda: tienes «Don Quijote de la Mancha» apartada para ti"]
+    )
     ultimo = textos["ÚLTIMO DÍA: acepta hoy «Don Quijote de la Mancha» o perderás tu turno"]
     assert "HOY, 07/12/2026, ES EL ÚLTIMO DÍA" in ultimo and "PERDERÁS TU TURNO" in ultimo
     # El 8 caduca: la tarea diaria la libera y, sin nadie más en la cola, no hay más avisos.
@@ -358,7 +367,8 @@ def test_volver_a_suscribir_el_mismo_movil_lo_sustituye(esc, avisos):
 # ------------------------------------------------------------ código de acceso y prueba
 def test_codigo_de_acceso_por_email_sin_guardar_el_codigo(esc, avisos, email):
     claro, codigo = ServicioCuentas(esc.bib._uow, f.CifradorFalso()).dar_codigo_acceso(
-        esc.ana, ahora=a_las(date(2026, 12, 6), 14, 30))
+        esc.ana, ahora=a_las(date(2026, 12, 6), 14, 30)
+    )
     anotada = avisos.enviar_codigo(codigo, claro, a_las(date(2026, 12, 6), 14, 31))
     _, mensaje = email.enviados[0]
     assert claro in mensaje.texto and "hasta el 09/12/2026 a las 14:30" in mensaje.texto
@@ -408,7 +418,9 @@ def test_cambiar_plantilla_invalida_no_cambia_nada(avisos):
 
 
 def test_vista_previa_con_datos_de_ejemplo(avisos):
-    mensaje = avisos.vista_previa(TipoAviso.RETRASO, "Vencido: {titulo}", "Hola {nombre}, multa {multa}", "Multa {multa}")
+    mensaje = avisos.vista_previa(
+        TipoAviso.RETRASO, "Vencido: {titulo}", "Hola {nombre}, multa {multa}", "Multa {multa}"
+    )
     assert mensaje.asunto == "Vencido: Don Quijote de la Mancha" and mensaje.texto == "Hola Ana, multa 0,60 €"
 
 
@@ -423,7 +435,6 @@ def test_conservar_borra_el_registro_antiguo(esc, avisos, prestado):
     assert registro(avisos) == ()
 
 
-
 # ------------------------------------------------------------ actividades
 # Club de lectura el viernes 11/12/2026 a las 18:00 con 1 plaza; Ana se apunta el 07/12 y Luis espera.
 @pytest.fixture
@@ -431,8 +442,14 @@ def club(esc):
     from biblioteca.aplicacion.actividades import ServicioActividades
 
     act = ServicioActividades(esc.bib._uow)
-    actividad = act.crear("Club de lectura: Nada", "Club de lectura", a_las(date(2026, 12, 11), 18, 0),
-                          a_las(date(2026, 12, 11), 19, 30), "Sala polivalente", aforo=1)
+    actividad = act.crear(
+        "Club de lectura: Nada",
+        "Club de lectura",
+        a_las(date(2026, 12, 11), 18, 0),
+        a_las(date(2026, 12, 11), 19, 30),
+        "Sala polivalente",
+        aforo=1,
+    )
     act.inscribir(actividad, esc.ana, a_las(date(2026, 12, 7), 10))
     act.inscribir(actividad, esc.luis, a_las(date(2026, 12, 7), 11))
     return act, actividad
@@ -441,7 +458,7 @@ def club(esc):
 def test_inscripcion_confirmada_al_momento(esc, avisos, club, email):
     assert _tipos_del_dia(avisos, date(2026, 12, 7)) == [TipoAviso.ACTIVIDAD_INSCRITO]  # Solo Ana: Luis espera.
     avisos.repartir(a_las(date(2026, 12, 7)))
-    (destino, mensaje), = email.enviados
+    ((destino, mensaje),) = email.enviados
     assert mensaje.asunto == "Inscripción confirmada: Club de lectura: Nada"
     assert "Tienes plaza en «Club de lectura: Nada», el 11/12/2026 a las 18:00, en Sala polivalente." in mensaje.texto
     assert mensaje.enlace.endswith("/mi/#/actividades")

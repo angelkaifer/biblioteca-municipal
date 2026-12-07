@@ -106,8 +106,16 @@ class Notificacion(EntidadConId):
     ESPERAS_MINUTOS = (1, 5, 30, 120)
     MAX_INTENTOS = len(ESPERAS_MINUTOS) + 1
 
-    def __init__(self, socio: Socio, tipo: TipoAviso, canal: Canal, clave: str, datos: Mapping[str, str],
-                 destino: str, creada: datetime) -> None:
+    def __init__(
+        self,
+        socio: Socio,
+        tipo: TipoAviso,
+        canal: Canal,
+        clave: str,
+        datos: Mapping[str, str],
+        destino: str,
+        creada: datetime,
+    ) -> None:
         self._socio = validar_tipo(socio, Socio, "El socio")
         self._tipo = validar_tipo(tipo, TipoAviso, "El tipo de aviso")
         self._canal = validar_tipo(canal, Canal, "El canal")
@@ -123,10 +131,22 @@ class Notificacion(EntidadConId):
         self._id = None
 
     @classmethod
-    def restaurar(cls, socio: Socio, tipo: TipoAviso, canal: Canal, clave: str, datos: Mapping[str, str],
-                  destino: str, creada: datetime, *, estado: EstadoAviso, intentos: int,
-                  proximo_intento: datetime | None, ultimo_error: str | None,
-                  enviada: datetime | None) -> Notificacion:
+    def restaurar(
+        cls,
+        socio: Socio,
+        tipo: TipoAviso,
+        canal: Canal,
+        clave: str,
+        datos: Mapping[str, str],
+        destino: str,
+        creada: datetime,
+        *,
+        estado: EstadoAviso,
+        intentos: int,
+        proximo_intento: datetime | None,
+        ultimo_error: str | None,
+        enviada: datetime | None,
+    ) -> Notificacion:
         """Reconstruye una notificación guardada.
 
         Args:
@@ -227,8 +247,11 @@ class Notificacion(EntidadConId):
         Returns:
             True si hay que intentar enviarla ahora.
         """
-        return (self._estado is EstadoAviso.PENDIENTE and self._proximo_intento is not None
-                and self._proximo_intento <= validar_instante(ahora, "Ahora"))
+        return (
+            self._estado is EstadoAviso.PENDIENTE
+            and self._proximo_intento is not None
+            and self._proximo_intento <= validar_instante(ahora, "Ahora")
+        )
 
     def _exigir_pendiente(self) -> None:
         if self._estado is not EstadoAviso.PENDIENTE:
@@ -300,8 +323,10 @@ class Notificacion(EntidadConId):
         self._proximo_intento = validar_instante(ahora, "Ahora")
 
     def __str__(self) -> str:
-        return (f"{self._prefijo_id()}{self._tipo.etiqueta} a {self._socio.nombre_completo} "
-                f"por {self._canal.value.lower()}: {self._estado.value.lower()}")
+        return (
+            f"{self._prefijo_id()}{self._tipo.etiqueta} a {self._socio.nombre_completo} "
+            f"por {self._canal.value.lower()}: {self._estado.value.lower()}"
+        )
 
 
 def _validar_datos(datos: Mapping[str, str]) -> dict[str, str]:
@@ -386,8 +411,10 @@ class PlantillaAviso(Editable):
         texto = validar_texto(valor, campo, maximo)
         sobran = [h for h in huecos_de(texto) if h not in self._tipo.huecos]
         if sobran:
-            raise ValueError(f"{campo}: {{{sobran[0]}}} no existe en este aviso. "
-                             f"Puedes usar: {', '.join('{' + h + '}' for h in self._tipo.huecos)}")
+            raise ValueError(
+                f"{campo}: {{{sobran[0]}}} no existe en este aviso. "
+                f"Puedes usar: {', '.join('{' + h + '}' for h in self._tipo.huecos)}"
+            )
         return texto
 
     @property
@@ -472,111 +499,113 @@ class PlantillaAviso(Editable):
         return f"Plantilla «{self._tipo.etiqueta}»{'' if self._activa else ' (desactivada)'}"
 
 
-TEXTOS_POR_DEFECTO: Mapping[TipoAviso, tuple[str, str, str]] = MappingProxyType({
-    TipoAviso.VENCE_PRONTO: (
-        "Tu préstamo vence el {fecha_limite}",
-        "Hola, {nombre}:\n\nTe recordamos que «{titulo}» vence el {fecha_limite} (dentro de {dias} días).\n\n"
-        "Si aún lo estás usando, puedes renovarlo desde Mi biblioteca, siempre que nadie lo esté esperando:\n"
-        "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "«{titulo}» vence el {fecha_limite}. Toca para renovarlo.",
-    ),
-    TipoAviso.RETRASO: (
-        "Préstamo vencido: {titulo}",
-        "Hola, {nombre}:\n\n«{titulo}» vencía el {fecha_limite} y lleva {dias_retraso} días de retraso. "
-        "La multa acumulada hasta hoy es de {multa} y sigue creciendo cada día hasta que lo devuelvas.\n\n"
-        "Mientras tanto no puedes llevarte otros préstamos ni renovar. Puedes devolverlo en el mostrador.\n\n"
-        "Un saludo,\n{biblioteca}",
-        "«{titulo}» lleva {dias_retraso} días de retraso. Multa hasta hoy: {multa}.",
-    ),
-    TipoAviso.COPIA_APARTADA: (
-        "Te toca: «{titulo}» te espera",
-        "Hola, {nombre}:\n\nHa quedado libre una copia de «{titulo}» y eres el primero de la lista de espera. "
-        "Te la hemos apartado en el mostrador.\n\nTienes {dias} días para aceptarla, hasta el {fecha_limite} incluido. "
-        "Cuando la aceptes te la guardamos unos días más para que pases a recogerla; el préstamo empieza el día que "
-        "te la lleves.\n\nAcéptala, o dinos que ya no la quieres, en Mi biblioteca:\n{enlace_portal}\n\n"
-        "Si no respondes a tiempo, pasará a la siguiente persona de la lista.\n\nUn saludo,\n{biblioteca}",
-        "Te toca: «{titulo}» te espera. Acéptala antes del {fecha_limite}.",
-    ),
-    TipoAviso.RECORDATORIO_TURNO: (
-        "Recuerda: tienes «{titulo}» apartada para ti",
-        "Hola, {nombre}:\n\nTe recordamos que tienes apartada «{titulo}» y aún no nos has dicho si la quieres. "
-        "Te quedan {dias} días para aceptarla, hasta el {fecha_limite} incluido.\n\n"
-        "Puedes aceptarla o renunciar en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "Te quedan {dias} días para aceptar «{titulo}».",
-    ),
-    TipoAviso.ULTIMO_DIA_TURNO: (
-        "ÚLTIMO DÍA: acepta hoy «{titulo}» o perderás tu turno",
-        "Hola, {nombre}:\n\nHOY, {fecha_limite}, ES EL ÚLTIMO DÍA para aceptar «{titulo}».\n\n"
-        "Si no la aceptas hoy, PERDERÁS TU TURNO: la copia pasará a la siguiente persona de la lista de espera "
-        "y, si la quieres más adelante, tendrás que volver a apuntarte al final.\n\n"
-        "Acéptala ahora en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "ÚLTIMO DÍA: si no aceptas hoy «{titulo}», perderás tu turno.",
-    ),
-    TipoAviso.RECOGER_MANANA: (
-        "Mañana acaba el plazo para recoger «{titulo}»",
-        "Hola, {nombre}:\n\nAceptaste «{titulo}» y te la guardamos en el mostrador hasta mañana, {fecha_limite}. "
-        "Ven con tu carnet a recogerla: si no pasas, pasará a la siguiente persona de la lista.\n\n"
-        "Un saludo,\n{biblioteca}",
-        "Mañana ({fecha_limite}) acaba el plazo para recoger «{titulo}».",
-    ),
-    TipoAviso.CARGO: (
-        "Cargo de {importe} por «{titulo}»",
-        "Hola, {nombre}:\n\nAl devolver «{titulo}» se te ha anotado un cargo de {importe} ({motivo}).\n\n"
-        "Puedes pagarlo en el mostrador. Mientras esté pendiente no podrás llevarte préstamos nuevos ni renovar. "
-        "Tienes el detalle en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "Cargo de {importe} por «{titulo}» ({motivo}).",
-    ),
-    TipoAviso.CODIGO_ACCESO: (
-        "Tu código de acceso a Mi biblioteca",
-        "Hola, {nombre}:\n\nTu código de acceso es: {codigo}\n\nÚsalo con tu número de carnet en {enlace_portal} "
-        "para crear tu cuenta o poner una contraseña nueva. Sirve una sola vez, hasta el {caduca}.\n\n"
-        "Si no lo has pedido tú, avisa en el mostrador.\n\n{biblioteca}",
-        "Tu código de acceso está en tu email.",
-    ),
-    TipoAviso.ACTIVIDAD_INSCRITO: (
-        "Inscripción confirmada: {titulo}",
-        "Hola, {nombre}:\n\nTienes plaza en «{titulo}», el {fecha} a las {hora}, en {lugar}.\n\n"
-        "Si al final no puedes venir, date de baja en Mi biblioteca para que la plaza pase a otra persona:\n"
-        "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "Tienes plaza en «{titulo}», el {fecha} a las {hora}.",
-    ),
-    TipoAviso.PLAZA_ACTIVIDAD: (
-        "Ya tienes plaza en «{titulo}»",
-        "Hola, {nombre}:\n\nSe ha liberado una plaza y era tuya por la lista de espera: ya estás inscrito en "
-        "«{titulo}», el {fecha} a las {hora}, en {lugar}.\n\nSi ya no puedes venir, date de baja en Mi biblioteca "
-        "para que pase a la siguiente persona:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "Ya tienes plaza en «{titulo}», el {fecha} a las {hora}.",
-    ),
-    TipoAviso.ACTIVIDAD_CANCELADA: (
-        "Cancelada: {titulo} ({fecha})",
-        "Hola, {nombre}:\n\nSentimos avisarte de que «{titulo}», prevista el {fecha} a las {hora}, se ha "
-        "cancelado.\n\nMotivo: {motivo}\n\nPuedes ver otras actividades en Mi biblioteca:\n{enlace_portal}\n\n"
-        "Un saludo,\n{biblioteca}",
-        "Se ha cancelado «{titulo}» ({fecha}): {motivo}",
-    ),
-    TipoAviso.RECUERDA_ACTIVIDAD: (
-        "Mañana: {titulo}",
-        "Hola, {nombre}:\n\nTe recordamos que mañana, {fecha}, a las {hora}, tienes «{titulo}» en {lugar}.\n\n"
-        "Si no puedes venir, date de baja en Mi biblioteca para que otra persona aproveche la plaza:\n"
-        "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "Mañana a las {hora}: «{titulo}» en {lugar}.",
-    ),
-    TipoAviso.VALORAR_ACTIVIDAD: (
-        "¿Qué te pareció «{titulo}»?",
-        "Hola, {nombre}:\n\nGracias por venir a «{titulo}» el {fecha}. Nos ayuda mucho saber qué te pareció: "
-        "puedes valorarla con estrellas y, si quieres, dejarnos un comentario (solo lo lee el personal).\n\n"
-        "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
-        "¿Qué te pareció «{titulo}»? Valórala en Mi biblioteca.",
-    ),
-    TipoAviso.BAJA_INACTIVIDAD: (
-        "Tu carnet caducó: el {fecha_baja} se dará de baja",
-        "Hola, {nombre}:\n\nTu carnet de la biblioteca caducó el {caducidad} y no se ha renovado. Para no guardar "
-        "datos que ya no hacen falta, el {fecha_baja} se te dará de baja y, pasado el plazo de conservación, "
-        "se borrarán tus datos personales.\n\nSi quieres seguir siendo socio, renueva el carnet en el mostrador "
-        "antes de esa fecha. Si no, no tienes que hacer nada.\n\nUn saludo,\n{biblioteca}",
-        "Tu carnet caducó: el {fecha_baja} se dará de baja si no lo renuevas.",
-    ),
-})
+TEXTOS_POR_DEFECTO: Mapping[TipoAviso, tuple[str, str, str]] = MappingProxyType(
+    {
+        TipoAviso.VENCE_PRONTO: (
+            "Tu préstamo vence el {fecha_limite}",
+            "Hola, {nombre}:\n\nTe recordamos que «{titulo}» vence el {fecha_limite} (dentro de {dias} días).\n\n"
+            "Si aún lo estás usando, puedes renovarlo desde Mi biblioteca, siempre que nadie lo esté esperando:\n"
+            "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+            "«{titulo}» vence el {fecha_limite}. Toca para renovarlo.",
+        ),
+        TipoAviso.RETRASO: (
+            "Préstamo vencido: {titulo}",
+            "Hola, {nombre}:\n\n«{titulo}» vencía el {fecha_limite} y lleva {dias_retraso} días de retraso. "
+            "La multa acumulada hasta hoy es de {multa} y sigue creciendo cada día hasta que lo devuelvas.\n\n"
+            "Mientras tanto no puedes llevarte otros préstamos ni renovar. Puedes devolverlo en el mostrador.\n\n"
+            "Un saludo,\n{biblioteca}",
+            "«{titulo}» lleva {dias_retraso} días de retraso. Multa hasta hoy: {multa}.",
+        ),
+        TipoAviso.COPIA_APARTADA: (
+            "Te toca: «{titulo}» te espera",
+            "Hola, {nombre}:\n\nHa quedado libre una copia de «{titulo}» y eres el primero de la lista de espera. "
+            "Te la hemos apartado en el mostrador.\n\nTienes {dias} días para aceptarla, hasta el {fecha_limite} incluido. "
+            "Cuando la aceptes te la guardamos unos días más para que pases a recogerla; el préstamo empieza el día que "
+            "te la lleves.\n\nAcéptala, o dinos que ya no la quieres, en Mi biblioteca:\n{enlace_portal}\n\n"
+            "Si no respondes a tiempo, pasará a la siguiente persona de la lista.\n\nUn saludo,\n{biblioteca}",
+            "Te toca: «{titulo}» te espera. Acéptala antes del {fecha_limite}.",
+        ),
+        TipoAviso.RECORDATORIO_TURNO: (
+            "Recuerda: tienes «{titulo}» apartada para ti",
+            "Hola, {nombre}:\n\nTe recordamos que tienes apartada «{titulo}» y aún no nos has dicho si la quieres. "
+            "Te quedan {dias} días para aceptarla, hasta el {fecha_limite} incluido.\n\n"
+            "Puedes aceptarla o renunciar en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+            "Te quedan {dias} días para aceptar «{titulo}».",
+        ),
+        TipoAviso.ULTIMO_DIA_TURNO: (
+            "ÚLTIMO DÍA: acepta hoy «{titulo}» o perderás tu turno",
+            "Hola, {nombre}:\n\nHOY, {fecha_limite}, ES EL ÚLTIMO DÍA para aceptar «{titulo}».\n\n"
+            "Si no la aceptas hoy, PERDERÁS TU TURNO: la copia pasará a la siguiente persona de la lista de espera "
+            "y, si la quieres más adelante, tendrás que volver a apuntarte al final.\n\n"
+            "Acéptala ahora en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+            "ÚLTIMO DÍA: si no aceptas hoy «{titulo}», perderás tu turno.",
+        ),
+        TipoAviso.RECOGER_MANANA: (
+            "Mañana acaba el plazo para recoger «{titulo}»",
+            "Hola, {nombre}:\n\nAceptaste «{titulo}» y te la guardamos en el mostrador hasta mañana, {fecha_limite}. "
+            "Ven con tu carnet a recogerla: si no pasas, pasará a la siguiente persona de la lista.\n\n"
+            "Un saludo,\n{biblioteca}",
+            "Mañana ({fecha_limite}) acaba el plazo para recoger «{titulo}».",
+        ),
+        TipoAviso.CARGO: (
+            "Cargo de {importe} por «{titulo}»",
+            "Hola, {nombre}:\n\nAl devolver «{titulo}» se te ha anotado un cargo de {importe} ({motivo}).\n\n"
+            "Puedes pagarlo en el mostrador. Mientras esté pendiente no podrás llevarte préstamos nuevos ni renovar. "
+            "Tienes el detalle en Mi biblioteca:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+            "Cargo de {importe} por «{titulo}» ({motivo}).",
+        ),
+        TipoAviso.CODIGO_ACCESO: (
+            "Tu código de acceso a Mi biblioteca",
+            "Hola, {nombre}:\n\nTu código de acceso es: {codigo}\n\nÚsalo con tu número de carnet en {enlace_portal} "
+            "para crear tu cuenta o poner una contraseña nueva. Sirve una sola vez, hasta el {caduca}.\n\n"
+            "Si no lo has pedido tú, avisa en el mostrador.\n\n{biblioteca}",
+            "Tu código de acceso está en tu email.",
+        ),
+        TipoAviso.ACTIVIDAD_INSCRITO: (
+            "Inscripción confirmada: {titulo}",
+            "Hola, {nombre}:\n\nTienes plaza en «{titulo}», el {fecha} a las {hora}, en {lugar}.\n\n"
+            "Si al final no puedes venir, date de baja en Mi biblioteca para que la plaza pase a otra persona:\n"
+            "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+            "Tienes plaza en «{titulo}», el {fecha} a las {hora}.",
+        ),
+        TipoAviso.PLAZA_ACTIVIDAD: (
+            "Ya tienes plaza en «{titulo}»",
+            "Hola, {nombre}:\n\nSe ha liberado una plaza y era tuya por la lista de espera: ya estás inscrito en "
+            "«{titulo}», el {fecha} a las {hora}, en {lugar}.\n\nSi ya no puedes venir, date de baja en Mi biblioteca "
+            "para que pase a la siguiente persona:\n{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+            "Ya tienes plaza en «{titulo}», el {fecha} a las {hora}.",
+        ),
+        TipoAviso.ACTIVIDAD_CANCELADA: (
+            "Cancelada: {titulo} ({fecha})",
+            "Hola, {nombre}:\n\nSentimos avisarte de que «{titulo}», prevista el {fecha} a las {hora}, se ha "
+            "cancelado.\n\nMotivo: {motivo}\n\nPuedes ver otras actividades en Mi biblioteca:\n{enlace_portal}\n\n"
+            "Un saludo,\n{biblioteca}",
+            "Se ha cancelado «{titulo}» ({fecha}): {motivo}",
+        ),
+        TipoAviso.RECUERDA_ACTIVIDAD: (
+            "Mañana: {titulo}",
+            "Hola, {nombre}:\n\nTe recordamos que mañana, {fecha}, a las {hora}, tienes «{titulo}» en {lugar}.\n\n"
+            "Si no puedes venir, date de baja en Mi biblioteca para que otra persona aproveche la plaza:\n"
+            "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+            "Mañana a las {hora}: «{titulo}» en {lugar}.",
+        ),
+        TipoAviso.VALORAR_ACTIVIDAD: (
+            "¿Qué te pareció «{titulo}»?",
+            "Hola, {nombre}:\n\nGracias por venir a «{titulo}» el {fecha}. Nos ayuda mucho saber qué te pareció: "
+            "puedes valorarla con estrellas y, si quieres, dejarnos un comentario (solo lo lee el personal).\n\n"
+            "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
+            "¿Qué te pareció «{titulo}»? Valórala en Mi biblioteca.",
+        ),
+        TipoAviso.BAJA_INACTIVIDAD: (
+            "Tu carnet caducó: el {fecha_baja} se dará de baja",
+            "Hola, {nombre}:\n\nTu carnet de la biblioteca caducó el {caducidad} y no se ha renovado. Para no guardar "
+            "datos que ya no hacen falta, el {fecha_baja} se te dará de baja y, pasado el plazo de conservación, "
+            "se borrarán tus datos personales.\n\nSi quieres seguir siendo socio, renueva el carnet en el mostrador "
+            "antes de esa fecha. Si no, no tienes que hacer nada.\n\nUn saludo,\n{biblioteca}",
+            "Tu carnet caducó: el {fecha_baja} se dará de baja si no lo renuevas.",
+        ),
+    }
+)
 
 
 # ============================================================ Ajustes
@@ -591,8 +620,17 @@ class AjustesAvisos(Editable):
         ValueError: Al asignar, si algún valor está fuera de su rango.
     """
 
-    CAMPOS_EDITABLES = frozenset({"hora_envio", "dias_antes_vencimiento", "dias_entre_retrasos",
-                                  "max_avisos_retraso", "avisar_recoger", "pie", "meses_conservar"})
+    CAMPOS_EDITABLES = frozenset(
+        {
+            "hora_envio",
+            "dias_antes_vencimiento",
+            "dias_entre_retrasos",
+            "max_avisos_retraso",
+            "avisar_recoger",
+            "pie",
+            "meses_conservar",
+        }
+    )
 
     def __init__(self) -> None:
         self._activo = False
@@ -607,8 +645,9 @@ class AjustesAvisos(Editable):
         self.meses_conservar = 12
 
     @classmethod
-    def restaurar(cls, *, activo: bool, activo_desde: date | None, ultima_diaria: date | None,
-                  **campos: object) -> AjustesAvisos:
+    def restaurar(
+        cls, *, activo: bool, activo_desde: date | None, ultima_diaria: date | None, **campos: object
+    ) -> AjustesAvisos:
         """Reconstruye los ajustes guardados.
 
         Args:
@@ -815,15 +854,19 @@ class SuscripcionPush(EntidadConId):
         ValueError: Si algún dato está vacío, es muy largo o el endpoint no es https.
     """
 
-    def __init__(self, socio: Socio, endpoint: str, p256dh: str, auth: str, dispositivo: str,
-                 creada: datetime) -> None:
+    def __init__(self, socio: Socio, endpoint: str, p256dh: str, auth: str, dispositivo: str, creada: datetime) -> None:
         self._socio = validar_tipo(socio, Socio, "El socio")
         validar_texto(endpoint, "El endpoint", limites.ENDPOINT_PUSH)
         self._endpoint = validar_patron(endpoint, r"https://\S+", "El endpoint", "https://...")
-        self._p256dh = validar_patron(validar_texto(p256dh, "La clave p256dh", limites.CLAVE_PUSH),
-                                      r"[A-Za-z0-9_\-=]+", "La clave p256dh", "base64url")
-        self._auth = validar_patron(validar_texto(auth, "La clave auth", limites.CLAVE_PUSH),
-                                    r"[A-Za-z0-9_\-=]+", "La clave auth", "base64url")
+        self._p256dh = validar_patron(
+            validar_texto(p256dh, "La clave p256dh", limites.CLAVE_PUSH),
+            r"[A-Za-z0-9_\-=]+",
+            "La clave p256dh",
+            "base64url",
+        )
+        self._auth = validar_patron(
+            validar_texto(auth, "La clave auth", limites.CLAVE_PUSH), r"[A-Za-z0-9_\-=]+", "La clave auth", "base64url"
+        )
         self._dispositivo = validar_texto(dispositivo, "El dispositivo", limites.DISPOSITIVO)
         self._creada = validar_instante(creada, "La creación")
         self._id = None

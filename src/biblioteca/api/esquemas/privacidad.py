@@ -51,10 +51,16 @@ class AjustesPrivacidadSalida(Esquema):
     @classmethod
     def desde(cls, ajustes: AjustesPrivacidad) -> AjustesPrivacidadSalida:
         """Esquema a partir de los ajustes."""
-        return cls(meses_anonimizar_baja=ajustes.meses_anonimizar_baja, meses_historial=ajustes.meses_historial,
-                   anios_carnet_caducado=ajustes.anios_carnet_caducado, texto_informativo=ajustes.texto_informativo,
-                   texto_por_defecto=TEXTO_INFORMATIVO_POR_DEFECTO, contacto_dpd=ajustes.contacto_dpd,
-                   meses_auditoria=ajustes.meses_auditoria, ultima_ejecucion=ajustes.ultima_ejecucion)
+        return cls(
+            meses_anonimizar_baja=ajustes.meses_anonimizar_baja,
+            meses_historial=ajustes.meses_historial,
+            anios_carnet_caducado=ajustes.anios_carnet_caducado,
+            texto_informativo=ajustes.texto_informativo,
+            texto_por_defecto=TEXTO_INFORMATIVO_POR_DEFECTO,
+            contacto_dpd=ajustes.contacto_dpd,
+            meses_auditoria=ajustes.meses_auditoria,
+            ultima_ejecucion=ajustes.ultima_ejecucion,
+        )
 
 
 class AjustesPrivacidadCambio(Esquema):
@@ -98,15 +104,23 @@ class PrivacidadSalida(Esquema):
     @classmethod
     def desde(cls, estado: EstadoPrivacidad) -> PrivacidadSalida:
         """Esquema a partir del estado."""
-        def fila(s: Any) -> SocioAnonimizado:
-            return SocioAnonimizado(id=s.id, nombre_completo=s.nombre_completo, baja_el=s.baja_el,
-                                    anonimizado_el=s.anonimizado_el, deuda=s.tiene_multas)
 
-        return cls(ajustes=AjustesPrivacidadSalida.desde(estado.ajustes),
-                   anonimizados_recientes=[fila(s) for s in estado.anonimizados_recientes],
-                   pendientes=[fila(s) for s in estado.pendientes],
-                   sin_tutor=[SocioResumen.desde(s) for s in estado.sin_tutor],
-                   meses_notificaciones=estado.meses_notificaciones)
+        def fila(s: Any) -> SocioAnonimizado:
+            return SocioAnonimizado(
+                id=s.id,
+                nombre_completo=s.nombre_completo,
+                baja_el=s.baja_el,
+                anonimizado_el=s.anonimizado_el,
+                deuda=s.tiene_multas,
+            )
+
+        return cls(
+            ajustes=AjustesPrivacidadSalida.desde(estado.ajustes),
+            anonimizados_recientes=[fila(s) for s in estado.anonimizados_recientes],
+            pendientes=[fila(s) for s in estado.pendientes],
+            sin_tutor=[SocioResumen.desde(s) for s in estado.sin_tutor],
+            meses_notificaciones=estado.meses_notificaciones,
+        )
 
 
 class ResultadoPlazosSalida(Esquema):
@@ -123,10 +137,15 @@ class ResultadoPlazosSalida(Esquema):
     @classmethod
     def desde(cls, resultado: ResultadoPlazos) -> ResultadoPlazosSalida:
         """Esquema a partir del resultado."""
-        return cls(fecha=resultado.fecha, bajas_por_caducidad=resultado.bajas_por_caducidad,
-                   anonimizados=resultado.anonimizados, con_deuda=resultado.con_deuda,
-                   prestamos_desligados=resultado.prestamos_desligados, codigos_borrados=resultado.codigos_borrados,
-                   apuntes_borrados=resultado.apuntes_borrados)
+        return cls(
+            fecha=resultado.fecha,
+            bajas_por_caducidad=resultado.bajas_por_caducidad,
+            anonimizados=resultado.anonimizados,
+            con_deuda=resultado.con_deuda,
+            prestamos_desligados=resultado.prestamos_desligados,
+            codigos_borrados=resultado.codigos_borrados,
+            apuntes_borrados=resultado.apuntes_borrados,
+        )
 
 
 class AnonimizarEntrada(Esquema):

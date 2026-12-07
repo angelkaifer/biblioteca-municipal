@@ -33,8 +33,9 @@ class NivelEntrada(Esquema):
 
     def a_dominio(self) -> NivelFidelidad:
         """Nivel del dominio."""
-        return NivelFidelidad(self.nombre, self.desde,
-                              Beneficios(self.prestamos_extra, self.renovaciones_extra, self.dias_extra_recoger))
+        return NivelFidelidad(
+            self.nombre, self.desde, Beneficios(self.prestamos_extra, self.renovaciones_extra, self.dias_extra_recoger)
+        )
 
 
 class NivelSalida(NivelEntrada):
@@ -46,9 +47,14 @@ class NivelSalida(NivelEntrada):
     def desde_nivel(cls, nivel: NivelFidelidad) -> NivelSalida:
         """Construye la salida de un nivel."""
         b = nivel.beneficios
-        return cls(nombre=nivel.nombre, desde=nivel.desde, prestamos_extra=b.prestamos_extra,
-                   renovaciones_extra=b.renovaciones_extra, dias_extra_recoger=b.dias_extra_recoger,
-                   beneficios=list(b.textos()))
+        return cls(
+            nombre=nivel.nombre,
+            desde=nivel.desde,
+            prestamos_extra=b.prestamos_extra,
+            renovaciones_extra=b.renovaciones_extra,
+            dias_extra_recoger=b.dias_extra_recoger,
+            beneficios=list(b.textos()),
+        )
 
 
 class AjustesFidelidadSalida(Esquema):
@@ -67,11 +73,17 @@ class AjustesFidelidadSalida(Esquema):
     @classmethod
     def desde(cls, ajustes: AjustesFidelidad) -> AjustesFidelidadSalida:
         """Construye la salida de las reglas."""
-        return cls(puntos_por_anio=ajustes.puntos_por_anio, tope_anios=ajustes.tope_anios,
-                   puntos_devolucion=ajustes.puntos_devolucion, puntos_reserva=ajustes.puntos_reserva,
-                   puntos_valoracion=ajustes.puntos_valoracion, tope_semanal=ajustes.tope_semanal, meses_uso=ajustes.meses_uso,
-                   anios_por_sello=ajustes.anios_por_sello,
-                   niveles=[NivelSalida.desde_nivel(n) for n in ajustes.niveles])
+        return cls(
+            puntos_por_anio=ajustes.puntos_por_anio,
+            tope_anios=ajustes.tope_anios,
+            puntos_devolucion=ajustes.puntos_devolucion,
+            puntos_reserva=ajustes.puntos_reserva,
+            puntos_valoracion=ajustes.puntos_valoracion,
+            tope_semanal=ajustes.tope_semanal,
+            meses_uso=ajustes.meses_uso,
+            anios_por_sello=ajustes.anios_por_sello,
+            niveles=[NivelSalida.desde_nivel(n) for n in ajustes.niveles],
+        )
 
 
 class AjustesFidelidadCambio(Esquema):
@@ -106,8 +118,9 @@ class MovimientoSalida(Esquema):
     @classmethod
     def desde(cls, movimiento: MovimientoPuntos) -> MovimientoSalida:
         """Construye la salida de un apunte."""
-        return cls(fecha=movimiento.fecha, motivo=movimiento.motivo.name, detalle=movimiento.detalle,
-                   puntos=movimiento.puntos)
+        return cls(
+            fecha=movimiento.fecha, motivo=movimiento.motivo.name, detalle=movimiento.detalle, puntos=movimiento.puntos
+        )
 
 
 class PuntuacionSalida(Esquema):
@@ -123,14 +136,24 @@ class PuntuacionSalida(Esquema):
     siguiente: NivelSalida | None = Field(description="Nivel siguiente; vacío si está en el más alto")
     faltan: int | None = Field(description="Puntos que faltan para el siguiente nivel")
     sellos: list[int] = Field(description="Años de antigüedad con sello ganado, p. ej. [5, 10]")
-    movimientos: list[MovimientoSalida] = Field(description="Apuntes del periodo de uso, del más reciente al más antiguo")
+    movimientos: list[MovimientoSalida] = Field(
+        description="Apuntes del periodo de uso, del más reciente al más antiguo"
+    )
 
     @classmethod
     def desde(cls, puntuacion: Puntuacion, movimientos: tuple[MovimientoPuntos, ...]) -> PuntuacionSalida:
         """Construye la salida de una puntuación."""
         p = puntuacion
-        return cls(fecha=p.fecha, anios=p.anios, puntos_antiguedad=p.puntos_antiguedad, puntos_uso=p.puntos_uso,
-                   total=p.total, uso_desde=p.uso_desde, nivel=NivelSalida.desde_nivel(p.nivel),
-                   siguiente=None if p.siguiente is None else NivelSalida.desde_nivel(p.siguiente),
-                   faltan=p.faltan, sellos=list(p.sellos),
-                   movimientos=[MovimientoSalida.desde(m) for m in reversed(movimientos)])
+        return cls(
+            fecha=p.fecha,
+            anios=p.anios,
+            puntos_antiguedad=p.puntos_antiguedad,
+            puntos_uso=p.puntos_uso,
+            total=p.total,
+            uso_desde=p.uso_desde,
+            nivel=NivelSalida.desde_nivel(p.nivel),
+            siguiente=None if p.siguiente is None else NivelSalida.desde_nivel(p.siguiente),
+            faltan=p.faltan,
+            sellos=list(p.sellos),
+            movimientos=[MovimientoSalida.desde(m) for m in reversed(movimientos)],
+        )

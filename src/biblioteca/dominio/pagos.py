@@ -45,4 +45,6 @@ class Pago:
         Returns:
             Texto "fecha · socio · importe · concepto".
         """
-        return f"{self.fecha:%d/%m/%Y} · {self.socio.nombre_completo} · {formatear_euros(self.importe)} · {self.concepto}"
+        return (
+            f"{self.fecha:%d/%m/%Y} · {self.socio.nombre_completo} · {formatear_euros(self.importe)} · {self.concepto}"
+        )

@@ -5,7 +5,7 @@
 ## Cómo se ha probado
 
 - [ ] `python -m pytest -q` (y `--almacen sqlite` / `--almacen postgres` si toca la base de datos)
-- [ ] `uv run pre-commit run --all-files`
+- [ ] `uv run pre-commit run --all-files` (ruff, formato y ficheros)
 - [ ] Pruebas de navegador si cambia la interfaz web
 
 ## Revisión

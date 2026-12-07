@@ -15,8 +15,10 @@ from ...dominio.prestamos import Prestamo
 from ...dominio.reservas import MAX_DIAS_PLAZO, AjustesReservas, AvisoReserva
 from .comunes import Dinero, Esquema, nombres
 
-DESCRIPCION_FECHA = ("Solo para operaciones hechas sin conexión con el servidor: su día real (hasta "
-                     f"{DIAS_SIN_CONEXION} días atrás). Sin ella, hoy en Madrid.")
+DESCRIPCION_FECHA = (
+    "Solo para operaciones hechas sin conexión con el servidor: su día real (hasta "
+    f"{DIAS_SIN_CONEXION} días atrás). Sin ella, hoy en Madrid."
+)
 
 
 class PrestamoCrear(Esquema):
@@ -53,7 +55,8 @@ class PrestamoSalida(Esquema):
     estado_al_devolver: nombres(EstadoFisico) | None  # type: ignore[valid-type]
     cargo: Dinero | None = Field(description="Multa o reposición cobrada al devolver")
     motivo_no_renovar: str | None = Field(
-        None, description="Solo en los listados del socio: por qué no se puede renovar ahora (vacío = se puede)")
+        None, description="Solo en los listados del socio: por qué no se puede renovar ahora (vacío = se puede)"
+    )
 
     @classmethod
     def desde(cls, prestamo: Prestamo, motivo_no_renovar: str | None = None) -> PrestamoSalida:
@@ -67,11 +70,20 @@ class PrestamoSalida(Esquema):
             La salida.
         """
         estado = prestamo.estado_al_devolver
-        return cls(codigo_barras=prestamo.ejemplar.codigo_barras, obra_id=prestamo.obra.id,
-                   titulo=prestamo.obra.titulo, socio_id=prestamo.socio.id, fecha_salida=prestamo.fecha_salida,
-                   fecha_limite=prestamo.fecha_limite, renovaciones=prestamo.renovaciones, desde_lista=prestamo.desde_lista,
-                   fecha_devolucion=prestamo.fecha_devolucion, estado_al_devolver=None if estado is None else estado.name,
-                   cargo=prestamo.multa, motivo_no_renovar=motivo_no_renovar)
+        return cls(
+            codigo_barras=prestamo.ejemplar.codigo_barras,
+            obra_id=prestamo.obra.id,
+            titulo=prestamo.obra.titulo,
+            socio_id=prestamo.socio.id,
+            fecha_salida=prestamo.fecha_salida,
+            fecha_limite=prestamo.fecha_limite,
+            renovaciones=prestamo.renovaciones,
+            desde_lista=prestamo.desde_lista,
+            fecha_devolucion=prestamo.fecha_devolucion,
+            estado_al_devolver=None if estado is None else estado.name,
+            cargo=prestamo.multa,
+            motivo_no_renovar=motivo_no_renovar,
+        )
 
 
 class PrestadoSalida(PrestamoSalida):
@@ -83,8 +95,11 @@ class PrestadoSalida(PrestamoSalida):
     @classmethod
     def desde(cls, prestamo: Prestamo) -> PrestadoSalida:
         """Construye la línea del informe."""
-        return cls(**PrestamoSalida.desde(prestamo).model_dump(), socio_nombre=prestamo.socio.nombre_completo,
-                   dias_retraso=prestamo.retraso())
+        return cls(
+            **PrestamoSalida.desde(prestamo).model_dump(),
+            socio_nombre=prestamo.socio.nombre_completo,
+            dias_retraso=prestamo.retraso(),
+        )
 
 
 class ReservaCrear(Esquema):
@@ -128,11 +143,19 @@ class AvisoSalida(Esquema):
         Returns:
             El esquema.
         """
-        return cls(codigo_barras=aviso.ejemplar.codigo_barras, obra_id=aviso.ejemplar.obra.id,
-                   titulo=aviso.ejemplar.obra.titulo, socio_id=aviso.socio.id,
-                   socio_nombre=aviso.socio.nombre_completo, fecha=aviso.fecha,
-                   estado="ACEPTADO" if aviso.aceptado else "POR_DECIDIR", aceptado_el=aviso.aceptado_el,
-                   fecha_limite=aviso.fecha_limite, dias_restantes=aviso.dias_restantes(), impedimento=impedimento)
+        return cls(
+            codigo_barras=aviso.ejemplar.codigo_barras,
+            obra_id=aviso.ejemplar.obra.id,
+            titulo=aviso.ejemplar.obra.titulo,
+            socio_id=aviso.socio.id,
+            socio_nombre=aviso.socio.nombre_completo,
+            fecha=aviso.fecha,
+            estado="ACEPTADO" if aviso.aceptado else "POR_DECIDIR",
+            aceptado_el=aviso.aceptado_el,
+            fecha_limite=aviso.fecha_limite,
+            dias_restantes=aviso.dias_restantes(),
+            impedimento=impedimento,
+        )
 
 
 class PlazosReservaSalida(Esquema):

@@ -15,8 +15,13 @@ from biblioteca.dominio.notificaciones import Canal, SuscripcionPush
 from biblioteca.infraestructura import canales
 from biblioteca.infraestructura.canales import CanalConsola, CanalEmailSmtp, CanalPush, SeguridadSmtp
 
-MENSAJE = Mensaje("Tu préstamo vence el 22/12/2026", "Hola, Ana <script>:\n\nVence pronto.\nUn saludo",
-                  "Vence pronto", "https://biblioteca.ejemplo.es/mi/#/prestamos", "Biblioteca del barrio")
+MENSAJE = Mensaje(
+    "Tu préstamo vence el 22/12/2026",
+    "Hola, Ana <script>:\n\nVence pronto.\nUn saludo",
+    "Vence pronto",
+    "https://biblioteca.ejemplo.es/mi/#/prestamos",
+    "Biblioteca del barrio",
+)
 
 
 class ServidorFalso:
@@ -26,7 +31,13 @@ class ServidorFalso:
     error: Exception | None = None
 
     def __init__(self, host, puerto, timeout=None, context=None):
-        self.host, self.puerto, self.cifrado, self.login_con, self.enviados = host, puerto, context is not None, None, []
+        self.host, self.puerto, self.cifrado, self.login_con, self.enviados = (
+            host,
+            puerto,
+            context is not None,
+            None,
+            [],
+        )
         ServidorFalso.ultimo = self
 
     def __enter__(self):
@@ -56,8 +67,14 @@ def servidor(monkeypatch):
 
 
 def smtp(**cambios):
-    datos = {"host": "smtp.ejemplo.es", "puerto": 587, "seguridad": SeguridadSmtp.STARTTLS,
-             "remitente": "avisos@biblioteca.ejemplo.es", "usuario": "avisos", "clave": "secreta"} | cambios
+    datos = {
+        "host": "smtp.ejemplo.es",
+        "puerto": 587,
+        "seguridad": SeguridadSmtp.STARTTLS,
+        "remitente": "avisos@biblioteca.ejemplo.es",
+        "usuario": "avisos",
+        "clave": "secreta",
+    } | cambios
     return CanalEmailSmtp(**datos)
 
 
@@ -77,7 +94,8 @@ def test_email_con_starttls_y_login(servidor):
 
 def test_mailpit_sin_cifrado_ni_login(servidor):
     smtp(host="mailpit", puerto=1025, seguridad=SeguridadSmtp.NINGUNA, usuario=None, clave=None).enviar(
-        "ana@ejemplo.es", MENSAJE)
+        "ana@ejemplo.es", MENSAJE
+    )
     assert not servidor.ultimo.cifrado and servidor.ultimo.login_con is None
 
 
@@ -88,14 +106,17 @@ def test_no_se_admite_contrasena_sin_cifrado():
         smtp(clave=None)
 
 
-@pytest.mark.parametrize("error, definitivo, texto", [
-    (smtplib.SMTPRecipientsRefused({"ana@ejemplo.es": (550, b"No such user")}), True, "rechaza la dirección (550"),
-    (smtplib.SMTPRecipientsRefused({"ana@ejemplo.es": (450, b"Mailbox busy")}), False, "(450"),
-    (smtplib.SMTPAuthenticationError(535, b"Bad credentials"), False, "contraseña SMTP incorrectos"),
-    (smtplib.SMTPDataError(554, b"Spam"), True, "respondió 554 Spam"),
-    (smtplib.SMTPDataError(421, b"Try later"), False, "respondió 421"),
-    (TimeoutError(), False, "TimeoutError"),
-])
+@pytest.mark.parametrize(
+    "error, definitivo, texto",
+    [
+        (smtplib.SMTPRecipientsRefused({"ana@ejemplo.es": (550, b"No such user")}), True, "rechaza la dirección (550"),
+        (smtplib.SMTPRecipientsRefused({"ana@ejemplo.es": (450, b"Mailbox busy")}), False, "(450"),
+        (smtplib.SMTPAuthenticationError(535, b"Bad credentials"), False, "contraseña SMTP incorrectos"),
+        (smtplib.SMTPDataError(554, b"Spam"), True, "respondió 554 Spam"),
+        (smtplib.SMTPDataError(421, b"Try later"), False, "respondió 421"),
+        (TimeoutError(), False, "TimeoutError"),
+    ],
+)
 def test_errores_smtp(servidor, error, definitivo, texto):
     servidor.error = error
     with pytest.raises(ErrorEnvio, match=texto.replace("(", r"\(")) as capturado:
@@ -107,8 +128,9 @@ def test_errores_smtp(servidor, error, definitivo, texto):
 # ------------------------------------------------------------ Push
 @pytest.fixture
 def suscripcion():
-    return SuscripcionPush(f.socio(), "https://push.ejemplo.es/abc", "BNcR", "c2Vj", "Android",
-                           datetime(2026, 12, 1, tzinfo=timezone.utc))
+    return SuscripcionPush(
+        f.socio(), "https://push.ejemplo.es/abc", "BNcR", "c2Vj", "Android", datetime(2026, 12, 1, tzinfo=timezone.utc)
+    )
 
 
 def test_push_envia_titulo_texto_y_enlace(monkeypatch, suscripcion):
@@ -124,12 +146,21 @@ def test_push_envia_titulo_texto_y_enlace(monkeypatch, suscripcion):
 def _falla_con(estado):
     def webpush(info, **kw):
         raise WebPushException("fallo", response=SimpleNamespace(status_code=estado) if estado else None)
+
     return webpush
 
 
-@pytest.mark.parametrize("estado, error, definitivo", [
-    (410, SuscripcionCaducada, True), (404, SuscripcionCaducada, True), (400, ErrorEnvio, True),
-    (429, ErrorEnvio, False), (503, ErrorEnvio, False), (None, ErrorEnvio, False)])
+@pytest.mark.parametrize(
+    "estado, error, definitivo",
+    [
+        (410, SuscripcionCaducada, True),
+        (404, SuscripcionCaducada, True),
+        (400, ErrorEnvio, True),
+        (429, ErrorEnvio, False),
+        (503, ErrorEnvio, False),
+        (None, ErrorEnvio, False),
+    ],
+)
 def test_errores_push(monkeypatch, suscripcion, estado, error, definitivo):
     monkeypatch.setattr(canales, "webpush", _falla_con(estado))
     with pytest.raises(error) as capturado:

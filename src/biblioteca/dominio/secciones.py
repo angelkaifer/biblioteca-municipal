@@ -35,8 +35,12 @@ class Seccion(Editable):
     def __init__(self, codigo: str, nombre: str, planta: str, lugar: str | None = None, orden: int = 0) -> None:
         # El código es la identidad: no cambia porque habría que reetiquetar todas las copias.
         texto = validar_texto(codigo, "El código de sección").upper()
-        self._codigo = validar_patron(texto, rf"[A-Z0-9]{{1,{limites.CODIGO_SECCION}}}", "El código de sección",
-                                      f"de 1 a {limites.CODIGO_SECCION} letras sin tildes o cifras")
+        self._codigo = validar_patron(
+            texto,
+            rf"[A-Z0-9]{{1,{limites.CODIGO_SECCION}}}",
+            "El código de sección",
+            f"de 1 a {limites.CODIGO_SECCION} letras sin tildes o cifras",
+        )
         self.nombre = nombre
         self.planta = planta
         self.lugar = lugar

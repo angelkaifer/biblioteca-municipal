@@ -12,14 +12,15 @@ Revises: 0002
   por un código válido va a la sección SIN con la ubicación entera como signatura.
 - Vuelta atrás: junta otra vez la ubicación y borra la tabla secciones.
 """
+
 import re
 from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = '0003'
-down_revision: Union[str, Sequence[str], None] = '0002'
+revision: str = "0003"
+down_revision: Union[str, Sequence[str], None] = "0002"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -50,59 +51,88 @@ def partir(ubicacion: str) -> tuple[str, str]:
 
 def upgrade() -> None:
     """Crea secciones, reparte las ubicaciones existentes y quita la columna ubicacion."""
-    op.create_table('secciones',
-    sa.Column('codigo', sa.String(length=5), nullable=False),
-    sa.Column('nombre', sa.String(length=60), nullable=False),
-    sa.Column('planta', sa.String(length=20), nullable=False),
-    sa.Column('lugar', sa.String(length=80), nullable=True),
-    sa.Column('orden', sa.Integer(), nullable=False),
-    sa.Column('activa', sa.Boolean(create_constraint=True, name='activa'), nullable=False),
-    sa.CheckConstraint("codigo = upper(codigo) AND codigo NOT LIKE '% %' AND length(codigo) >= 1",
-                       name=op.f('ck_secciones_codigo')),
-    sa.CheckConstraint('orden >= 0', name=op.f('ck_secciones_orden')),
-    sa.PrimaryKeyConstraint('codigo', name=op.f('pk_secciones'))
+    op.create_table(
+        "secciones",
+        sa.Column("codigo", sa.String(length=5), nullable=False),
+        sa.Column("nombre", sa.String(length=60), nullable=False),
+        sa.Column("planta", sa.String(length=20), nullable=False),
+        sa.Column("lugar", sa.String(length=80), nullable=True),
+        sa.Column("orden", sa.Integer(), nullable=False),
+        sa.Column("activa", sa.Boolean(create_constraint=True, name="activa"), nullable=False),
+        sa.CheckConstraint(
+            "codigo = upper(codigo) AND codigo NOT LIKE '% %' AND length(codigo) >= 1", name=op.f("ck_secciones_codigo")
+        ),
+        sa.CheckConstraint("orden >= 0", name=op.f("ck_secciones_orden")),
+        sa.PrimaryKeyConstraint("codigo", name=op.f("pk_secciones")),
     )
-    with op.batch_alter_table('ejemplares', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('seccion_codigo', sa.String(length=5), nullable=True))
-        batch_op.add_column(sa.Column('signatura', sa.String(length=24), nullable=True))
+    with op.batch_alter_table("ejemplares", schema=None) as batch_op:
+        batch_op.add_column(sa.Column("seccion_codigo", sa.String(length=5), nullable=True))
+        batch_op.add_column(sa.Column("signatura", sa.String(length=24), nullable=True))
 
     conexion = op.get_bind()
-    ejemplares = sa.table('ejemplares', sa.column('codigo_barras'), sa.column('ubicacion'),
-                          sa.column('seccion_codigo'), sa.column('signatura'))
-    secciones = sa.table('secciones', sa.column('codigo'), sa.column('nombre'), sa.column('planta'),
-                         sa.column('lugar'), sa.column('orden'), sa.column('activa'))
+    ejemplares = sa.table(
+        "ejemplares",
+        sa.column("codigo_barras"),
+        sa.column("ubicacion"),
+        sa.column("seccion_codigo"),
+        sa.column("signatura"),
+    )
+    secciones = sa.table(
+        "secciones",
+        sa.column("codigo"),
+        sa.column("nombre"),
+        sa.column("planta"),
+        sa.column("lugar"),
+        sa.column("orden"),
+        sa.column("activa"),
+    )
     codigos: dict[str, str] = {}
     for codigo_barras, ubicacion in conexion.execute(sa.select(ejemplares.c.codigo_barras, ejemplares.c.ubicacion)):
         codigo, signatura = partir(ubicacion)
         codigos.setdefault(codigo, SIN_SECCION[1] if codigo == SIN_SECCION[0] else codigo)
-        conexion.execute(sa.update(ejemplares).where(ejemplares.c.codigo_barras == codigo_barras)
-                         .values(seccion_codigo=codigo, signatura=signatura))
+        conexion.execute(
+            sa.update(ejemplares)
+            .where(ejemplares.c.codigo_barras == codigo_barras)
+            .values(seccion_codigo=codigo, signatura=signatura)
+        )
     if codigos:
-        op.bulk_insert(secciones, [
-            {"codigo": c, "nombre": nombre, "planta": PLANTA_PENDIENTE, "lugar": None, "orden": i * 10, "activa": True}
-            for i, (c, nombre) in enumerate(sorted(codigos.items()))
-        ])
+        op.bulk_insert(
+            secciones,
+            [
+                {
+                    "codigo": c,
+                    "nombre": nombre,
+                    "planta": PLANTA_PENDIENTE,
+                    "lugar": None,
+                    "orden": i * 10,
+                    "activa": True,
+                }
+                for i, (c, nombre) in enumerate(sorted(codigos.items()))
+            ],
+        )
 
-    with op.batch_alter_table('ejemplares', schema=None) as batch_op:
-        batch_op.alter_column('seccion_codigo', existing_type=sa.String(length=5), nullable=False)
-        batch_op.alter_column('signatura', existing_type=sa.String(length=24), nullable=False)
-        batch_op.create_index(batch_op.f('ix_ejemplares_seccion_codigo'), ['seccion_codigo'], unique=False)
-        batch_op.create_foreign_key(batch_op.f('fk_ejemplares_seccion_codigo_secciones'), 'secciones',
-                                    ['seccion_codigo'], ['codigo'])
-        batch_op.drop_column('ubicacion')
+    with op.batch_alter_table("ejemplares", schema=None) as batch_op:
+        batch_op.alter_column("seccion_codigo", existing_type=sa.String(length=5), nullable=False)
+        batch_op.alter_column("signatura", existing_type=sa.String(length=24), nullable=False)
+        batch_op.create_index(batch_op.f("ix_ejemplares_seccion_codigo"), ["seccion_codigo"], unique=False)
+        batch_op.create_foreign_key(
+            batch_op.f("fk_ejemplares_seccion_codigo_secciones"), "secciones", ["seccion_codigo"], ["codigo"]
+        )
+        batch_op.drop_column("ubicacion")
 
 
 def downgrade() -> None:
     """Vuelve a juntar la ubicación ("N" + "CER qui" -> "N CER qui") y borra las secciones."""
-    with op.batch_alter_table('ejemplares', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('ubicacion', sa.String(length=60), nullable=True))
-    ejemplares = sa.table('ejemplares', sa.column('ubicacion'), sa.column('seccion_codigo'), sa.column('signatura'))
-    op.execute(sa.update(ejemplares).values(
-        ubicacion=ejemplares.c.seccion_codigo + sa.literal(" ") + ejemplares.c.signatura))
-    with op.batch_alter_table('ejemplares', schema=None) as batch_op:
-        batch_op.alter_column('ubicacion', existing_type=sa.String(length=60), nullable=False)
-        batch_op.drop_constraint(batch_op.f('fk_ejemplares_seccion_codigo_secciones'), type_='foreignkey')
-        batch_op.drop_index(batch_op.f('ix_ejemplares_seccion_codigo'))
-        batch_op.drop_column('signatura')
-        batch_op.drop_column('seccion_codigo')
-    op.drop_table('secciones')
+    with op.batch_alter_table("ejemplares", schema=None) as batch_op:
+        batch_op.add_column(sa.Column("ubicacion", sa.String(length=60), nullable=True))
+    ejemplares = sa.table("ejemplares", sa.column("ubicacion"), sa.column("seccion_codigo"), sa.column("signatura"))
+    op.execute(
+        sa.update(ejemplares).values(ubicacion=ejemplares.c.seccion_codigo + sa.literal(" ") + ejemplares.c.signatura)
+    )
+    with op.batch_alter_table("ejemplares", schema=None) as batch_op:
+        batch_op.alter_column("ubicacion", existing_type=sa.String(length=60), nullable=False)
+        batch_op.drop_constraint(batch_op.f("fk_ejemplares_seccion_codigo_secciones"), type_="foreignkey")
+        batch_op.drop_index(batch_op.f("ix_ejemplares_seccion_codigo"))
+        batch_op.drop_column("signatura")
+        batch_op.drop_column("seccion_codigo")
+    op.drop_table("secciones")

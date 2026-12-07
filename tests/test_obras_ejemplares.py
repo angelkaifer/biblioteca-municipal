@@ -119,7 +119,9 @@ def test_libro_datos_invalidos(datos, error):
         f.libro(**datos)
 
 
-@pytest.mark.parametrize(("titulo", "anio", "error"), [("", 2000, ValueError), ("X", 1200, ValueError), ("X", True, TypeError)])
+@pytest.mark.parametrize(
+    ("titulo", "anio", "error"), [("", 2000, ValueError), ("X", 1200, ValueError), ("X", True, TypeError)]
+)
 def test_titulo_y_anio(titulo, anio, error):
     with pytest.raises(error):
         f.libro(titulo, anio)
@@ -148,8 +150,10 @@ def test_audiovisual():
     assert f.libro().edad_minima == 0  # Las demás obras no tienen restricción.
 
 
-@pytest.mark.parametrize(("datos", "error"), [({"edad_minima": 10}, ValueError), ({"formato": "DVD"}, TypeError),
-                                              ({"duracion_min": 0}, ValueError)])
+@pytest.mark.parametrize(
+    ("datos", "error"),
+    [({"edad_minima": 10}, ValueError), ({"formato": "DVD"}, TypeError), ({"duracion_min": 0}, ValueError)],
+)
 def test_audiovisual_invalido(datos, error):
     with pytest.raises(error):
         f.audiovisual(**datos)

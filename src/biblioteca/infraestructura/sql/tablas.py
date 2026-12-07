@@ -53,13 +53,15 @@ from ...dominio.socios import EstadoSocio, TipoSocio
 from ...dominio.temporadas import TipoReto
 
 # Nombres fijos para restricciones e índices: Alembic los necesita para poder cambiarlos.
-metadata = MetaData(naming_convention={
-    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
-    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
-    "ck": "ck_%(table_name)s_%(constraint_name)s",
-    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
-    "pk": "pk_%(table_name)s",
-})
+metadata = MetaData(
+    naming_convention={
+        "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+        "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+        "ck": "ck_%(table_name)s_%(constraint_name)s",
+        "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        "pk": "pk_%(table_name)s",
+    }
+)
 
 EDADES = (0, 7, 12, 16, 18)
 
@@ -92,7 +94,8 @@ def _obra_id(**extra: object) -> Column:
 
 # ===================== Catálogo =====================
 obras = Table(
-    "obras", metadata,
+    "obras",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("tipo", String(15), nullable=False),
     Column("titulo", String(limites.TITULO), nullable=False),
@@ -106,7 +109,8 @@ obras = Table(
 )
 
 libros = Table(
-    "libros", metadata,
+    "libros",
+    metadata,
     _obra_id(primary_key=True),
     Column("isbn", String(13), nullable=False, unique=True),
     Column("paginas", Integer, nullable=False),
@@ -116,7 +120,8 @@ libros = Table(
 )
 
 revistas = Table(
-    "revistas", metadata,
+    "revistas",
+    metadata,
     _obra_id(primary_key=True),
     Column("issn", String(8), nullable=False),
     Column("numero", Integer, nullable=False),
@@ -126,7 +131,8 @@ revistas = Table(
 )
 
 audiovisuales = Table(
-    "audiovisuales", metadata,
+    "audiovisuales",
+    metadata,
     _obra_id(primary_key=True),
     Column("ean", String(13), nullable=False, unique=True),
     Column("formato", String(10), nullable=False),
@@ -138,7 +144,8 @@ audiovisuales = Table(
 )
 
 contribuciones = Table(
-    "contribuciones", metadata,
+    "contribuciones",
+    metadata,
     _obra_id(),
     Column("orden", Integer, nullable=False),
     Column("nombre", String(limites.NOMBRE_PERSONA), nullable=False, index=True),
@@ -148,14 +155,16 @@ contribuciones = Table(
 )
 
 materias = Table(
-    "materias", metadata,
+    "materias",
+    metadata,
     _obra_id(),
     Column("materia", String(limites.MATERIA), nullable=False, index=True),
     PrimaryKeyConstraint("obra_id", "materia"),
 )
 
 secciones = Table(
-    "secciones", metadata,
+    "secciones",
+    metadata,
     Column("codigo", String(limites.CODIGO_SECCION), primary_key=True),
     Column("nombre", String(limites.NOMBRE_SECCION), nullable=False),
     Column("planta", String(limites.PLANTA), nullable=False),
@@ -168,11 +177,13 @@ secciones = Table(
 )
 
 ejemplares = Table(
-    "ejemplares", metadata,
+    "ejemplares",
+    metadata,
     Column("codigo_barras", String(limites.CODIGO_BARRAS), primary_key=True),
     Column("obra_id", Integer, ForeignKey("obras.id"), nullable=False, index=True),
-    Column("seccion_codigo", String(limites.CODIGO_SECCION), ForeignKey("secciones.codigo"), nullable=False,
-           index=True),
+    Column(
+        "seccion_codigo", String(limites.CODIGO_SECCION), ForeignKey("secciones.codigo"), nullable=False, index=True
+    ),
     Column("signatura", String(limites.SIGNATURA), nullable=False),
     Column("estado_fisico", String(12), nullable=False),
     Column("solo_sala", Boolean(create_constraint=True, name="solo_sala"), nullable=False),
@@ -185,14 +196,19 @@ ejemplares = Table(
 
 # ===================== Socios y pagos =====================
 # Un socio o tiene todos sus datos personales o, anonimizado, ninguno (solo el tramo de edad).
-SOCIO_IDENTIFICADO = ("(anonimizado_el IS NULL AND tramo IS NULL AND documento IS NOT NULL "
-                      "AND fecha_nacimiento IS NOT NULL AND email IS NOT NULL)")
-SOCIO_ANONIMO = ("(anonimizado_el IS NOT NULL AND tramo IS NOT NULL AND documento IS NULL "
-                 "AND fecha_nacimiento IS NULL AND email IS NULL AND telefono IS NULL AND dir_via IS NULL "
-                 "AND tutor_nombre IS NULL)")
+SOCIO_IDENTIFICADO = (
+    "(anonimizado_el IS NULL AND tramo IS NULL AND documento IS NOT NULL "
+    "AND fecha_nacimiento IS NOT NULL AND email IS NOT NULL)"
+)
+SOCIO_ANONIMO = (
+    "(anonimizado_el IS NOT NULL AND tramo IS NOT NULL AND documento IS NULL "
+    "AND fecha_nacimiento IS NULL AND email IS NULL AND telefono IS NULL AND dir_via IS NULL "
+    "AND tutor_nombre IS NULL)"
+)
 
 socios = Table(
-    "socios", metadata,
+    "socios",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("nombre", String(limites.NOMBRE), nullable=False),
     Column("apellidos", String(limites.APELLIDOS), nullable=False),
@@ -212,8 +228,9 @@ socios = Table(
     Column("suspendido_hasta", Date),
     Column("multas_pendientes_cent", Integer, nullable=False, default=0),
     # Avisos opcionales (vence pronto, recoger mañana): los decide el socio.
-    Column("recordatorios", Boolean(create_constraint=True, name="recordatorios"), nullable=False,
-           server_default=true()),
+    Column(
+        "recordatorios", Boolean(create_constraint=True, name="recordatorios"), nullable=False, server_default=true()
+    ),
     # Quien responde por un menor de 14 años (art. 7 LOPDGDD); su email recibe los avisos del menor.
     Column("tutor_nombre", String(limites.NOMBRE_TUTOR)),
     Column("tutor_documento", String(9)),
@@ -227,9 +244,12 @@ socios = Table(
     CheckConstraint(_valores("tramo", TipoSocio), name="tramo"),
     CheckConstraint("(estado = 'BAJA') = (baja_el IS NOT NULL)", name="baja_el"),
     CheckConstraint(SOCIO_IDENTIFICADO + " OR " + SOCIO_ANONIMO, name="datos_personales"),
-    CheckConstraint("(tutor_nombre IS NULL AND tutor_documento IS NULL AND tutor_relacion IS NULL "
-                    "AND tutor_email IS NULL) OR (tutor_nombre IS NOT NULL AND tutor_documento IS NOT NULL "
-                    "AND tutor_relacion IS NOT NULL)", name="tutor_completo"),
+    CheckConstraint(
+        "(tutor_nombre IS NULL AND tutor_documento IS NULL AND tutor_relacion IS NULL "
+        "AND tutor_email IS NULL) OR (tutor_nombre IS NOT NULL AND tutor_documento IS NOT NULL "
+        "AND tutor_relacion IS NOT NULL)",
+        name="tutor_completo",
+    ),
     CheckConstraint("tutor_telefono IS NULL OR tutor_email IS NOT NULL", name="tutor_contacto"),
     CheckConstraint("caducidad_carnet >= fecha_alta", name="caducidad"),
     CheckConstraint("multas_pendientes_cent >= 0", name="multas"),
@@ -243,7 +263,8 @@ socios = Table(
 )
 
 pagos = Table(
-    "pagos", metadata,
+    "pagos",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
     Column("importe_cent", Integer, nullable=False),
@@ -254,7 +275,8 @@ pagos = Table(
 
 # ===================== Operación diaria =====================
 prestamos = Table(
-    "prestamos", metadata,
+    "prestamos",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("codigo_barras", String(limites.CODIGO_BARRAS), ForeignKey("ejemplares.codigo_barras"), nullable=False),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False),
@@ -283,16 +305,22 @@ prestamos = Table(
 )
 # Una copia solo puede tener un préstamo abierto: lo garantiza la base de datos (índice único parcial).
 Index(
-    "ux_prestamos_abierto_por_copia", prestamos.c.codigo_barras, unique=True,
-    sqlite_where=prestamos.c.fecha_devolucion.is_(None), postgresql_where=prestamos.c.fecha_devolucion.is_(None),
+    "ux_prestamos_abierto_por_copia",
+    prestamos.c.codigo_barras,
+    unique=True,
+    sqlite_where=prestamos.c.fecha_devolucion.is_(None),
+    postgresql_where=prestamos.c.fecha_devolucion.is_(None),
 )
 Index(
-    "ix_prestamos_abiertos_por_socio", prestamos.c.socio_id,
-    sqlite_where=prestamos.c.fecha_devolucion.is_(None), postgresql_where=prestamos.c.fecha_devolucion.is_(None),
+    "ix_prestamos_abiertos_por_socio",
+    prestamos.c.socio_id,
+    sqlite_where=prestamos.c.fecha_devolucion.is_(None),
+    postgresql_where=prestamos.c.fecha_devolucion.is_(None),
 )
 
 esperas = Table(
-    "esperas", metadata,
+    "esperas",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),  # Orden de llegada.
     Column("obra_id", Integer, ForeignKey("obras.id"), nullable=False),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False),
@@ -300,19 +328,23 @@ esperas = Table(
 )
 
 avisos = Table(
-    "avisos", metadata,
+    "avisos",
+    metadata,
     Column("codigo_barras", String(limites.CODIGO_BARRAS), ForeignKey("ejemplares.codigo_barras"), primary_key=True),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
     Column("fecha", Date, nullable=False),
     Column("fecha_limite", Date, nullable=False),
     Column("aceptado_el", Date),  # NULL = aún por decidir.
     CheckConstraint("fecha_limite >= fecha", name="fecha_limite"),
-    CheckConstraint("aceptado_el IS NULL OR (aceptado_el >= fecha AND aceptado_el <= fecha_limite)", name="aceptado_el"),
+    CheckConstraint(
+        "aceptado_el IS NULL OR (aceptado_el >= fecha AND aceptado_el <= fecha_limite)", name="aceptado_el"
+    ),
 )
 
 ajustes_reservas = Table(
     # Una sola fila (id = 1) con los plazos de la lista de espera.
-    "ajustes_reservas", metadata,
+    "ajustes_reservas",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=False),
     Column("dias_para_aceptar", Integer, nullable=False),
     Column("dias_para_recoger", Integer, nullable=False),
@@ -324,7 +356,8 @@ ajustes_reservas = Table(
 # ===================== Protección de datos =====================
 ajustes_privacidad = Table(
     # Una sola fila (id = 1) con los plazos de conservación y el texto informativo.
-    "ajustes_privacidad", metadata,
+    "ajustes_privacidad",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=False),
     Column("meses_anonimizar_baja", Integer, nullable=False),
     Column("meses_historial", Integer),  # NULL = sin límite.
@@ -335,18 +368,22 @@ ajustes_privacidad = Table(
     Column("meses_auditoria", Integer, nullable=False, server_default="24"),
     CheckConstraint("id = 1", name="una_fila"),
     CheckConstraint(f"meses_anonimizar_baja BETWEEN 0 AND {MAX_MESES_ANONIMIZAR}", name="meses_anonimizar_baja"),
-    CheckConstraint(f"meses_historial IS NULL OR meses_historial BETWEEN {MIN_MESES_HISTORIAL} AND "
-                    f"{MAX_MESES_HISTORIAL}", name="meses_historial"),
-    CheckConstraint(f"anios_carnet_caducado IS NULL OR anios_carnet_caducado BETWEEN 1 AND {MAX_ANIOS_CADUCADO}",
-                    name="anios_carnet_caducado"),
-    CheckConstraint(f"meses_auditoria BETWEEN {MIN_MESES_AUDITORIA} AND {MAX_MESES_AUDITORIA}",
-                    name="meses_auditoria"),
+    CheckConstraint(
+        f"meses_historial IS NULL OR meses_historial BETWEEN {MIN_MESES_HISTORIAL} AND {MAX_MESES_HISTORIAL}",
+        name="meses_historial",
+    ),
+    CheckConstraint(
+        f"anios_carnet_caducado IS NULL OR anios_carnet_caducado BETWEEN 1 AND {MAX_ANIOS_CADUCADO}",
+        name="anios_carnet_caducado",
+    ),
+    CheckConstraint(f"meses_auditoria BETWEEN {MIN_MESES_AUDITORIA} AND {MAX_MESES_AUDITORIA}", name="meses_auditoria"),
 )
 
 # ===================== Plan de fidelidad =====================
 ajustes_fidelidad = Table(
     # Una sola fila (id = 1) con los puntos y topes; los niveles van en su propia tabla.
-    "ajustes_fidelidad", metadata,
+    "ajustes_fidelidad",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=False),
     Column("puntos_por_anio", Integer, nullable=False),
     Column("tope_anios", Integer, nullable=False),
@@ -369,7 +406,8 @@ ajustes_fidelidad = Table(
 
 niveles_fidelidad = Table(
     # Se reescriben enteros al cambiarlos: no hay nada que apunte a un nivel (se calcula).
-    "niveles_fidelidad", metadata,
+    "niveles_fidelidad",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("nombre", String(MAX_NOMBRE_NIVEL), nullable=False, unique=True),
     Column("desde", Integer, nullable=False, unique=True),
@@ -384,7 +422,8 @@ niveles_fidelidad = Table(
 
 movimientos_puntos = Table(
     # Apuntes inmutables: solo se insertan. Un préstamo da como mucho un apunte por motivo.
-    "movimientos_puntos", metadata,
+    "movimientos_puntos",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False),
     Column("prestamo_id", Integer, ForeignKey("prestamos.id")),
@@ -397,8 +436,11 @@ movimientos_puntos = Table(
     # Positivos, salvo la anulación de una asistencia, que va en negativo.
     CheckConstraint("(motivo = 'ANULACION' AND puntos < 0) OR (motivo <> 'ANULACION' AND puntos > 0)", name="puntos"),
     CheckConstraint(_valores("motivo", MotivoPuntos), name="motivo"),
-    CheckConstraint("(prestamo_id IS NULL OR inscripcion_id IS NULL) AND "
-                    "(temporada_id IS NULL OR (prestamo_id IS NULL AND inscripcion_id IS NULL))", name="un_origen"),
+    CheckConstraint(
+        "(prestamo_id IS NULL OR inscripcion_id IS NULL) AND "
+        "(temporada_id IS NULL OR (prestamo_id IS NULL AND inscripcion_id IS NULL))",
+        name="un_origen",
+    ),
     CheckConstraint("(motivo = 'RUTA') = (temporada_id IS NOT NULL AND casilla IS NOT NULL)", name="ruta"),
     UniqueConstraint("prestamo_id", "motivo"),
     UniqueConstraint("socio_id", "temporada_id", "casilla"),  # Cada premio de la ruta, una vez.
@@ -407,7 +449,8 @@ Index("ix_movimientos_puntos_socio_fecha", movimientos_puntos.c.socio_id, movimi
 
 # ===================== Actividades =====================
 actividades = Table(
-    "actividades", metadata,
+    "actividades",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("titulo", String(limites.TITULO_ACTIVIDAD), nullable=False),
     Column("categoria", String(limites.CATEGORIA_ACTIVIDAD), nullable=False),
@@ -433,12 +476,15 @@ actividades = Table(
     CheckConstraint(_valores("estado", EstadoActividad), name="estado"),
     CheckConstraint(
         "(estado = 'CANCELADA' AND motivo_cancelacion IS NOT NULL AND cancelada_el IS NOT NULL) OR "
-        "(estado <> 'CANCELADA' AND motivo_cancelacion IS NULL AND cancelada_el IS NULL)", name="cancelacion"),
+        "(estado <> 'CANCELADA' AND motivo_cancelacion IS NULL AND cancelada_el IS NULL)",
+        name="cancelacion",
+    ),
 )
 
 inscripciones = Table(
     # Una fila por socio y actividad: si se da de baja y vuelve, se reutiliza (entra al final).
-    "inscripciones", metadata,
+    "inscripciones",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("actividad_id", Integer, ForeignKey("actividades.id"), nullable=False),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
@@ -455,7 +501,8 @@ inscripciones = Table(
 )
 
 valoraciones = Table(
-    "valoraciones", metadata,
+    "valoraciones",
+    metadata,
     Column("inscripcion_id", Integer, ForeignKey("inscripciones.id"), primary_key=True),
     Column("estrellas", Integer, nullable=False),
     Column("comentario", String(limites.COMENTARIO_VALORACION)),
@@ -465,7 +512,8 @@ valoraciones = Table(
 
 # ===================== Temporadas =====================
 temporadas = Table(
-    "temporadas", metadata,
+    "temporadas",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("nombre", String(limites.NOMBRE_TEMPORADA), nullable=False),
     Column("inicio", Date, nullable=False),
@@ -476,7 +524,8 @@ temporadas = Table(
 )
 
 rutas_temporada = Table(
-    "rutas_temporada", metadata,
+    "rutas_temporada",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("temporada_id", Integer, ForeignKey("temporadas.id"), nullable=False),
     Column("orden", Integer, nullable=False),
@@ -489,7 +538,8 @@ rutas_temporada = Table(
 )
 
 retos = Table(
-    "retos", metadata,
+    "retos",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("ruta_id", Integer, ForeignKey("rutas_temporada.id"), nullable=False),
     Column("orden", Integer, nullable=False),
@@ -503,7 +553,8 @@ retos = Table(
 )
 
 premios_ruta = Table(
-    "premios_ruta", metadata,
+    "premios_ruta",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("temporada_id", Integer, ForeignKey("temporadas.id"), nullable=False),
     Column("retos", Integer, nullable=False),
@@ -516,7 +567,8 @@ premios_ruta = Table(
 
 sellos_temporada = Table(
     # Inmutables: un sello por socio y temporada completada. Los de años se calculan con la fecha de alta.
-    "sellos_temporada", metadata,
+    "sellos_temporada",
+    metadata,
     Column("socio_id", Integer, ForeignKey("socios.id"), primary_key=True),
     Column("temporada_id", Integer, ForeignKey("temporadas.id"), primary_key=True),
     Column("fecha", Date, nullable=False),
@@ -524,7 +576,8 @@ sellos_temporada = Table(
 
 # ===================== Acceso =====================
 cuentas = Table(
-    "cuentas", metadata,
+    "cuentas",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("email", String(limites.EMAIL), nullable=False, unique=True),
     Column("hash_contrasena", String(limites.HASH_CONTRASENA), nullable=False),
@@ -537,8 +590,12 @@ cuentas = Table(
     # Solo el personal: el de los socios es el de su ficha.
     Column("nombre", String(limites.NOMBRE_PERSONA)),
     # Contraseña provisional dada por un administrador: hasta cambiarla no se puede hacer otra cosa.
-    Column("debe_cambiar_contrasena", Boolean(create_constraint=True, name="debe_cambiar_contrasena"),
-           nullable=False, server_default=false()),
+    Column(
+        "debe_cambiar_contrasena",
+        Boolean(create_constraint=True, name="debe_cambiar_contrasena"),
+        nullable=False,
+        server_default=false(),
+    ),
     CheckConstraint(_valores("rol", Rol), name="rol"),
     CheckConstraint("version_sesion >= 1", name="version_sesion"),
     # Cuenta de socio con su socio y sin nombre; del personal, sin socio y con nombre.
@@ -548,7 +605,8 @@ cuentas = Table(
 
 # Instantes en UTC (con zona en Postgres; SQLite los guarda sin zona y se leen como UTC).
 codigos_acceso = Table(
-    "codigos_acceso", metadata,
+    "codigos_acceso",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
     Column("hash_codigo", String(limites.HASH_CONTRASENA), nullable=False),
@@ -567,7 +625,8 @@ codigos_acceso = Table(
 # Registro de auditoría: una fila por operación que cambia algo. Sin clave ajena a cuentas: el apunte
 # sobrevive aunque la cuenta se borre al anonimizar a un socio.
 auditoria = Table(
-    "auditoria", metadata,
+    "auditoria",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("instante", DateTime(timezone=True), nullable=False, index=True),
     Column("metodo", String(6), nullable=False),
@@ -584,7 +643,8 @@ auditoria = Table(
 )
 
 notificaciones = Table(
-    "notificaciones", metadata,
+    "notificaciones",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
     Column("tipo", String(20), nullable=False),
@@ -612,7 +672,8 @@ notificaciones = Table(
 
 plantillas_aviso = Table(
     # Solo los textos que la biblioteca ha cambiado; los demás son los originales del programa.
-    "plantillas_aviso", metadata,
+    "plantillas_aviso",
+    metadata,
     Column("tipo", String(20), primary_key=True),
     Column("asunto", String(limites.ASUNTO_AVISO), nullable=False),
     Column("cuerpo", String(limites.CUERPO_AVISO), nullable=False),
@@ -623,7 +684,8 @@ plantillas_aviso = Table(
 
 ajustes_avisos = Table(
     # Una sola fila (id = 1) con la configuración de la biblioteca.
-    "ajustes_avisos", metadata,
+    "ajustes_avisos",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=False),
     Column("activo", Boolean(create_constraint=True, name="activo"), nullable=False),
     Column("activo_desde", Date),
@@ -645,7 +707,8 @@ ajustes_avisos = Table(
 )
 
 suscripciones_push = Table(
-    "suscripciones_push", metadata,
+    "suscripciones_push",
+    metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
     Column("endpoint", String(limites.ENDPOINT_PUSH), nullable=False, unique=True),

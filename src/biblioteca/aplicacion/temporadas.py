@@ -51,8 +51,9 @@ def hechos_de(uow: UnidadDeTrabajo, socio: Socio, temporada: Temporada) -> Hecho
     return Hechos(
         prestamos=tuple(p for p in prestamos if dentro(p.fecha_salida)),
         devoluciones=tuple(p for p in prestamos if dentro(p.fecha_devolucion)),
-        materias_previas=frozenset(m for p in prestamos if hace_un_anio <= p.fecha_salida < inicio
-                                   for m in p.obra.materias),
+        materias_previas=frozenset(
+            m for p in prestamos if hace_un_anio <= p.fecha_salida < inicio for m in p.obra.materias
+        ),
         asistencias=sum(dentro(i.actividad.dia) for i in asistidas),
         valoraciones=sum(v is not None and dentro(v.fecha) for v in valoradas),
     )
@@ -94,8 +95,9 @@ def revisar_ruta(uow: UnidadDeTrabajo, socio: Socio, fecha: date) -> Progreso | 
 
     def apuntar(casilla: int, puntos: int) -> None:
         if puntos > 0 and casilla not in apuntadas:
-            uow.fidelidad.agregar(MovimientoPuntos(socio, fecha, MotivoPuntos.RUTA, puntos,
-                                                   temporada=temporada, casilla=casilla))
+            uow.fidelidad.agregar(
+                MovimientoPuntos(socio, fecha, MotivoPuntos.RUTA, puntos, temporada=temporada, casilla=casilla)
+            )
 
     for premio in progreso.alcanzados:
         apuntar(premio.retos, premio.puntos)

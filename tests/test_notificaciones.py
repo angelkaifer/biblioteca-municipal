@@ -24,8 +24,15 @@ ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc123"
 
 
 def notificacion(**cambios) -> Notificacion:
-    datos = {"socio": f.socio(), "tipo": TipoAviso.VENCE_PRONTO, "canal": Canal.EMAIL, "clave": "vence:QJ-1:1:x:email",
-             "datos": {"titulo": "El Quijote"}, "destino": "socio@ejemplo.es", "creada": AHORA} | cambios
+    datos = {
+        "socio": f.socio(),
+        "tipo": TipoAviso.VENCE_PRONTO,
+        "canal": Canal.EMAIL,
+        "clave": "vence:QJ-1:1:x:email",
+        "datos": {"titulo": "El Quijote"},
+        "destino": "socio@ejemplo.es",
+        "creada": AHORA,
+    } | cambios
     return Notificacion(**datos)
 
 
@@ -42,10 +49,16 @@ def test_los_datos_no_se_pueden_cambiar_desde_fuera():
         n.datos["titulo"] = "Otro"
 
 
-@pytest.mark.parametrize("cambio, error", [
-    ({"clave": ""}, ValueError), ({"clave": "x" * 201}, ValueError), ({"datos": {"titulo": 3}}, TypeError),
-    ({"creada": datetime(2026, 12, 20)}, ValueError), ({"tipo": "VENCE_PRONTO"}, TypeError),
-])
+@pytest.mark.parametrize(
+    "cambio, error",
+    [
+        ({"clave": ""}, ValueError),
+        ({"clave": "x" * 201}, ValueError),
+        ({"datos": {"titulo": 3}}, TypeError),
+        ({"creada": datetime(2026, 12, 20)}, ValueError),
+        ({"tipo": "VENCE_PRONTO"}, TypeError),
+    ],
+)
 def test_notificacion_invalida(cambio, error):
     with pytest.raises(error):
         notificacion(**cambio)
@@ -161,8 +174,16 @@ def test_avisos_de_retraso_cada_7_dias_hasta_3(dias, numero):
     assert AjustesAvisos().numero_de_retraso(dias) == numero
 
 
-@pytest.mark.parametrize("campo, valor", [("hora_envio", 24), ("dias_antes_vencimiento", 0),
-                                          ("max_avisos_retraso", 11), ("meses_conservar", 0), ("pie", "x" * 501)])
+@pytest.mark.parametrize(
+    "campo, valor",
+    [
+        ("hora_envio", 24),
+        ("dias_antes_vencimiento", 0),
+        ("max_avisos_retraso", 11),
+        ("meses_conservar", 0),
+        ("pie", "x" * 501),
+    ],
+)
 def test_ajustes_fuera_de_rango(campo, valor):
     with pytest.raises(ValueError):
         AjustesAvisos().editar(**{campo: valor})
@@ -174,8 +195,10 @@ def test_suscripcion_valida():
     assert s.endpoint == ENDPOINT and s.id is None
 
 
-@pytest.mark.parametrize("endpoint, p256dh", [("http://inseguro.es/x", "abc"), (ENDPOINT, "con espacios"),
-                                              ("https://x/" + "a" * 1000, "abc")])
+@pytest.mark.parametrize(
+    "endpoint, p256dh",
+    [("http://inseguro.es/x", "abc"), (ENDPOINT, "con espacios"), ("https://x/" + "a" * 1000, "abc")],
+)
 def test_suscripcion_invalida(endpoint, p256dh):
     with pytest.raises(ValueError):
         SuscripcionPush(f.socio(), endpoint, p256dh, "auth", "Android", AHORA)

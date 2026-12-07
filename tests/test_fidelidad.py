@@ -31,12 +31,15 @@ def apuntes(socio, *fechas_y_puntos):
 
 
 # ===================== Fechas =====================
-@pytest.mark.parametrize(("fecha", "meses", "esperada"), [
-    (date(2026, 12, 6), -12, date(2025, 12, 6)),
-    (date(2026, 3, 31), -1, date(2026, 2, 28)),  # El 31/02 no existe: último día del mes.
-    (date(2024, 2, 29), 12, date(2025, 2, 28)),
-    (date(2026, 1, 15), -13, date(2024, 12, 15)),
-])
+@pytest.mark.parametrize(
+    ("fecha", "meses", "esperada"),
+    [
+        (date(2026, 12, 6), -12, date(2025, 12, 6)),
+        (date(2026, 3, 31), -1, date(2026, 2, 28)),  # El 31/02 no existe: último día del mes.
+        (date(2024, 2, 29), 12, date(2025, 2, 28)),
+        (date(2026, 1, 15), -13, date(2024, 12, 15)),
+    ],
+)
 def test_sumar_meses(fecha, meses, esperada):
     assert sumar_meses(fecha, meses) == esperada
 
@@ -77,35 +80,52 @@ def test_la_antiguedad_sola_sube_de_nivel_y_tiene_tope():
 def test_un_socio_nuevo_empieza_en_el_primer_nivel():
     eva = f.socio("Eva", fecha_alta=HOY)
     p = AjustesFidelidad().puntuacion(eva, [], HOY)
-    assert (p.total, p.nivel.nombre, p.siguiente.nombre, p.faltan, p.sellos) == (0, "Lector", "Lector habitual", 150, ())
+    assert (p.total, p.nivel.nombre, p.siguiente.nombre, p.faltan, p.sellos) == (
+        0,
+        "Lector",
+        "Lector habitual",
+        150,
+        (),
+    )
 
 
 def test_umbrales_de_nivel():
     ajustes = AjustesFidelidad()
     assert [ajustes.nivel_de(n).nombre for n in (0, 149, 150, 399, 400, 699, 700, 5000)] == [
-        "Lector", "Lector", "Lector habitual", "Lector habitual", "Gran lector", "Gran lector",
-        "Lector de honor", "Lector de honor"]
+        "Lector",
+        "Lector",
+        "Lector habitual",
+        "Lector habitual",
+        "Gran lector",
+        "Gran lector",
+        "Lector de honor",
+        "Lector de honor",
+    ]
     assert ajustes.siguiente(ajustes.niveles[-1]) is None
 
 
 def test_los_ajustes_cambian_el_calculo():
     ajustes = AjustesFidelidad(puntos_por_anio=10, tope_semanal=15, meses_uso=1)
     ana = socio_antiguo("Ana", date(2016, 12, 6))
-    p = ajustes.puntuacion(ana, apuntes(ana, (date(2026, 11, 6), 10), (date(2026, 11, 7), 10), (HOY, 10), (HOY, 10)),
-                           HOY)
+    p = ajustes.puntuacion(
+        ana, apuntes(ana, (date(2026, 11, 6), 10), (date(2026, 11, 7), 10), (HOY, 10), (HOY, 10)), HOY
+    )
     # 10 años x 10 = 100; con 1 mes cuenta desde el 07/11: 10 (semana del 02/11) + min(20, 15) = 25.
     assert (p.puntos_antiguedad, p.puntos_uso, p.uso_desde) == (100, 25, date(2026, 11, 7))
 
 
 # ===================== Reglas del plan =====================
-@pytest.mark.parametrize(("niveles", "mensaje"), [
-    ([], "entre 1 y 10"),
-    ([NivelFidelidad("Lector", 10)], "empezar en 0"),
-    ([NivelFidelidad("A", 0), NivelFidelidad("B", 0)], "misma puntuación"),
-    ([NivelFidelidad("Lector", 0), NivelFidelidad("lector", 100)], "llamarse igual"),
-    ([NivelFidelidad("A", 0, Beneficios(1)), NivelFidelidad("B", 100)], "«B» no puede dar menos que «A»"),
-    ([NivelFidelidad(str(n), n) for n in range(11)], "entre 1 y 10"),
-])
+@pytest.mark.parametrize(
+    ("niveles", "mensaje"),
+    [
+        ([], "entre 1 y 10"),
+        ([NivelFidelidad("Lector", 10)], "empezar en 0"),
+        ([NivelFidelidad("A", 0), NivelFidelidad("B", 0)], "misma puntuación"),
+        ([NivelFidelidad("Lector", 0), NivelFidelidad("lector", 100)], "llamarse igual"),
+        ([NivelFidelidad("A", 0, Beneficios(1)), NivelFidelidad("B", 100)], "«B» no puede dar menos que «A»"),
+        ([NivelFidelidad(str(n), n) for n in range(11)], "entre 1 y 10"),
+    ],
+)
 def test_niveles_no_validos(niveles, mensaje):
     with pytest.raises(ValueError, match=mensaje):
         AjustesFidelidad(niveles=niveles)
@@ -121,10 +141,16 @@ def test_los_niveles_se_ordenan_y_editar_es_atomico():
         ajustes.editar(nivel="x")
 
 
-@pytest.mark.parametrize(("datos", "error"), [
-    ((6, 0, 0), ValueError), ((0, 5, 0), ValueError), ((0, 0, 8), ValueError), ((-1, 0, 0), ValueError),
-    ((True, 0, 0), TypeError),
-])
+@pytest.mark.parametrize(
+    ("datos", "error"),
+    [
+        ((6, 0, 0), ValueError),
+        ((0, 5, 0), ValueError),
+        ((0, 0, 8), ValueError),
+        ((-1, 0, 0), ValueError),
+        ((True, 0, 0), TypeError),
+    ],
+)
 def test_beneficios_fuera_de_rango(datos, error):
     with pytest.raises(error):
         Beneficios(*datos)
@@ -132,7 +158,10 @@ def test_beneficios_fuera_de_rango(datos, error):
 
 def test_beneficios_en_frases():
     assert Beneficios(1, 2, 4).textos() == (
-        "1 préstamo más a la vez", "2 renovaciones más por préstamo", "4 días más para recoger una reserva")
+        "1 préstamo más a la vez",
+        "2 renovaciones más por préstamo",
+        "4 días más para recoger una reserva",
+    )
     assert Beneficios().textos() == () and not Beneficios()
 
 
@@ -176,7 +205,9 @@ def test_recoger_una_reserva_da_puntos(esc):
     esc.bib.prestar(esc.eva, esc.qj1, date(2026, 1, 21))  # Eva la recoge: +5.
     esc.bib.devolver(esc.qj1, date(2026, 2, 1))  # Eva: +10.
     assert [(m.motivo, m.puntos) for m in esc.bib.movimientos_de(esc.eva)] == [
-        (MotivoPuntos.RESERVA, 5), (MotivoPuntos.DEVOLUCION, 10)]
+        (MotivoPuntos.RESERVA, 5),
+        (MotivoPuntos.DEVOLUCION, 10),
+    ]
     assert esc.bib.puntuacion(esc.eva, date(2026, 2, 1)).puntos_uso == 15
     assert esc.bib.movimientos_de(esc.eva, desde=date(2026, 1, 22))[0].motivo is MotivoPuntos.DEVOLUCION
 
@@ -210,14 +241,19 @@ def test_tres_renovaciones_con_su_nivel(esc, pedro):
     for limite in (date(2026, 2, 21), date(2026, 3, 14), date(2026, 4, 4)):
         assert esc.bib.renovar(esc.qj1, date(2026, 1, 20)).fecha_limite == limite
     assert esc.bib.motivo_para_no_renovar(esc.bib.prestamo_activo(esc.qj1), date(2026, 1, 20)) == (
-        "El préstamo de Don Quijote de la Mancha [QJ-0001] ya se renovó 3 veces, el máximo permitido")
+        "El préstamo de Don Quijote de la Mancha [QJ-0001] ya se renovó 3 veces, el máximo permitido"
+    )
 
 
 def test_sin_beneficios_mientras_haya_impedimentos(esc, pedro):
     pedro.cargar_multa(Decimal("1.00"))
     condiciones = esc.bib.condiciones(pedro, date(2026, 1, 10))
     assert (condiciones.limite_prestamos, condiciones.renovaciones, condiciones.motivo, condiciones.nivel) == (
-        5, 1, "socio adulto", None)
+        5,
+        1,
+        "socio adulto",
+        None,
+    )
 
 
 def test_dias_extra_para_recoger_una_reserva(esc, pedro):
@@ -240,4 +276,8 @@ def test_cambiar_los_niveles_se_aplica_al_momento(esc, pedro):
 
 def test_niveles_de_fabrica():
     assert [(n.nombre, n.desde) for n in NIVELES_DE_FABRICA] == [
-        ("Lector", 0), ("Lector habitual", 150), ("Gran lector", 400), ("Lector de honor", 700)]
+        ("Lector", 0),
+        ("Lector habitual", 150),
+        ("Gran lector", 400),
+        ("Lector de honor", 700),
+    ]

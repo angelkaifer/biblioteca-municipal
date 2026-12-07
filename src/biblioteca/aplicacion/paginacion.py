@@ -48,5 +48,7 @@ def validar_pagina(desde: int, limite: int) -> tuple[int, int]:
         TypeError: Si alguno no es un entero.
         ValueError: Si están fuera de rango.
     """
-    return (validar_entero(desde, "Desde", minimo=0),
-            validar_entero(limite, "El límite", minimo=1, maximo=LIMITE_MAXIMO))
+    return (
+        validar_entero(desde, "Desde", minimo=0),
+        validar_entero(limite, "El límite", minimo=1, maximo=LIMITE_MAXIMO),
+    )

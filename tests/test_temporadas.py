@@ -63,8 +63,9 @@ def ruta(esc, tem):
     """Temporada guardada, la revista con tema propio y dos socios antiguos con el carnet al día."""
     esc.muy.editar(materias=["Ciencia"])
     sofia = f.socio("Sofía", "Vidal Ros", fecha_alta=date(2020, 1, 1), caducidad_carnet=date(2030, 1, 1))
-    nico = f.socio("Nico", "Vidal Ros", date(2018, 6, 1), fecha_alta=date(2024, 1, 1),
-                   caducidad_carnet=date(2030, 1, 1))
+    nico = f.socio(
+        "Nico", "Vidal Ros", date(2018, 6, 1), fecha_alta=date(2024, 1, 1), caducidad_carnet=date(2030, 1, 1)
+    )
     esc.bib.registrar_socio(sofia)
     esc.bib.registrar_socio(nico)
     return tem.crear(**{c: getattr(invierno(), c) for c in Temporada.CAMPOS_EDITABLES}), sofia, nico
@@ -75,15 +76,18 @@ def ruta_de(esc, socio):
 
 
 # ===================== Dominio =====================
-@pytest.mark.parametrize(("tipo", "parametro", "error"), [
-    (TipoReto.MATERIA_NUEVA, "x", ValueError),  # No lleva parámetro.
-    (TipoReto.TIPO_OBRA, None, TypeError),
-    (TipoReto.TIPO_OBRA, "cómic", ValueError),
-    (TipoReto.SECCION, "N-1", ValueError),
-    (TipoReto.SECCION, "ABCDEF", ValueError),
-    (TipoReto.OBRA_ANTERIOR, "mil", ValueError),
-    (TipoReto.OBRA_ANTERIOR, "1200", ValueError),
-])
+@pytest.mark.parametrize(
+    ("tipo", "parametro", "error"),
+    [
+        (TipoReto.MATERIA_NUEVA, "x", ValueError),  # No lleva parámetro.
+        (TipoReto.TIPO_OBRA, None, TypeError),
+        (TipoReto.TIPO_OBRA, "cómic", ValueError),
+        (TipoReto.SECCION, "N-1", ValueError),
+        (TipoReto.SECCION, "ABCDEF", ValueError),
+        (TipoReto.OBRA_ANTERIOR, "mil", ValueError),
+        (TipoReto.OBRA_ANTERIOR, "1200", ValueError),
+    ],
+)
 def test_reto_rechaza_parametros_que_no_encajan(tipo, parametro, error):
     with pytest.raises(error):
         Reto("Reto", tipo, parametro=parametro)
@@ -148,8 +152,11 @@ def test_avance_de_cada_tipo_calculado_a_mano(esc):
     assert avance(RETOS[5], Hechos(devoluciones=(quijote, tarde))) == 0  # Una con retraso: a cero.
     progreso = calcular_progreso(invierno(), GENERAL, hechos)
     assert [e.hecho for e in progreso.retos] == [1, 1, 1, 1, 1, 1]  # Sin pasar de la cantidad.
-    assert (progreso.cumplidos, progreso.completada, [p.retos for p in progreso.alcanzados]) == (5, False,
-                                                                                                [1, 2, 3, 4, 5])
+    assert (progreso.cumplidos, progreso.completada, [p.retos for p in progreso.alcanzados]) == (
+        5,
+        False,
+        [1, 2, 3, 4, 5],
+    )
 
 
 def test_sello_dentro_de_la_temporada_y_apunte_de_ruta():
@@ -169,8 +176,10 @@ def test_los_puntos_de_la_ruta_no_cuentan_para_el_tope_semanal():
     t, ana = invierno(), f.socio(fecha_alta=date(2027, 1, 1))
     lunes = date(2027, 1, 4)
     movimientos = [MovimientoPuntos(ana, lunes, MotivoPuntos.DEVOLUCION, 10) for _ in range(11)]
-    movimientos += [MovimientoPuntos(ana, lunes, MotivoPuntos.RUTA, p, temporada=t, casilla=c)
-                    for c, p in ((3, 20), (5, 30), (6, 50))]
+    movimientos += [
+        MovimientoPuntos(ana, lunes, MotivoPuntos.RUTA, p, temporada=t, casilla=c)
+        for c, p in ((3, 20), (5, 30), (6, 50))
+    ]
     # 110 de devoluciones en una semana: cuentan 100; más 100 de la ruta = 200 de uso. 0 años.
     assert AjustesFidelidad().puntuacion(ana, movimientos, lunes).puntos_uso == 200
 
@@ -262,8 +271,9 @@ def test_temporada_releida_de_la_base_de_datos(esc, tem, ruta):
     tem.modificar(temporada, date(2026, 12, 6), premios=[PremioRuta(1, "Chapa", 5)], rutas=[GENERAL, INFANTIL])
     with esc.bib._uow:
         esc.bib._uow.temporadas.agregar_sello(Sello(sofia, temporada, date(2027, 2, 1)))
-        esc.bib._uow.fidelidad.agregar(MovimientoPuntos(sofia, date(2027, 2, 1), MotivoPuntos.RUTA, 5,
-                                                        temporada=temporada, casilla=1))
+        esc.bib._uow.fidelidad.agregar(
+            MovimientoPuntos(sofia, date(2027, 2, 1), MotivoPuntos.RUTA, 5, temporada=temporada, casilla=1)
+        )
     otra = f.UnidadDeTrabajoSql(esc.bib._uow._motor)
     try:
         leida = otra.temporadas.obtener(temporada.id)
@@ -297,15 +307,18 @@ def test_actividad_sin_temporada_no_falla(esc):
     assert isinstance(club, Actividad)
 
 
-@pytest.mark.parametrize(("reto", "frase"), [
-    (RETOS[0], "Llévate 1 obra de un tema que no te llevaste el año anterior"),
-    (Reto("Cine", TipoReto.TIPO_OBRA, 2, "audiovisual"), "Llévate 2 películas o audiovisuales"),
-    (Reto("Sección", TipoReto.SECCION, parametro="N"), "Llévate 1 obra de la sección N"),
-    (RETOS[2], "Ven a 1 actividad de la biblioteca"),
-    (Reto("Valora", TipoReto.VALORACIONES, 2), "Valora 2 actividades a las que hayas venido"),
-    (RETOS[4], "Llévate 1 obra publicada antes de 1950"),
-    (RETOS[5], "Devuelve 3 préstamos a tiempo, sin ningún retraso en la temporada"),
-])
+@pytest.mark.parametrize(
+    ("reto", "frase"),
+    [
+        (RETOS[0], "Llévate 1 obra de un tema que no te llevaste el año anterior"),
+        (Reto("Cine", TipoReto.TIPO_OBRA, 2, "audiovisual"), "Llévate 2 películas o audiovisuales"),
+        (Reto("Sección", TipoReto.SECCION, parametro="N"), "Llévate 1 obra de la sección N"),
+        (RETOS[2], "Ven a 1 actividad de la biblioteca"),
+        (Reto("Valora", TipoReto.VALORACIONES, 2), "Valora 2 actividades a las que hayas venido"),
+        (RETOS[4], "Llévate 1 obra publicada antes de 1950"),
+        (RETOS[5], "Devuelve 3 préstamos a tiempo, sin ningún retraso en la temporada"),
+    ],
+)
 def test_explicacion_de_cada_reto(reto, frase):
     assert reto.explicacion() == frase
     assert Reto("Sección", TipoReto.SECCION, parametro="N").explicacion("Narrativa").endswith("sección Narrativa")

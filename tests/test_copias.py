@@ -34,9 +34,7 @@ def _crear(carpeta: Path, nombres: list[str]) -> None:
 
 def _rotar(carpeta: Path, **cupos: str) -> subprocess.CompletedProcess[str]:
     entorno = {**os.environ, **{f"BIBLIOTECA_COPIAS_{k.upper()}": v for k, v in cupos.items()}}
-    return subprocess.run(
-        ["bash", str(SCRIPT), "rotar", str(carpeta)], capture_output=True, text=True, env=entorno
-    )
+    return subprocess.run(["bash", str(SCRIPT), "rotar", str(carpeta)], capture_output=True, text=True, env=entorno)
 
 
 def _quedan(carpeta: Path) -> list[str]:

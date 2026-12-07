@@ -49,8 +49,9 @@ def salida(servicio: ServicioActividades, actividad: Actividad, ahora: datetime 
     Returns:
         La ficha.
     """
-    return ActividadSalida.desde(actividad, servicio.plazas(actividad), servicio.opinion(actividad),
-                                 ahora or utilidades.ahora_utc())
+    return ActividadSalida.desde(
+        actividad, servicio.plazas(actividad), servicio.opinion(actividad), ahora or utilidades.ahora_utc()
+    )
 
 
 def puestos(inscripciones: tuple[Inscripcion, ...]) -> dict[int, int]:
@@ -67,7 +68,9 @@ def puestos(inscripciones: tuple[Inscripcion, ...]) -> dict[int, int]:
 
 
 def _salida_inscripcion(servicio: ServicioActividades, inscripcion: Inscripcion) -> InscripcionSalida:
-    return InscripcionSalida.desde(inscripcion, puestos(servicio.inscripciones(inscripcion.actividad)).get(inscripcion.id))
+    return InscripcionSalida.desde(
+        inscripcion, puestos(servicio.inscripciones(inscripcion.actividad)).get(inscripcion.id)
+    )
 
 
 # ------------------------------------------------------------ consulta pública
@@ -96,29 +99,43 @@ def resumen(servicio: Actividades, _: Bibliotecario) -> list[ResumenCategoriaSal
     return [ResumenCategoriaSalida.desde(r) for r in servicio.resumen_por_categoria()]
 
 
-@router.get("/{id_actividad}", response_model=ActividadSalida, dependencies=[LimitePublico],
-            responses=errores(404, 429))
+@router.get(
+    "/{id_actividad}", response_model=ActividadSalida, dependencies=[LimitePublico], responses=errores(404, 429)
+)
 def ver(id_actividad: int, servicio: Actividades) -> ActividadSalida:
     """Ficha de una actividad."""
     return salida(servicio, servicio.obtener(id_actividad))
 
 
-@router.get("/{id_actividad}/calendario.ics", dependencies=[LimitePublico], responses={
-    200: {"content": {"text/calendar": {}}, "description": "Fichero para el calendario"}, **errores(404, 429)})
+@router.get(
+    "/{id_actividad}/calendario.ics",
+    dependencies=[LimitePublico],
+    responses={
+        200: {"content": {"text/calendar": {}}, "description": "Fichero para el calendario"},
+        **errores(404, 429),
+    },
+)
 def calendario(id_actividad: int, servicio: Actividades, request: Request) -> Response:
     """La actividad como fichero de calendario (.ics), para añadirla al móvil."""
     actividad = servicio.obtener(id_actividad)
     ajustes = request.app.state.ajustes
     url = ajustes.url_publica.rstrip("/")
-    contenido = ics(actividad, biblioteca=ajustes.nombre, dominio=urlsplit(url).hostname or "biblioteca",
-                    enlace=f"{url}/mi/#/actividades", ahora=utilidades.ahora_utc())
-    return Response(contenido, media_type="text/calendar; charset=utf-8", headers={
-        "Content-Disposition": f'attachment; filename="actividad-{actividad.id}.ics"'})
+    contenido = ics(
+        actividad,
+        biblioteca=ajustes.nombre,
+        dominio=urlsplit(url).hostname or "biblioteca",
+        enlace=f"{url}/mi/#/actividades",
+        ahora=utilidades.ahora_utc(),
+    )
+    return Response(
+        contenido,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="actividad-{actividad.id}.ics"'},
+    )
 
 
 # ------------------------------------------------------------ programación (personal)
-@router.post("", response_model=ActividadSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 422))
+@router.post("", response_model=ActividadSalida, status_code=status.HTTP_201_CREATED, responses=errores(401, 403, 422))
 def crear(datos: ActividadCrear, servicio: Actividades, _: Bibliotecario) -> ActividadSalida:
     """Programar una actividad. Las horas sin zona se entienden en hora de Madrid."""
     return salida(servicio, servicio.crear(**datos.a_datos()))
@@ -130,8 +147,12 @@ def modificar(id_actividad: int, datos: ActividadCambio, servicio: Actividades, 
     return salida(servicio, servicio.modificar(servicio.obtener(id_actividad), **datos.a_cambios()))
 
 
-@router.post("/{id_actividad}/duplicar", response_model=ActividadSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 404, 422))
+@router.post(
+    "/{id_actividad}/duplicar",
+    response_model=ActividadSalida,
+    status_code=status.HTTP_201_CREATED,
+    responses=errores(401, 403, 404, 422),
+)
 def duplicar(id_actividad: int, datos: NuevaSesion, servicio: Actividades, _: Bibliotecario) -> ActividadSalida:
     """Programar otra sesión igual en otro horario."""
     return salida(servicio, servicio.duplicar(servicio.obtener(id_actividad), datos.inicio, datos.fin))
@@ -143,8 +164,7 @@ def cancelar(id_actividad: int, datos: Cancelacion, servicio: Actividades, _: Bi
     return salida(servicio, servicio.cancelar(servicio.obtener(id_actividad), datos.motivo))
 
 
-@router.get("/{id_actividad}/inscripciones", response_model=list[InscripcionSalida],
-            responses=errores(401, 403, 404))
+@router.get("/{id_actividad}/inscripciones", response_model=list[InscripcionSalida], responses=errores(401, 403, 404))
 def inscripciones(id_actividad: int, servicio: Actividades, _: Bibliotecario) -> list[InscripcionSalida]:
     """Lista de la actividad en orden de llegada (con plaza, en espera y bajas), para pasar lista."""
     todas = servicio.inscripciones(servicio.obtener(id_actividad))
@@ -152,13 +172,18 @@ def inscripciones(id_actividad: int, servicio: Actividades, _: Bibliotecario) ->
     return [InscripcionSalida.desde(i, puesto.get(i.id)) for i in todas]
 
 
-@router.put("/{id_actividad}/asistencia/{id_socio}", response_model=InscripcionSalida,
-            responses=errores(401, 403, 404, 409, 422))
-def marcar_asistencia(id_actividad: int, id_socio: int, datos: Asistencia, servicio: Actividades, biblioteca: Bib,
-                      _: Bibliotecario) -> InscripcionSalida:
+@router.put(
+    "/{id_actividad}/asistencia/{id_socio}",
+    response_model=InscripcionSalida,
+    responses=errores(401, 403, 404, 409, 422),
+)
+def marcar_asistencia(
+    id_actividad: int, id_socio: int, datos: Asistencia, servicio: Actividades, biblioteca: Bib, _: Bibliotecario
+) -> InscripcionSalida:
     """Marcar si vino (suma o anula sus puntos). Quien viene sin apuntarse entra si queda sitio."""
-    inscripcion = servicio.marcar_asistencia(servicio.obtener(id_actividad), biblioteca.obtener_socio(id_socio),
-                                             datos.asistio)
+    inscripcion = servicio.marcar_asistencia(
+        servicio.obtener(id_actividad), biblioteca.obtener_socio(id_socio), datos.asistio
+    )
     return _salida_inscripcion(servicio, inscripcion)
 
 
@@ -169,43 +194,57 @@ def valoraciones(id_actividad: int, servicio: Actividades, _: Bibliotecario) -> 
 
 
 # ------------------------------------------------------------ el socio (o el personal por él)
-@router.post("/{id_actividad}/inscripciones", response_model=InscripcionSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 404, 409, 422))
-def inscribir(id_actividad: int, datos: InscripcionCrear, servicio: Actividades, biblioteca: Bib,
-              cuenta: CuentaActual) -> InscripcionSalida:
+@router.post(
+    "/{id_actividad}/inscripciones",
+    response_model=InscripcionSalida,
+    status_code=status.HTTP_201_CREATED,
+    responses=errores(401, 403, 404, 409, 422),
+)
+def inscribir(
+    id_actividad: int, datos: InscripcionCrear, servicio: Actividades, biblioteca: Bib, cuenta: CuentaActual
+) -> InscripcionSalida:
     """Apuntarse: con plaza si queda sitio; si no, a la lista de espera (mira ``estado`` y ``puesto_espera``)."""
     socio = biblioteca.obtener_socio(datos.socio_id)
     exigir_propio(cuenta, socio)
     return _salida_inscripcion(servicio, servicio.inscribir(servicio.obtener(id_actividad), socio))
 
 
-@router.delete("/{id_actividad}/inscripciones/{id_socio}", response_model=InscripcionSalida,
-               responses=errores(401, 403, 404, 409))
-def desapuntar(id_actividad: int, id_socio: int, servicio: Actividades, biblioteca: Bib,
-               cuenta: CuentaActual) -> InscripcionSalida:
+@router.delete(
+    "/{id_actividad}/inscripciones/{id_socio}", response_model=InscripcionSalida, responses=errores(401, 403, 404, 409)
+)
+def desapuntar(
+    id_actividad: int, id_socio: int, servicio: Actividades, biblioteca: Bib, cuenta: CuentaActual
+) -> InscripcionSalida:
     """Darse de baja (antes de que empiece). La plaza pasa al primero de la lista de espera."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
     return InscripcionSalida.desde(servicio.desapuntar(servicio.obtener(id_actividad), socio))
 
 
-@router.post("/{id_actividad}/valoraciones", response_model=ValoracionSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 404, 409, 422))
-def valorar(id_actividad: int, datos: ValoracionCrear, servicio: Actividades, biblioteca: Bib,
-            cuenta: CuentaActual) -> ValoracionSalida:
+@router.post(
+    "/{id_actividad}/valoraciones",
+    response_model=ValoracionSalida,
+    status_code=status.HTTP_201_CREATED,
+    responses=errores(401, 403, 404, 409, 422),
+)
+def valorar(
+    id_actividad: int, datos: ValoracionCrear, servicio: Actividades, biblioteca: Bib, cuenta: CuentaActual
+) -> ValoracionSalida:
     """Valorar una actividad a la que se asistió (hasta 30 días después). Suma puntos del plan."""
     socio = biblioteca.obtener_socio(datos.socio_id)
     exigir_propio(cuenta, socio)
-    return ValoracionSalida.desde(servicio.valorar(servicio.obtener(id_actividad), socio, datos.estrellas,
-                                                   datos.comentario))
+    return ValoracionSalida.desde(
+        servicio.valorar(servicio.obtener(id_actividad), socio, datos.estrellas, datos.comentario)
+    )
 
 
 del_socio = APIRouter(prefix="/socios", tags=["Actividades"])
 
 
 @del_socio.get("/{id_socio}/actividades", response_model=list[MiActividadSalida], responses=errores(401, 403, 404))
-def actividades_del_socio(id_socio: int, servicio: Actividades, biblioteca: Bib,
-                          cuenta: CuentaActual) -> list[MiActividadSalida]:
+def actividades_del_socio(
+    id_socio: int, servicio: Actividades, biblioteca: Bib, cuenta: CuentaActual
+) -> list[MiActividadSalida]:
     """Actividades a las que se ha apuntado el socio (sin las bajas), con su asistencia y si puede valorarlas."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
@@ -216,11 +255,16 @@ def actividades_del_socio(id_socio: int, servicio: Actividades, biblioteca: Bib,
             continue
         actividad = inscripcion.actividad
         valoracion = servicio.valoracion_de(inscripcion)
-        resultado.append(MiActividadSalida(
-            actividad=salida(servicio, actividad, ahora), estado=inscripcion.estado.name,
-            puesto_espera=puestos(servicio.inscripciones(actividad)).get(inscripcion.id),
-            asistio=inscripcion.asistio, inasistencia=inscripcion.inasistencia(ahora),
-            puede_valorar=servicio.puede_valorar(inscripcion, ahora) is None,
-            ultimo_dia_para_valorar=servicio.ultimo_dia_para_valorar(actividad),
-            estrellas=None if valoracion is None else valoracion.estrellas))
+        resultado.append(
+            MiActividadSalida(
+                actividad=salida(servicio, actividad, ahora),
+                estado=inscripcion.estado.name,
+                puesto_espera=puestos(servicio.inscripciones(actividad)).get(inscripcion.id),
+                asistio=inscripcion.asistio,
+                inasistencia=inscripcion.inasistencia(ahora),
+                puede_valorar=servicio.puede_valorar(inscripcion, ahora) is None,
+                ultimo_dia_para_valorar=servicio.ultimo_dia_para_valorar(actividad),
+                estrellas=None if valoracion is None else valoracion.estrellas,
+            )
+        )
     return resultado

@@ -25,18 +25,52 @@ from ...dominio.obras import RolAutoria
 
 # Códigos MARC de idioma (ISO 639-2/B y /T) de los idiomas que admite el catálogo.
 IDIOMAS_MARC = {
-    "spa": "es", "cat": "ca", "glg": "gl", "baq": "eu", "eus": "eu", "eng": "en", "fre": "fr", "fra": "fr",
-    "ger": "de", "deu": "de", "ita": "it", "por": "pt", "ara": "ar", "chi": "zh", "zho": "zh", "rum": "ro",
-    "ron": "ro", "rus": "ru", "ukr": "uk", "pol": "pl", "dut": "nl", "nld": "nl", "jpn": "ja", "lat": "la",
-    "gre": "el", "ell": "el",
+    "spa": "es",
+    "cat": "ca",
+    "glg": "gl",
+    "baq": "eu",
+    "eus": "eu",
+    "eng": "en",
+    "fre": "fr",
+    "fra": "fr",
+    "ger": "de",
+    "deu": "de",
+    "ita": "it",
+    "por": "pt",
+    "ara": "ar",
+    "chi": "zh",
+    "zho": "zh",
+    "rum": "ro",
+    "ron": "ro",
+    "rus": "ru",
+    "ukr": "uk",
+    "pol": "pl",
+    "dut": "nl",
+    "nld": "nl",
+    "jpn": "ja",
+    "lat": "la",
+    "gre": "el",
+    "ell": "el",
 }
 assert set(IDIOMAS_MARC.values()) <= set(IDIOMAS), "Cada idioma MARC tiene que ser uno del catálogo"
 
 # Rol de una persona: códigos de relación MARC ($4) y términos habituales en español o inglés ($e).
-ROLES_CODIGO = {"aut": RolAutoria.AUTOR, "trl": RolAutoria.TRADUCTOR, "ill": RolAutoria.ILUSTRADOR,
-                "drt": RolAutoria.DIRECTOR, "prf": RolAutoria.INTERPRETE, "act": RolAutoria.INTERPRETE}
-ROLES_TERMINO = (("trad", RolAutoria.TRADUCTOR), ("transl", RolAutoria.TRADUCTOR), ("il", RolAutoria.ILUSTRADOR),
-                 ("dir", RolAutoria.DIRECTOR), ("int", RolAutoria.INTERPRETE), ("act", RolAutoria.INTERPRETE))
+ROLES_CODIGO = {
+    "aut": RolAutoria.AUTOR,
+    "trl": RolAutoria.TRADUCTOR,
+    "ill": RolAutoria.ILUSTRADOR,
+    "drt": RolAutoria.DIRECTOR,
+    "prf": RolAutoria.INTERPRETE,
+    "act": RolAutoria.INTERPRETE,
+}
+ROLES_TERMINO = (
+    ("trad", RolAutoria.TRADUCTOR),
+    ("transl", RolAutoria.TRADUCTOR),
+    ("il", RolAutoria.ILUSTRADOR),
+    ("dir", RolAutoria.DIRECTOR),
+    ("int", RolAutoria.INTERPRETE),
+    ("act", RolAutoria.INTERPRETE),
+)
 # Roles que no son de autoría de la obra (prologuista, editor literario...): se omiten.
 ROLES_OMITIDOS = ("pr", "ed", "coord", "comp", "sel", "notas", "introd")
 
@@ -108,8 +142,9 @@ def leer_marcxml(fuente: IO[bytes]) -> Iterator[RegistroMarc]:
                 registro.control[hijo.get("tag", "")] = hijo.text or ""
             elif nombre == "datafield":
                 subcampos = [(s.get("code", ""), s.text or "") for s in hijo if _local(s.tag) == "subfield"]
-                registro.datos.append((hijo.get("tag", ""), (hijo.get("ind1") or " ") + (hijo.get("ind2") or " "),
-                                       subcampos))
+                registro.datos.append(
+                    (hijo.get("tag", ""), (hijo.get("ind1") or " ") + (hijo.get("ind2") or " "), subcampos)
+                )
         # Libera memoria: el fichero puede tener millones de registros (también los <record> ya vacíos de la raíz).
         elemento.clear()
         if raiz is not None and raiz is not elemento:
@@ -144,20 +179,24 @@ def leer_iso2709(fuente: IO[bytes]) -> Iterator[RegistroMarc]:
         if cabecera[9:10] != b"a":
             raise ValueError("Solo se admiten ficheros MARC en UTF-8 (posición 9 de la cabecera = a)")
         base = int(cabecera[12:17]) - 24
-        directorio = cuerpo[:base - 1]  # Termina con un fin de campo.
+        directorio = cuerpo[: base - 1]  # Termina con un fin de campo.
         registro = RegistroMarc(cabecera=cabecera.decode("ascii", "replace"))
         for i in range(0, len(directorio), 12):
-            entrada = directorio[i:i + 12]
+            entrada = directorio[i : i + 12]
             etiqueta = entrada[:3].decode("ascii")
             largo, inicio = int(entrada[3:7]), int(entrada[7:12])
-            datos = cuerpo[base + inicio: base + inicio + largo].rstrip(FIN_CAMPO + FIN_REGISTRO)
+            datos = cuerpo[base + inicio : base + inicio + largo].rstrip(FIN_CAMPO + FIN_REGISTRO)
             if etiqueta < "010":
                 registro.control[etiqueta] = datos.decode("utf-8", "replace")
                 continue
             indicadores, *partes = datos.split(SUBCAMPO)
-            registro.datos.append((etiqueta, indicadores.decode("utf-8", "replace").ljust(2)[:2],
-                                   [(p[:1].decode("ascii", "replace"), p[1:].decode("utf-8", "replace"))
-                                    for p in partes if p]))
+            registro.datos.append(
+                (
+                    etiqueta,
+                    indicadores.decode("utf-8", "replace").ljust(2)[:2],
+                    [(p[:1].decode("ascii", "replace"), p[1:].decode("utf-8", "replace")) for p in partes if p],
+                )
+            )
         yield registro
 
 
@@ -283,26 +322,34 @@ def _copias(registro: RegistroMarc, perfil: PerfilImportacion) -> tuple[CopiaImp
 
         codigo = de(perfil.subcampo_codigo)
         if codigo:
-            copias.append(CopiaImportada(codigo, de(perfil.subcampo_signatura), de(perfil.subcampo_ubicacion),
-                                         de(perfil.subcampo_biblioteca)))
+            copias.append(
+                CopiaImportada(
+                    codigo, de(perfil.subcampo_signatura), de(perfil.subcampo_ubicacion), de(perfil.subcampo_biblioteca)
+                )
+            )
     return tuple(copias)
 
 
 def _tipo(cabecera: str) -> str | None:
-    """"libro" para textos monográficos; None para el resto (seriadas, vídeo, música...)."""
+    """ "libro" para textos monográficos; None para el resto (seriadas, vídeo, música...)."""
     if len(cabecera) >= 8 and cabecera[6] in "at" and cabecera[7] in "acdm":
         return "libro"
     return None
 
 
-TIPOS_RECHAZADOS = {"s": "Publicación seriada (revistas): aún no se importa",
-                    "g": "Vídeo: aún no se importa", "j": "Música grabada: no está en el catálogo",
-                    "i": "Grabación no musical: no está en el catálogo", "c": "Partitura: no está en el catálogo",
-                    "e": "Mapa: no está en el catálogo"}
+TIPOS_RECHAZADOS = {
+    "s": "Publicación seriada (revistas): aún no se importa",
+    "g": "Vídeo: aún no se importa",
+    "j": "Música grabada: no está en el catálogo",
+    "i": "Grabación no musical: no está en el catálogo",
+    "c": "Partitura: no está en el catálogo",
+    "e": "Mapa: no está en el catálogo",
+}
 
 
-def ficha_desde_marc(registro: RegistroMarc, perfil: PerfilImportacion = PerfilImportacion(),
-                     prefijo: str = "") -> FichaImportada | RegistroRechazado:
+def ficha_desde_marc(
+    registro: RegistroMarc, perfil: PerfilImportacion = PerfilImportacion(), prefijo: str = ""
+) -> FichaImportada | RegistroRechazado:
     """Traduce un registro MARC 21 bibliográfico.
 
     Args:
@@ -319,17 +366,28 @@ def ficha_desde_marc(registro: RegistroMarc, perfil: PerfilImportacion = PerfilI
         return RegistroRechazado(origen, "Sin título")
     if _tipo(registro.cabecera) is None:
         clave = registro.cabecera[7:8] if registro.cabecera[6:7] in "at" else registro.cabecera[6:7]
-        return RegistroRechazado(origen, TIPOS_RECHAZADOS.get(clave, "Tipo de documento que no está en el catálogo"),
-                                 titulo)
+        return RegistroRechazado(
+            origen, TIPOS_RECHAZADOS.get(clave, "Tipo de documento que no está en el catálogo"), titulo
+        )
     editorial = _limpio(registro.primero("264", "b") or registro.primero("260", "b"))
-    return FichaImportada(origen=origen, titulo=titulo, subtitulo=_limpio(registro.primero("245", "b")),
-                          anio=_anio(registro), isbn=_isbn(registro), paginas=_paginas(registro), editorial=editorial,
-                          idioma=_idioma(registro), contribuciones=_contribuciones(registro),
-                          materias=_materias(registro), copias=_copias(registro, perfil))
+    return FichaImportada(
+        origen=origen,
+        titulo=titulo,
+        subtitulo=_limpio(registro.primero("245", "b")),
+        anio=_anio(registro),
+        isbn=_isbn(registro),
+        paginas=_paginas(registro),
+        editorial=editorial,
+        idioma=_idioma(registro),
+        contribuciones=_contribuciones(registro),
+        materias=_materias(registro),
+        copias=_copias(registro, perfil),
+    )
 
 
-def fichas_de_fichero(ruta: Path, perfil: PerfilImportacion, formato: str = "auto",
-                      prefijo: str = "") -> Iterator[FichaImportada | RegistroRechazado]:
+def fichas_de_fichero(
+    ruta: Path, perfil: PerfilImportacion, formato: str = "auto", prefijo: str = ""
+) -> Iterator[FichaImportada | RegistroRechazado]:
     """Fichas de todos los registros de un fichero MARC.
 
     Args:

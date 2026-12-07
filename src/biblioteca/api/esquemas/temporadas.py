@@ -46,8 +46,10 @@ class TiposRetoSalida(Esquema):
     @classmethod
     def crear(cls) -> TiposRetoSalida:
         """El catálogo completo."""
-        return cls(tipos=[TipoRetoSalida(tipo=t.name, etiqueta=t.etiqueta, parametro=t.parametro) for t in TipoReto],
-                   tipos_obra=list(TIPOS_OBRA))
+        return cls(
+            tipos=[TipoRetoSalida(tipo=t.name, etiqueta=t.etiqueta, parametro=t.parametro) for t in TipoReto],
+            tipos_obra=list(TIPOS_OBRA),
+        )
 
 
 # ------------------------------------------------------------ entrada
@@ -129,8 +131,13 @@ class RetoSalida(RetoEntrada):
     def desde(cls, reto: Reto, nombre_seccion: NombreSeccion) -> RetoSalida:
         """Construye la salida de un reto."""
         seccion = nombre_seccion(reto.parametro) if reto.tipo is TipoReto.SECCION else None
-        return cls(titulo=reto.titulo, tipo=reto.tipo.name, cantidad=reto.cantidad, parametro=reto.parametro,
-                   explicacion=reto.explicacion(seccion))
+        return cls(
+            titulo=reto.titulo,
+            tipo=reto.tipo.name,
+            cantidad=reto.cantidad,
+            parametro=reto.parametro,
+            explicacion=reto.explicacion(seccion),
+        )
 
 
 class RutaSalida(Esquema):
@@ -144,8 +151,12 @@ class RutaSalida(Esquema):
     @classmethod
     def desde(cls, ruta: Ruta, nombre_seccion: NombreSeccion) -> RutaSalida:
         """Construye la salida de una ruta."""
-        return cls(nombre=ruta.nombre, edad_minima=ruta.edad_minima, edad_maxima=ruta.edad_maxima,
-                   retos=[RetoSalida.desde(r, nombre_seccion) for r in ruta.retos])
+        return cls(
+            nombre=ruta.nombre,
+            edad_minima=ruta.edad_minima,
+            edad_maxima=ruta.edad_maxima,
+            retos=[RetoSalida.desde(r, nombre_seccion) for r in ruta.retos],
+        )
 
 
 class PremioSalida(PremioEntrada):
@@ -173,11 +184,17 @@ class TemporadaSalida(Esquema):
     @classmethod
     def desde(cls, temporada: Temporada, hoy: date, nombre_seccion: NombreSeccion) -> TemporadaSalida:
         """Construye la salida de una temporada."""
-        return cls(id=temporada.id, nombre=temporada.nombre, inicio=temporada.inicio, fin=temporada.fin,
-                   puntos_final=temporada.puntos_final,
-                   rutas=[RutaSalida.desde(r, nombre_seccion) for r in temporada.rutas],
-                   premios=[PremioSalida.desde(p) for p in temporada.premios],
-                   empezada=temporada.inicio <= hoy, terminada=temporada.fin < hoy)
+        return cls(
+            id=temporada.id,
+            nombre=temporada.nombre,
+            inicio=temporada.inicio,
+            fin=temporada.fin,
+            puntos_final=temporada.puntos_final,
+            rutas=[RutaSalida.desde(r, nombre_seccion) for r in temporada.rutas],
+            premios=[PremioSalida.desde(p) for p in temporada.premios],
+            empezada=temporada.inicio <= hoy,
+            terminada=temporada.fin < hoy,
+        )
 
 
 class RetoProgreso(RetoSalida):
@@ -225,13 +242,27 @@ class ProgresoSalida(Esquema):
     def desde(cls, progreso: Progreso, sello: Sello | None, nombre_seccion: NombreSeccion) -> ProgresoSalida:
         """Construye la salida de un progreso."""
         t = progreso.temporada
-        retos = [RetoProgreso(**RetoSalida.desde(e.reto, nombre_seccion).model_dump(), hecho=e.hecho,
-                              cumplido=e.cumplido) for e in progreso.retos]
-        premios = [PremioProgreso(**PremioSalida.desde(p).model_dump(), alcanzado=p.retos <= progreso.cumplidos)
-                   for p in progreso.premios]
-        return cls(temporada=t.id, nombre=t.nombre, inicio=t.inicio, fin=t.fin, ruta=progreso.ruta.nombre,
-                   retos=retos, premios=premios, cumplidos=progreso.cumplidos, completada=progreso.completada,
-                   puntos_final=t.puntos_final, sello=None if sello is None else SelloSalida.desde(sello))
+        retos = [
+            RetoProgreso(**RetoSalida.desde(e.reto, nombre_seccion).model_dump(), hecho=e.hecho, cumplido=e.cumplido)
+            for e in progreso.retos
+        ]
+        premios = [
+            PremioProgreso(**PremioSalida.desde(p).model_dump(), alcanzado=p.retos <= progreso.cumplidos)
+            for p in progreso.premios
+        ]
+        return cls(
+            temporada=t.id,
+            nombre=t.nombre,
+            inicio=t.inicio,
+            fin=t.fin,
+            ruta=progreso.ruta.nombre,
+            retos=retos,
+            premios=premios,
+            cumplidos=progreso.cumplidos,
+            completada=progreso.completada,
+            puntos_final=t.puntos_final,
+            sello=None if sello is None else SelloSalida.desde(sello),
+        )
 
 
 class MiTemporadaSalida(Esquema):

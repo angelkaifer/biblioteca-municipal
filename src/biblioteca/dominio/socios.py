@@ -441,8 +441,10 @@ class Socio(EntidadConId, Editable):
         if self._estado is not EstadoSocio.BAJA:
             raise ReglaIncumplida(f"{self.nombre_completo} tiene que estar de baja para anonimizarlo")
         if self.tiene_multas:
-            raise ReglaIncumplida(f"{self.nombre_completo} debe {formatear_euros(self._multas_pendientes)}: "
-                                  "primero tiene que pagar o hay que condonar la deuda")
+            raise ReglaIncumplida(
+                f"{self.nombre_completo} debe {formatear_euros(self._multas_pendientes)}: "
+                "primero tiene que pagar o hay que condonar la deuda"
+            )
         self._tramo = self.tipo(fecha)
         self._nombre, self._apellidos = NOMBRE_ANONIMO, f"nº {self.numero_carnet or 'sin carnet'}"
         self._documento = self._fecha_nacimiento = self._contacto = self._tutor = None
@@ -450,8 +452,17 @@ class Socio(EntidadConId, Editable):
         self._anonimizado_el = fecha
 
     @classmethod
-    def anonimo(cls, nombre: str, apellidos: str, tramo: TipoSocio, *, fecha_alta: date, caducidad_carnet: date,
-                baja_el: date | None, anonimizado_el: date) -> Socio:
+    def anonimo(
+        cls,
+        nombre: str,
+        apellidos: str,
+        tramo: TipoSocio,
+        *,
+        fecha_alta: date,
+        caducidad_carnet: date,
+        baja_el: date | None,
+        anonimizado_el: date,
+    ) -> Socio:
         """Reconstruye un socio ya anonimizado (o crea un lector anónimo) sin datos personales.
 
         Args:
@@ -492,8 +503,15 @@ class Socio(EntidadConId, Editable):
             El lector anónimo, sin id.
         """
         fecha = fecha_o_hoy(fecha)
-        return cls.anonimo(NOMBRE_LECTOR, tramo.etiqueta, tramo, fecha_alta=fecha, caducidad_carnet=fecha,
-                           baja_el=fecha, anonimizado_el=fecha)
+        return cls.anonimo(
+            NOMBRE_LECTOR,
+            tramo.etiqueta,
+            tramo,
+            fecha_alta=fecha,
+            caducidad_carnet=fecha,
+            baja_el=fecha,
+            anonimizado_el=fecha,
+        )
 
     @property
     def es_lector_anonimo(self) -> bool:
@@ -580,8 +598,7 @@ class Socio(EntidadConId, Editable):
             raise ValueError("El pago debe ser mayor que 0")
         if importe > self._multas_pendientes:
             raise ReglaIncumplida(
-                f"Pago de {formatear_euros(importe)} supera la deuda de "
-                f"{formatear_euros(self._multas_pendientes)}"
+                f"Pago de {formatear_euros(importe)} supera la deuda de {formatear_euros(self._multas_pendientes)}"
             )
         return importe
 

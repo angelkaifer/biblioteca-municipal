@@ -164,9 +164,7 @@ class Ejemplar(Editable):
     @valor_reposicion.setter
     def valor_reposicion(self, valor: Decimal) -> None:
         # Mayor que 0: un tope de 0 € anularía cualquier multa.
-        self._valor_reposicion = redondear(
-            validar_decimal(valor, "El valor de reposición", minimo=Decimal("0.01"))
-        )
+        self._valor_reposicion = redondear(validar_decimal(valor, "El valor de reposición", minimo=Decimal("0.01")))
 
     @property
     def de_baja(self) -> bool:
