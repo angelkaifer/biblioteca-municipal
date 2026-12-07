@@ -30,6 +30,7 @@ from ...dominio.prestamos import Prestamo
 from ...dominio.reservas import AjustesReservas, AvisoReserva
 from ...dominio.secciones import Seccion
 from ...dominio.socios import EstadoSocio, Socio
+from ...dominio.temporadas import PremioRuta, Reto, Ruta, Sello, Temporada, TipoReto
 from ...dominio.utilidades import redondear
 
 Fila = dict[str, Any]
@@ -386,14 +387,15 @@ def fila_movimiento(movimiento: MovimientoPuntos, id_prestamo: int | None) -> Fi
     Returns:
         La fila.
     """
-    inscripcion = movimiento.inscripcion
+    inscripcion, temporada = movimiento.inscripcion, movimiento.temporada
     return {"socio_id": movimiento.socio.id, "prestamo_id": id_prestamo,
-            "inscripcion_id": None if inscripcion is None else inscripcion.id, "fecha": movimiento.fecha,
-            "motivo": movimiento.motivo.name, "puntos": movimiento.puntos}
+            "inscripcion_id": None if inscripcion is None else inscripcion.id,
+            "temporada_id": None if temporada is None else temporada.id, "casilla": movimiento.casilla,
+            "fecha": movimiento.fecha, "motivo": movimiento.motivo.name, "puntos": movimiento.puntos}
 
 
 def movimiento_desde(fila: Mapping[str, Any], socio: Socio, prestamo: Prestamo | None,
-                     inscripcion: Inscripcion | None = None) -> MovimientoPuntos:
+                     inscripcion: Inscripcion | None = None, temporada: Temporada | None = None) -> MovimientoPuntos:
     """Reconstruye un apunte de puntos.
 
     Args:
@@ -401,11 +403,13 @@ def movimiento_desde(fila: Mapping[str, Any], socio: Socio, prestamo: Prestamo |
         socio: Su socio, ya cargado.
         prestamo: Su préstamo, ya cargado, o None.
         inscripcion: Su inscripción, ya cargada, o None.
+        temporada: Su temporada (premio de la ruta), ya cargada, o None.
 
     Returns:
         El apunte.
     """
-    return MovimientoPuntos(socio, fila["fecha"], MotivoPuntos[fila["motivo"]], fila["puntos"], prestamo, inscripcion)
+    return MovimientoPuntos(socio, fila["fecha"], MotivoPuntos[fila["motivo"]], fila["puntos"], prestamo, inscripcion,
+                            temporada=temporada, casilla=fila["casilla"])
 
 
 # Campos de actividades que pasan tal cual entre fila y constructor.
@@ -716,3 +720,59 @@ def suscripcion_desde(fila: Mapping[str, Any], socio: Socio) -> SuscripcionPush:
                                   _utc(fila["creada"]))
     suscripcion.asignar_id(fila["id"])
     return suscripcion
+
+
+# ===================== Temporadas =====================
+def filas_temporada(temporada: Temporada) -> dict[str, Any]:
+    """Fila de temporadas y filas de sus rutas (con sus retos) y premios, sin ids.
+
+    Args:
+        temporada: Temporada.
+
+    Returns:
+        ``{"temporada": fila, "rutas": [{..., "retos": [filas]}], "premios": [filas]}``.
+    """
+    return {
+        "temporada": {"nombre": temporada.nombre, "inicio": temporada.inicio, "fin": temporada.fin,
+                      "puntos_final": temporada.puntos_final},
+        "rutas": [{"orden": orden, "nombre": r.nombre, "edad_minima": r.edad_minima, "edad_maxima": r.edad_maxima,
+                   "retos": [{"orden": n, "titulo": x.titulo, "tipo": x.tipo.name, "parametro": x.parametro,
+                              "cantidad": x.cantidad} for n, x in enumerate(r.retos, start=1)]}
+                  for orden, r in enumerate(temporada.rutas, start=1)],
+        "premios": [{"retos": p.retos, "descripcion": p.descripcion, "puntos": p.puntos} for p in temporada.premios],
+    }
+
+
+def temporada_desde(fila: Mapping[str, Any], rutas: list[Mapping[str, Any]],
+                    retos: Mapping[int, list[Mapping[str, Any]]], premios: list[Mapping[str, Any]]) -> Temporada:
+    """Reconstruye una temporada con sus rutas, retos y premios.
+
+    Args:
+        fila: Fila de temporadas.
+        rutas: Sus filas de rutas_temporada, en orden.
+        retos: Filas de retos de cada ruta (por id de ruta), en orden.
+        premios: Sus filas de premios_ruta.
+
+    Returns:
+        La temporada, con id.
+    """
+    temporada = Temporada(
+        fila["nombre"], fila["inicio"], fila["fin"],
+        [Ruta(r["nombre"], tuple(Reto(x["titulo"], TipoReto[x["tipo"]], x["cantidad"], x["parametro"])
+                                 for x in retos.get(r["id"], [])), r["edad_minima"], r["edad_maxima"]) for r in rutas],
+        premios=[PremioRuta(p["retos"], p["descripcion"], p["puntos"]) for p in premios],
+        puntos_final=fila["puntos_final"])
+    temporada.asignar_id(fila["id"])
+    return temporada
+
+
+def fila_sello(sello: Sello) -> Fila:
+    """Fila de sellos_temporada.
+
+    Args:
+        sello: Sello.
+
+    Returns:
+        La fila.
+    """
+    return {"socio_id": sello.socio.id, "temporada_id": sello.temporada.id, "fecha": sello.fecha}

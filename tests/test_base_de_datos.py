@@ -18,7 +18,8 @@ from biblioteca import Biblioteca, EstadoFisico, Prestamo
 from biblioteca.aplicacion.actividades import ServicioActividades
 from biblioteca.aplicacion.puertos import CampoBusqueda, FiltroObras
 from biblioteca.dominio.actividades import EstadoInscripcion
-from biblioteca.dominio.fidelidad import Beneficios, MotivoPuntos, NivelFidelidad
+from biblioteca.dominio.fidelidad import Beneficios, MotivoPuntos, MovimientoPuntos, NivelFidelidad
+from biblioteca.dominio.temporadas import Reto, Ruta, Sello, Temporada, TipoReto
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
 from biblioteca.infraestructura.sql import tablas as t
 from biblioteca.infraestructura.sql import traductores as tr
@@ -366,3 +367,25 @@ def test_la_base_de_datos_rechaza_un_isbn_repetido(url):
         with uow:
             uow.obras.agregar(f.libro(isbn=f.ISBN_QUIJOTE))
     assert len(uow.obras.filtrar(FiltroObras("quijote", CampoBusqueda.TITULO))) == 1
+
+
+def test_la_migracion_0010_se_deshace_conservando_el_resto_de_puntos(url):
+    _con_actividad(url)
+    bib = _abrir(url)
+    temporada = Temporada("Diciembre 2026", date(2026, 12, 1), date(2026, 12, 31),
+                          [Ruta("Ruta", (Reto("Ven", TipoReto.ASISTENCIAS),))], premios=())
+    with bib._uow:
+        bib._uow.temporadas.agregar(temporada)
+        ana = bib.socios[0]
+        bib._uow.fidelidad.agregar(MovimientoPuntos(ana, date(2026, 12, 11), MotivoPuntos.RUTA, 50,
+                                                    temporada=temporada, casilla=1))
+        bib._uow.temporadas.agregar_sello(Sello(ana, temporada, date(2026, 12, 11)))
+    bib._uow.cerrar()
+    command.downgrade(_alembic(url), "0009")
+    motor = crear_motor(url)
+    with motor.connect() as conexion:
+        motivos = conexion.execute(text("SELECT motivo FROM movimientos_puntos ORDER BY id")).scalars().all()
+        assert motivos == ["DEVOLUCION", "ASISTENCIA", "VALORACION"]
+        assert "temporadas" not in inspect(conexion).get_table_names()
+    motor.dispose()
+    command.upgrade(_alembic(url), "head")

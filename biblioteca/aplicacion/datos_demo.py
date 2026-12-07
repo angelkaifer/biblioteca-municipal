@@ -19,9 +19,11 @@ from ..dominio.errores import ReglaIncumplida
 from ..dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Revista, RolAutoria
 from ..dominio.secciones import Seccion
 from ..dominio.socios import Socio
+from ..dominio.temporadas import Reto, Ruta, TipoReto
 from ..dominio.utilidades import ZONA_HORARIA, fecha_o_hoy, sumar_anios
 from .actividades import ServicioActividades
 from .servicio import Biblioteca
+from .temporadas import ServicioTemporadas
 
 
 @dataclass(frozen=True)
@@ -35,10 +37,11 @@ class ResumenDemo:
     prestamos_abiertos: int
     avisos: int
     actividades: int = 0
+    temporadas: int = 0
 
 
 def sembrar(biblioteca: Biblioteca, hoy: date | None = None,
-            actividades: ServicioActividades | None = None) -> ResumenDemo:
+            actividades: ServicioActividades | None = None, temporadas: ServicioTemporadas | None = None) -> ResumenDemo:
     """Carga los datos de ejemplo en una biblioteca vacía.
 
     Args:
@@ -46,6 +49,8 @@ def sembrar(biblioteca: Biblioteca, hoy: date | None = None,
         hoy: Fecha de referencia. Por defecto, hoy en Madrid.
         actividades: Servicio de actividades sobre el mismo almacén, para programar las de
             ejemplo. None = sin actividades.
+        temporadas: Servicio de temporadas sobre el mismo almacén, para la ruta del trimestre de
+            hoy (se crea antes de los movimientos, así los retos avanzan solos). None = sin temporada.
 
     Returns:
         Resumen de lo cargado.
@@ -166,6 +171,8 @@ def sembrar(biblioteca: Biblioteca, hoy: date | None = None,
     carmen = socio("Carmen", "Ortega Díaz", "Y2345678Z", date(1949, 7, 8), "600555666", anios=30)  # 20 cuentan: 500.
     socio("Pablo", "Ruiz Gil", "11111111H", date(1985, 2, 1))
 
+    if temporadas is not None:
+        _temporada(temporadas, h)
     # Eva devolvió tarde La sombra del viento: debe la multa.
     biblioteca.prestar(eva, c["SV-0001"], hace(50))
     biblioteca.devolver(c["SV-0001"], hace(14))
@@ -181,7 +188,8 @@ def sembrar(biblioteca: Biblioteca, hoy: date | None = None,
 
     programadas = _actividades(actividades, h, ana, luis, carmen) if actividades is not None else 0
     return ResumenDemo(secciones=len(secciones), obras=len(obras), ejemplares=len(c), socios=6, prestamos_abiertos=len(biblioteca.prestamos_activos),
-                       avisos=len(biblioteca.avisos), actividades=programadas)
+                       avisos=len(biblioteca.avisos), actividades=programadas,
+                       temporadas=0 if temporadas is None else 1)
 
 
 def _actividades(servicio: ServicioActividades, hoy: date, ana: Socio, luis: Socio, carmen: Socio) -> int:
@@ -210,3 +218,28 @@ def _actividades(servicio: ServicioActividades, hoy: date, ana: Socio, luis: Soc
     servicio.cancelar(servicio.crear("Taller de encuadernación", "Taller", a_las(3, 17), a_las(3, 19), "Aula 2", aforo=8),
                       "La monitora no puede venir; lo repetiremos el mes que viene.", a_las(0, 8) - timedelta(days=1))
     return 5
+
+
+ESTACIONES = ("invierno", "primavera", "verano", "otoño")
+
+
+def _temporada(servicio: ServicioTemporadas, hoy: date) -> None:
+    """Programa la ruta del trimestre natural de hoy: una general y otra corta para menores de 12."""
+    trimestre = (hoy.month - 1) // 3
+    inicio = date(hoy.year, trimestre * 3 + 1, 1)
+    fin = (date(hoy.year + 1, 1, 1) if trimestre == 3 else date(hoy.year, trimestre * 3 + 4, 1)) - timedelta(days=1)
+    actividad = Reto("Ven a una actividad", TipoReto.ASISTENCIAS)
+    general = Ruta("Ruta general", (
+        Reto("Descubre un tema nuevo", TipoReto.MATERIA_NUEVA),
+        Reto("Prueba otro formato", TipoReto.TIPO_OBRA, parametro="revista"),
+        actividad,
+        Reto("Cuéntanos qué te pareció", TipoReto.VALORACIONES),
+        Reto("Un clásico", TipoReto.OBRA_ANTERIOR, parametro="1950"),
+        Reto("Todo a tiempo", TipoReto.DEVOLUCIONES_A_TIEMPO, 3),
+    ), edad_minima=12)
+    infantil = Ruta("Ruta infantil", (
+        actividad,
+        Reto("Una película", TipoReto.TIPO_OBRA, parametro="audiovisual"),
+        Reto("Todo a tiempo", TipoReto.DEVOLUCIONES_A_TIEMPO, 2),
+    ), edad_maxima=11)
+    servicio.crear(f"Ruta lectora de {ESTACIONES[trimestre]} {hoy.year}", inicio, fin, [infantil, general])

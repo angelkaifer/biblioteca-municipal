@@ -36,6 +36,7 @@ from ..dominio.prestamos import Prestamo
 from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
 from ..dominio.socios import Socio
+from ..dominio.temporadas import Sello, Temporada
 
 T = TypeVar("T")
 
@@ -517,6 +518,41 @@ class RepositorioActividadesEnMemoria(_ConIds):
         return tuple(v for v in self._valoraciones if id_actividad is None or v.actividad.id == id_actividad)
 
 
+class RepositorioTemporadasEnMemoria(_ConIds):
+    """Temporadas en un diccionario por id; sellos en una lista (no son entidades con id)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._temporadas: dict[int, Temporada] = {}
+        self._sellos: list[Sello] = []
+
+    def agregar(self, temporada: Temporada) -> None:
+        """Ver RepositorioTemporadas.agregar."""
+        self._temporadas[self._numerar(temporada, "La temporada")] = temporada
+
+    def obtener(self, id_temporada: int) -> Temporada | None:
+        """Ver RepositorioTemporadas.obtener."""
+        return self._temporadas.get(id_temporada)
+
+    def todas(self) -> tuple[Temporada, ...]:
+        """Ver RepositorioTemporadas.todas."""
+        return tuple(sorted(self._temporadas.values(), key=lambda t: (t.inicio, t.id), reverse=True))
+
+    def en_curso(self, fecha: date) -> Temporada | None:
+        """Ver RepositorioTemporadas.en_curso."""
+        return next((t for t in self.todas() if t.en_curso(fecha)), None)
+
+    def agregar_sello(self, sello: Sello) -> None:
+        """Ver RepositorioTemporadas.agregar_sello."""
+        if any(s.socio is sello.socio and s.temporada is sello.temporada for s in self._sellos):
+            raise ValueError("Ese sello ya estaba guardado")
+        self._sellos.append(sello)
+
+    def sellos_de(self, id_socio: int) -> tuple[Sello, ...]:
+        """Ver RepositorioTemporadas.sellos_de."""
+        return tuple(sorted((s for s in self._sellos if s.socio.id == id_socio), key=lambda s: s.fecha))
+
+
 class RepositorioCuentasEnMemoria(_ConIds):
     """Cuentas en un diccionario id -> cuenta."""
 
@@ -668,7 +704,7 @@ class RepositorioConfigAvisosEnMemoria(_RepositorioEnMemoria):
 
 
 class UnidadDeTrabajoEnMemoria:
-    """Unidad de trabajo sobre los quince repositorios en memoria.
+    """Unidad de trabajo sobre los dieciséis repositorios en memoria.
 
     Al abrir la transacción más externa se hace una foto de cada repositorio; deshacer
     vuelve a ella y confirmar la descarta.
@@ -685,6 +721,7 @@ class UnidadDeTrabajoEnMemoria:
         self.pagos = RepositorioPagosEnMemoria()
         self.fidelidad = RepositorioFidelidadEnMemoria()
         self.actividades = RepositorioActividadesEnMemoria()
+        self.temporadas = RepositorioTemporadasEnMemoria()
         self.cuentas = RepositorioCuentasEnMemoria()
         self.codigos_acceso = RepositorioCodigosAccesoEnMemoria()
         self.notificaciones = RepositorioNotificacionesEnMemoria()

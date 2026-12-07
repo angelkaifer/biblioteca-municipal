@@ -18,6 +18,7 @@ import { mostrarBuscar, mostrarObra } from "./pantallas/buscar.js";
 import { mostrarCuenta } from "./pantallas/cuenta.js";
 import { mostrarNivel } from "./pantallas/nivel.js";
 import { mostrarActividades } from "./pantallas/actividades.js";
+import { mostrarCertificado, mostrarRuta } from "./pantallas/ruta.js";
 
 const RUTAS = [
   [/^\/?$/, "inicio", mostrarInicio],
@@ -30,6 +31,8 @@ const RUTAS = [
   [/^\/cuenta$/, "cuenta", mostrarCuenta],
   [/^\/nivel$/, "inicio", mostrarNivel],
   [/^\/actividades$/, "actividades", mostrarActividades],
+  [/^\/ruta$/, "inicio", mostrarRuta],
+  [/^\/ruta\/certificado$/, "inicio", mostrarCertificado],
 ];
 
 const $ = (id) => document.getElementById(id);
