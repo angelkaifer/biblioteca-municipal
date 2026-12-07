@@ -15,7 +15,7 @@
  * Cada cambio de la cola o de la conexión lanza el evento `cola-mostrador` en window.
  */
 
-import { BASE, ErrorApi, api } from "../comun/api.js";
+import { BASE, ErrorApi, api, sinServidor } from "../comun/api.js";
 import { buscarSocio } from "./pantallas/comunes.js";
 
 const CLAVE_COLA = "biblioteca.mostrador.cola";
@@ -23,15 +23,6 @@ const ZONA_BIBLIOTECA = "Europe/Madrid";
 const CADA_MS = 15000;
 
 export const TIPOS = { PRESTAMO: "Préstamo", DEVOLUCION: "Devolución" };
-
-/**
- * ¿El error significa que no hay servidor (red caída, proxy sin API o base de datos parada)?
- * @param {ErrorApi} error
- * @returns {boolean}
- */
-export function sinServidor(error) {
-  return error instanceof ErrorApi && [0, 502, 503, 504].includes(error.estado);
-}
 
 /**
  * Día de hoy en la zona de la biblioteca, según el reloj de este equipo.
