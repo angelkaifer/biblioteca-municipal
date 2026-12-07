@@ -166,12 +166,25 @@ jobs:
           # La API sigue escribiendo con su rol sin privilegios en la base restaurada.
           docker compose exec -T db sh -c 'PGPASSWORD="$BIBLIOTECA_APP_CLAVE" psql -h 127.0.0.1 -U biblioteca_app -d biblioteca -v ON_ERROR_STOP=1 -c "UPDATE socios SET email = email"'
           docker compose run --rm copias listar
+      - name: HTTPS con Caddy (perfil https)
+        run: |
+          echo "BIBLIOTECA_DOMINIO=localhost" >> .env
+          docker compose --profile https up -d --no-build --wait --wait-timeout 90
+          docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt raiz.crt
+          curl -fsS --cacert raiz.crt https://localhost/api/v1/salud | grep -q '"estado":"ok"'
+          curl -fsS --cacert raiz.crt -D - -o /dev/null https://localhost/app/ | grep -qi '^strict-transport-security: max-age=31536000'
+          test "$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' http://localhost/app/)" = "308 https://localhost/app/"
+          # La API ve la IP que pone Caddy, no la que se inventa el cliente.
+          curl -fsS --cacert raiz.crt -H 'X-Forwarded-For: 203.0.113.9' https://localhost/api/v1/salud > /dev/null
+          if docker compose logs api | grep -q '203.0.113.9'; then
+            echo "::error::la API se fía de un X-Forwarded-For del cliente"; exit 1
+          fi
       - name: Registros (si algo falla)
         if: failure()
-        run: docker compose logs --no-color
+        run: docker compose --profile https logs --no-color
       - name: Parar y borrar la prueba
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile https down -v
 
   publicar:
     name: Publicar imagen (GHCR)

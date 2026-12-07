@@ -287,7 +287,8 @@ uvicorn biblioteca.api.app:create_app --factory --reload
   (solo email y teléfono) y `motivo_no_renovar` en sus préstamos abiertos.
 - **Intentos de entrar**: `POST /auth/token` y `/auth/activar` admiten 5 fallos por cuenta (email o carnet) y 20 por
   IP cada 15 minutos (`BIBLIOTECA_INTENTOS_POR_CUENTA`, `BIBLIOTECA_INTENTOS_POR_IP`); después, 429 con
-  `Retry-After`. Detrás de un proxy, configura `BIBLIOTECA_PROXY_IPS` o todos los socios compartirán la IP del proxy.
+  `Retry-After`. Con Docker, el proxy HTTPS (perfil `https`) ya pasa la IP real del cliente; con otro proxy, ver el
+  apartado Docker o todos los socios compartirán la IP del proxy.
 - **Catálogo público** (`GET /obras`, `/obras/{id}`, `/obras/{id}/ejemplares`): sin cuenta, para el **quiosco de la
   entrada** o la web. Dice dónde está cada copia (`ubicacion`) y si está libre (`situacion`), nunca quién la tiene.
   Filtros combinables en `GET /obras`: texto en todo (`q`) o en un campo (`titulo`, `autor`, `materia`; uno solo a
@@ -400,8 +401,8 @@ docker compose logs -f api
 - **Windows**: `.gitattributes` obliga a que los `.sh`, el `Dockerfile` y los `.yaml` lleguen con finales LF.
   Si ves `password authentication failed for user "biblioteca_app"`, el script de inicio no se ejecutó
   (p. ej. tenía CRLF): vuelve a sacar el fichero de Git y crea de nuevo el volumen (ver aviso de `down -v`).
-- **Un solo proceso** de uvicorn: el límite de consultas del catálogo público vive en memoria. Para servirla a la
-  red, ponla detrás de un proxy con HTTPS y pon su IP en `BIBLIOTECA_PROXY_IPS`.
+- **Un solo proceso** de uvicorn: el límite de consultas del catálogo público vive en memoria. A la red se sirve
+  por HTTPS con el perfil `https` (ver abajo).
 - Imagen publicada por el CI en cada push a `main`: `ghcr.io/angelkaifer/biblioteca-municipal:main`
   (úsala con `BIBLIOTECA_IMAGEN=... docker compose up -d --no-build`).
 
@@ -419,6 +420,38 @@ docker compose logs -f api
 - La contraseña SMTP la reciben `api` (envía al momento el código de acceso y el correo de prueba) y `avisos`.
 - Dos contenedores `avisos` a la vez no duplican nada: un cerrojo de Postgres deja trabajar solo a uno y la
   clave única de cada aviso impide enviarlo dos veces.
+
+**HTTPS en la red de la biblioteca** (perfil `https`)
+
+La API solo escucha en `127.0.0.1`. Para que entren los puestos del mostrador, el quiosco y los móviles de los
+socios, el servicio **caddy** (Caddy 2) sirve la web por HTTPS en los puertos 80 y 443 del equipo, redirige
+`http://` a `https://`, añade HSTS y pasa a la API la IP real de cada cliente (la API solo se fía de la IP fija del
+proxy, así nadie se salta el límite de peticiones inventándose otra).
+
+```bash
+# En .env:
+#   BIBLIOTECA_DOMINIO=biblioteca.lan, 192.168.1.10     # nombre(s) o IP del servidor en la red
+#   BIBLIOTECA_TLS=internal                             # o tu email con un dominio público (Let's Encrypt)
+#   BIBLIOTECA_URL_PUBLICA=https://biblioteca.lan
+docker compose --profile https up -d
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt biblioteca-raiz.crt   # solo con «internal»
+```
+
+- **Red local sin dominio público (`internal`)**: Caddy crea su propia autoridad de certificados. Instala
+  `biblioteca-raiz.crt` una vez en cada equipo y móvil que vaya a entrar (Windows: doble clic → Instalar →
+  «Entidades de certificación raíz de confianza»; Android: Ajustes → Seguridad → Instalar certificado; iPhone:
+  abrir el fichero, instalar el perfil y activarlo en Ajustes → General → Información → Confianza de
+  certificados). Sin eso el navegador avisa de que la conexión no es segura y el **push en el móvil no funciona**.
+  Para que `biblioteca.lan` funcione, dalo de alta en el router (DNS local) o usa la IP.
+- **Dominio público (Let's Encrypt)**: pon tu email en `BIBLIOTECA_TLS`; el dominio debe apuntar a este equipo y
+  el puerto 80 llegar desde internet. No hay que instalar nada en los móviles.
+- **Cortafuegos**: los puertos 80 y 443 se abren en todas las interfaces del equipo. Permite solo la red de la
+  biblioteca (Windows: regla de entrada para 443 con ámbito «Subred local»). No abras 443 en el router salvo que
+  quieras que el portal del socio se vea desde fuera.
+- El volumen `caddy-datos` guarda los certificados y la **clave privada de la autoridad propia**: no lo borres
+  (habría que volver a instalar la raíz en todos los equipos) ni lo compartas.
+- La red interna entre Caddy y la API es `172.31.254.0/29`; si choca con otra red del equipo, cambia
+  `BIBLIOTECA_RED_FRONTAL`, `BIBLIOTECA_IP_PROXY` y `BIBLIOTECA_IP_API` en `.env`.
 
 **Copias de seguridad**
 
