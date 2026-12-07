@@ -107,7 +107,7 @@ jobs:
       - run: uv run --no-sync python -m pytest -q tests/navegador
       - name: Capturas (si algo falla)
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: capturas-navegador
           path: capturas/
