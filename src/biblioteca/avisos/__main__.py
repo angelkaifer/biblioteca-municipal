@@ -59,6 +59,7 @@ def _abridor(ajustes: AjustesEnvio, motor: Engine, canales: dict[Canal, CanalAvi
             yield crear_servicio(ajustes, uow, canales)
         finally:
             uow.cerrar()
+
     return abrir
 
 
@@ -71,8 +72,10 @@ def trabajar(ajustes: AjustesEnvio, parar: threading.Event) -> None:
     """
     canales = crear_canales(ajustes)
     if not canales:
-        registro.warning("No hay ningún canal configurado (BIBLIOTECA_CORREO=ninguno y sin claves VAPID): "
-                         "no se apuntará ni enviará nada")
+        registro.warning(
+            "No hay ningún canal configurado (BIBLIOTECA_CORREO=ninguno y sin claves VAPID): "
+            "no se apuntará ni enviará nada"
+        )
     registro.info("Canales: %s", ", ".join(c.value.lower() for c in canales) or "ninguno")
     motor = crear_motor(ajustes.database_url, pool_pre_ping=True)
     try:
@@ -82,7 +85,8 @@ def trabajar(ajustes: AjustesEnvio, parar: threading.Event) -> None:
                     registro.info("Proceso de avisos en marcha")
                     latido = os.environ.get(VARIABLE_LATIDO)
                     Trabajador(_abridor(ajustes, motor, canales), por_tanda=ajustes.correos_por_minuto).trabajar(
-                        parar, Path(latido) if latido else None)
+                        parar, Path(latido) if latido else None
+                    )
                     return
             registro.info("Otro proceso de avisos está trabajando; espero %s s", SEGUNDOS_ESPERA_CERROJO)
             parar.wait(SEGUNDOS_ESPERA_CERROJO)
@@ -110,8 +114,10 @@ def una_vez(ajustes: AjustesEnvio) -> str:
                 reparto = servicio.repartir(maximo=ajustes.correos_por_minuto)
     finally:
         motor.dispose()
-    return (f"Apuntados: {nuevas}. Enviados: {reparto.enviadas}, para reintentar: {reparto.reintentar}, "
-            f"fallidos: {reparto.fallidas}, descartados: {reparto.descartadas}.")
+    return (
+        f"Apuntados: {nuevas}. Enviados: {reparto.enviadas}, para reintentar: {reparto.reintentar}, "
+        f"fallidos: {reparto.fallidas}, descartados: {reparto.descartadas}."
+    )
 
 
 def prueba(ajustes: AjustesEnvio, para: str) -> None:
@@ -143,8 +149,9 @@ def claves_push() -> tuple[str, str]:
     vapid = Vapid02()
     vapid.generate_keys()
     privada = b64urlencode(vapid.private_key.private_numbers().private_value.to_bytes(32, "big"))
-    publica = b64urlencode(vapid.public_key.public_bytes(serialization.Encoding.X962,
-                                                         serialization.PublicFormat.UncompressedPoint))
+    publica = b64urlencode(
+        vapid.public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    )
     return publica, privada
 
 

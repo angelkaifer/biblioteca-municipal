@@ -73,15 +73,41 @@ class Actividad(EntidadConId, Editable):
         ValueError: Si algún dato no es válido o el final no es posterior al comienzo.
     """
 
-    CAMPOS_EDITABLES = frozenset({
-        "titulo", "categoria", "inicio", "fin", "lugar", "descripcion", "publico", "edad_minima", "accesibilidad",
-        "aforo", "con_inscripcion", "horas_cierre", "puntos_asistencia",
-    })
+    CAMPOS_EDITABLES = frozenset(
+        {
+            "titulo",
+            "categoria",
+            "inicio",
+            "fin",
+            "lugar",
+            "descripcion",
+            "publico",
+            "edad_minima",
+            "accesibilidad",
+            "aforo",
+            "con_inscripcion",
+            "horas_cierre",
+            "puntos_asistencia",
+        }
+    )
 
-    def __init__(self, titulo: str, categoria: str, inicio: datetime, fin: datetime, lugar: str, *,
-                 descripcion: str | None = None, publico: str = "Todos los públicos", edad_minima: int = 0,
-                 accesibilidad: str | None = None, aforo: int | None = None, con_inscripcion: bool = True,
-                 horas_cierre: int = 2, puntos_asistencia: int = 20) -> None:
+    def __init__(
+        self,
+        titulo: str,
+        categoria: str,
+        inicio: datetime,
+        fin: datetime,
+        lugar: str,
+        *,
+        descripcion: str | None = None,
+        publico: str = "Todos los públicos",
+        edad_minima: int = 0,
+        accesibilidad: str | None = None,
+        aforo: int | None = None,
+        con_inscripcion: bool = True,
+        horas_cierre: int = 2,
+        puntos_asistencia: int = 20,
+    ) -> None:
         self._id = None
         self.titulo = titulo
         self.categoria = categoria
@@ -102,8 +128,9 @@ class Actividad(EntidadConId, Editable):
         self._cancelada_el: datetime | None = None
 
     @classmethod
-    def restaurar(cls, *, estado: EstadoActividad, motivo_cancelacion: str | None, cancelada_el: datetime | None,
-                  **datos: Any) -> Actividad:
+    def restaurar(
+        cls, *, estado: EstadoActividad, motivo_cancelacion: str | None, cancelada_el: datetime | None, **datos: Any
+    ) -> Actividad:
         """Reconstruye una actividad guardada.
 
         Args:
@@ -330,8 +357,9 @@ class Actividad(EntidadConId, Editable):
 
     @puntos_asistencia.setter
     def puntos_asistencia(self, valor: int) -> None:
-        self._puntos_asistencia = validar_entero(valor, "Los puntos por asistir", minimo=0,
-                                                 maximo=MAX_PUNTOS_ASISTENCIA)
+        self._puntos_asistencia = validar_entero(
+            valor, "Los puntos por asistir", minimo=0, maximo=MAX_PUNTOS_ASISTENCIA
+        )
 
     # --- estado y momentos ---
     @property
@@ -434,8 +462,13 @@ class Inscripcion(EntidadConId):
         ValueError: Si el estado es BAJA.
     """
 
-    def __init__(self, actividad: Actividad, socio: Socio, creada: datetime,
-                 estado: EstadoInscripcion = EstadoInscripcion.INSCRITO) -> None:
+    def __init__(
+        self,
+        actividad: Actividad,
+        socio: Socio,
+        creada: datetime,
+        estado: EstadoInscripcion = EstadoInscripcion.INSCRITO,
+    ) -> None:
         self._id = None
         self._actividad = validar_tipo(actividad, Actividad, "La actividad")
         self._socio = validar_tipo(socio, Socio, "El socio")
@@ -451,9 +484,18 @@ class Inscripcion(EntidadConId):
         self._asistio: bool | None = None
 
     @classmethod
-    def restaurar(cls, actividad: Actividad, socio: Socio, creada: datetime, *, estado: EstadoInscripcion,
-                  plaza_desde: datetime | None, desde_espera: bool, baja_el: datetime | None,
-                  asistio: bool | None) -> Inscripcion:
+    def restaurar(
+        cls,
+        actividad: Actividad,
+        socio: Socio,
+        creada: datetime,
+        *,
+        estado: EstadoInscripcion,
+        plaza_desde: datetime | None,
+        desde_espera: bool,
+        baja_el: datetime | None,
+        asistio: bool | None,
+    ) -> Inscripcion:
         """Reconstruye una inscripción guardada.
 
         Args:
@@ -534,8 +576,12 @@ class Inscripcion(EntidadConId):
         Returns:
             Si cuenta como inasistencia.
         """
-        return (self.con_plaza and not self._actividad.cancelada and self._actividad.terminada(ahora)
-                and self._asistio is not True)
+        return (
+            self.con_plaza
+            and not self._actividad.cancelada
+            and self._actividad.terminada(ahora)
+            and self._asistio is not True
+        )
 
     def dar_plaza(self, ahora: datetime) -> None:
         """Pasa de la lista de espera a tener plaza.

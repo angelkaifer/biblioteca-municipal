@@ -6,8 +6,13 @@ from decimal import Decimal
 from apoyo import HOY, problema
 
 URL = "/api/v1"
-NUEVO = {"nombre": "Pablo", "apellidos": "Ruiz Gil", "documento": "11111111H", "fecha_nacimiento": "1985-02-01",
-         "contacto": {"email": "pablo@ejemplo.es", "telefono": "+34 600 123 456"}}
+NUEVO = {
+    "nombre": "Pablo",
+    "apellidos": "Ruiz Gil",
+    "documento": "11111111H",
+    "fecha_nacimiento": "1985-02-01",
+    "contacto": {"email": "pablo@ejemplo.es", "telefono": "+34 600 123 456"},
+}
 
 
 def test_inscribir(api):
@@ -28,15 +33,21 @@ def test_el_personal_ya_no_pone_contrasenas(api):
 def test_inscribir_sin_cuenta(api):
     respuesta = api.cliente.post(f"{URL}/socios", json=NUEVO, headers=api.marta)
     assert respuesta.status_code == 201
-    problema(api.cliente.post(f"{URL}/auth/token", data={"username": "pablo@ejemplo.es", "password": "x"}),
-             401, "NO_AUTENTICADO")
+    problema(
+        api.cliente.post(f"{URL}/auth/token", data={"username": "pablo@ejemplo.es", "password": "x"}),
+        401,
+        "NO_AUTENTICADO",
+    )
 
 
 def test_documento_repetido_o_mal_escrito(api):
     api.cliente.post(f"{URL}/socios", json=NUEVO, headers=api.marta)
     problema(api.cliente.post(f"{URL}/socios", json=NUEVO, headers=api.marta), 409, "DUPLICADO")
-    problema(api.cliente.post(f"{URL}/socios", json=NUEVO | {"documento": "11111111A"}, headers=api.marta),
-             422, "DATO_INVALIDO")
+    problema(
+        api.cliente.post(f"{URL}/socios", json=NUEVO | {"documento": "11111111A"}, headers=api.marta),
+        422,
+        "DATO_INVALIDO",
+    )
 
 
 def test_un_socio_solo_ve_lo_suyo(api):
@@ -57,8 +68,11 @@ def test_renovar_carnet_y_cambiar_contacto(api):
 
 
 def test_no_se_cambian_las_multas_a_mano(api):
-    problema(api.cliente.patch(f"{URL}/socios/{api.id_ana}", json={"multas_pendientes": "0"}, headers=api.marta),
-             422, "DATO_INVALIDO")
+    problema(
+        api.cliente.patch(f"{URL}/socios/{api.id_ana}", json={"multas_pendientes": "0"}, headers=api.marta),
+        422,
+        "DATO_INVALIDO",
+    )
 
 
 def test_suspender_y_levantar(api):
@@ -66,8 +80,12 @@ def test_suspender_y_levantar(api):
     socio = api.cliente.post(f"{URL}/socios/{api.id_eva}/suspension", json={"hasta": hasta}, headers=api.marta).json()
     assert socio["estado"] == "SUSPENDIDO" and socio["suspendido_hasta"] == hasta
     prestamo = {"socio_id": api.id_eva, "codigo_barras": "QJ-0001"}
-    assert "suspendido" in problema(api.cliente.post(f"{URL}/prestamos", json=prestamo, headers=api.marta),
-                                    409, "REGLA_INCUMPLIDA")["detail"]
+    assert (
+        "suspendido"
+        in problema(api.cliente.post(f"{URL}/prestamos", json=prestamo, headers=api.marta), 409, "REGLA_INCUMPLIDA")[
+            "detail"
+        ]
+    )
     assert api.cliente.delete(f"{URL}/socios/{api.id_eva}/suspension", headers=api.marta).json()["estado"] == "ACTIVO"
 
 
@@ -86,13 +104,23 @@ def test_cobrar_parte_de_la_deuda(api, monkeypatch):
     assert api.cliente.post(f"{URL}/prestamos/QJ-0001/devolver", headers=api.marta).json()["cargo"] == "2.50"
     recibo = api.cliente.post(f"{URL}/socios/{api.id_ana}/pagos", json={"importe": "1.00"}, headers=api.marta)
     assert recibo.status_code == 201 and recibo.json()["importe"] == "1.00"
-    assert Decimal(api.cliente.get(f"{URL}/socios/{api.id_ana}", headers=api.ana).json()["multas_pendientes"]) == Decimal("1.50")
+    assert Decimal(
+        api.cliente.get(f"{URL}/socios/{api.id_ana}", headers=api.ana).json()["multas_pendientes"]
+    ) == Decimal("1.50")
     assert len(api.cliente.get(f"{URL}/socios/{api.id_ana}/pagos", headers=api.ana).json()) == 1
-    assert "supera la deuda" in problema(
-        api.cliente.post(f"{URL}/socios/{api.id_ana}/pagos", json={"importe": "5.00"}, headers=api.marta),
-        409, "REGLA_INCUMPLIDA")["detail"]
+    assert (
+        "supera la deuda"
+        in problema(
+            api.cliente.post(f"{URL}/socios/{api.id_ana}/pagos", json={"importe": "5.00"}, headers=api.marta),
+            409,
+            "REGLA_INCUMPLIDA",
+        )["detail"]
+    )
 
 
 def test_importe_cero_o_negativo(api):
-    problema(api.cliente.post(f"{URL}/socios/{api.id_ana}/pagos", json={"importe": "0"}, headers=api.marta),
-             422, "DATO_INVALIDO")
+    problema(
+        api.cliente.post(f"{URL}/socios/{api.id_ana}/pagos", json={"importe": "0"}, headers=api.marta),
+        422,
+        "DATO_INVALIDO",
+    )

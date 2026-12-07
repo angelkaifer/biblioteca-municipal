@@ -233,14 +233,16 @@ def test_aviso_inmutable(con_aviso):
 
 def test_aviso_restaurar_valida_el_orden_de_fechas(con_aviso):
     esc = con_aviso
-    restaurado = AvisoReserva.restaurar(esc.qj1, esc.eva, date(2026, 1, 20), fecha_limite=date(2026, 1, 24),
-                                        aceptado_el=date(2026, 1, 21))
+    restaurado = AvisoReserva.restaurar(
+        esc.qj1, esc.eva, date(2026, 1, 20), fecha_limite=date(2026, 1, 24), aceptado_el=date(2026, 1, 21)
+    )
     assert restaurado.aceptado and restaurado.dias_restantes(date(2026, 1, 24)) == 1
     with pytest.raises(ValueError, match="en orden"):
         AvisoReserva.restaurar(esc.qj1, esc.eva, date(2026, 1, 20), fecha_limite=date(2026, 1, 19))
     with pytest.raises(ValueError, match="en orden"):
-        AvisoReserva.restaurar(esc.qj1, esc.eva, date(2026, 1, 20), fecha_limite=date(2026, 1, 22),
-                               aceptado_el=date(2026, 1, 23))
+        AvisoReserva.restaurar(
+            esc.qj1, esc.eva, date(2026, 1, 20), fecha_limite=date(2026, 1, 22), aceptado_el=date(2026, 1, 23)
+        )
     with pytest.raises(ValueError, match="días para aceptar"):
         AvisoReserva(esc.qj1, esc.eva, date(2026, 1, 20), dias_para_aceptar=0)
 

@@ -38,8 +38,10 @@ class SeguridadSmtp(Enum):
 def _texto_html(texto: str, enlace: str) -> str:
     """Versión HTML del texto: escapada (ningún dato del socio se interpreta como HTML)."""
     parrafos = "".join(f"<p>{escape(p).replace(chr(10), '<br>')}</p>" for p in texto.split("\n\n"))
-    return (f'<!DOCTYPE html><html lang="es"><body style="font-family:sans-serif;line-height:1.5">{parrafos}'
-            f'<p><a href="{escape(enlace, quote=True)}">Abrir Mi biblioteca</a></p></body></html>')
+    return (
+        f'<!DOCTYPE html><html lang="es"><body style="font-family:sans-serif;line-height:1.5">{parrafos}'
+        f'<p><a href="{escape(enlace, quote=True)}">Abrir Mi biblioteca</a></p></body></html>'
+    )
 
 
 class CanalEmailSmtp:
@@ -64,8 +66,17 @@ class CanalEmailSmtp:
 
     canal = Canal.EMAIL
 
-    def __init__(self, host: str, puerto: int, seguridad: SeguridadSmtp, remitente: str, *,
-                 usuario: str | None = None, clave: str | None = None, tiempo_espera: int = 20) -> None:
+    def __init__(
+        self,
+        host: str,
+        puerto: int,
+        seguridad: SeguridadSmtp,
+        remitente: str,
+        *,
+        usuario: str | None = None,
+        clave: str | None = None,
+        tiempo_espera: int = 20,
+    ) -> None:
         self._host = validar_texto(host, "El servidor SMTP")
         self._puerto = validar_entero(puerto, "El puerto SMTP", 1, 65535)
         self._seguridad = validar_tipo(seguridad, SeguridadSmtp, "La seguridad SMTP")
@@ -124,14 +135,17 @@ class CanalEmailSmtp:
                 conexion.send_message(correo)
         except smtplib.SMTPRecipientsRefused as error:
             codigo, respuesta = next(iter(error.recipients.values()))
-            raise ErrorEnvio(f"El servidor rechaza la dirección ({codigo} {_respuesta(respuesta)})",
-                             definitivo=codigo >= 500) from None
+            raise ErrorEnvio(
+                f"El servidor rechaza la dirección ({codigo} {_respuesta(respuesta)})", definitivo=codigo >= 500
+            ) from None
         except smtplib.SMTPAuthenticationError as error:
             # No es culpa del socio: se reintenta cuando se corrija la configuración.
             raise ErrorEnvio(f"Usuario o contraseña SMTP incorrectos ({error.smtp_code})") from None
         except smtplib.SMTPResponseException as error:
-            raise ErrorEnvio(f"El servidor de correo respondió {error.smtp_code} {_respuesta(error.smtp_error)}",
-                             definitivo=error.smtp_code >= 500) from None
+            raise ErrorEnvio(
+                f"El servidor de correo respondió {error.smtp_code} {_respuesta(error.smtp_error)}",
+                definitivo=error.smtp_code >= 500,
+            ) from None
         except (smtplib.SMTPException, OSError) as error:
             raise ErrorEnvio(f"No se pudo hablar con el servidor de correo: {type(error).__name__}") from None
 
@@ -158,8 +172,9 @@ class CanalPush:
 
     canal = Canal.PUSH
 
-    def __init__(self, clave_privada: str, contacto: str, *, caducidad_horas: int = 24,
-                 tiempo_espera: int = 10) -> None:
+    def __init__(
+        self, clave_privada: str, contacto: str, *, caducidad_horas: int = 24, tiempo_espera: int = 10
+    ) -> None:
         self._clave = validar_texto(clave_privada, "La clave privada VAPID")
         self._contacto = validar_texto(contacto, "El contacto VAPID")
         if not self._contacto.startswith(("mailto:", "https://")):
@@ -177,8 +192,9 @@ class CanalPush:
         Returns:
             JSON con title, body y url.
         """
-        return json.dumps({"title": mensaje.asunto, "body": mensaje.texto_push, "url": mensaje.enlace},
-                          ensure_ascii=False)
+        return json.dumps(
+            {"title": mensaje.asunto, "body": mensaje.texto_push, "url": mensaje.enlace}, ensure_ascii=False
+        )
 
     def enviar(self, destino: str | SuscripcionPush, mensaje: Mensaje) -> None:
         """Envía una notificación a un dispositivo.
@@ -193,10 +209,14 @@ class CanalPush:
         """
         suscripcion = validar_tipo(destino, SuscripcionPush, "El destino")
         try:
-            webpush({"endpoint": suscripcion.endpoint, "keys": {"p256dh": suscripcion.p256dh, "auth": suscripcion.auth}},
-                    data=self.contenido(mensaje), vapid_private_key=self._clave,
-                    vapid_claims={"sub": self._contacto},  # Diccionario nuevo: webpush le añade aud y exp.
-                    ttl=self._ttl, timeout=self._espera)
+            webpush(
+                {"endpoint": suscripcion.endpoint, "keys": {"p256dh": suscripcion.p256dh, "auth": suscripcion.auth}},
+                data=self.contenido(mensaje),
+                vapid_private_key=self._clave,
+                vapid_claims={"sub": self._contacto},  # Diccionario nuevo: webpush le añade aud y exp.
+                ttl=self._ttl,
+                timeout=self._espera,
+            )
         except WebPushException as error:
             estado = error.response.status_code if error.response is not None else None
             if estado in (404, 410):

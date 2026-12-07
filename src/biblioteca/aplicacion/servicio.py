@@ -66,8 +66,10 @@ def fecha_sin_conexion(fecha: date | None, dia: date | None = None) -> date | No
     if fecha > dia:
         raise ValueError("La fecha de la operación no puede ser futura")
     if (dia - fecha).days > DIAS_SIN_CONEXION:
-        raise ValueError(f"Solo se pueden registrar operaciones de los últimos {DIAS_SIN_CONEXION} días: "
-                         "regístrala a mano con el día de hoy")
+        raise ValueError(
+            f"Solo se pueden registrar operaciones de los últimos {DIAS_SIN_CONEXION} días: "
+            "regístrala a mano con el día de hoy"
+        )
     return fecha
 
 
@@ -115,16 +117,24 @@ class Biblioteca:
         ValueError: Si el nombre o el municipio están vacíos.
     """
 
-    def __init__(self, nombre: str, municipio: str, direccion: Direccion | None = None, *,
-                 uow: UnidadDeTrabajo, politica: PoliticaSocio | None = None) -> None:
+    def __init__(
+        self,
+        nombre: str,
+        municipio: str,
+        direccion: Direccion | None = None,
+        *,
+        uow: UnidadDeTrabajo,
+        politica: PoliticaSocio | None = None,
+    ) -> None:
         self.nombre = nombre
         self.municipio = municipio
         self.direccion = direccion
         # Se recibe, no se crea: así la aplicación no depende de ningún almacén concreto.
         self._uow = validar_tipo(uow, UnidadDeTrabajo, "La unidad de trabajo")
         # Igual con las condiciones: el plan de fidelidad envuelve la política de siempre, sin tocar las reglas.
-        self._politica = validar_tipo(politica or PoliticaFidelidad(PoliticaPorTipo(), self._puntuacion),
-                                      PoliticaSocio, "La política")
+        self._politica = validar_tipo(
+            politica or PoliticaFidelidad(PoliticaPorTipo(), self._puntuacion), PoliticaSocio, "La política"
+        )
 
     # --- datos de la biblioteca ---
     @property
@@ -170,8 +180,7 @@ class Biblioteca:
 
     # --- comprobaciones comunes ---
     @staticmethod
-    def _comprobar(valor: T, tipo: type[T], campo: str, buscar: Callable[[T], object],
-                   error: Callable[[T], str]) -> T:
+    def _comprobar(valor: T, tipo: type[T], campo: str, buscar: Callable[[T], object], error: Callable[[T], str]) -> T:
         """Tipo correcto y guardado en esta biblioteca (el mismo objeto, no uno igual)."""
         validar_tipo(valor, tipo, campo)
         if buscar(valor) is not valor:
@@ -179,17 +188,31 @@ class Biblioteca:
         return valor
 
     def _comprobar_obra(self, obra: Obra) -> Obra:
-        return self._comprobar(obra, Obra, "La obra", lambda o: self._uow.obras.obtener(o.id),
-                               lambda o: f"'{o.titulo}' no pertenece al catálogo")
+        return self._comprobar(
+            obra,
+            Obra,
+            "La obra",
+            lambda o: self._uow.obras.obtener(o.id),
+            lambda o: f"'{o.titulo}' no pertenece al catálogo",
+        )
 
     def _comprobar_ejemplar(self, ejemplar: Ejemplar) -> Ejemplar:
-        return self._comprobar(ejemplar, Ejemplar, "El ejemplar",
-                               lambda e: self._uow.ejemplares.obtener(e.codigo_barras),
-                               lambda e: f"El ejemplar {e.codigo_barras} no pertenece al catálogo")
+        return self._comprobar(
+            ejemplar,
+            Ejemplar,
+            "El ejemplar",
+            lambda e: self._uow.ejemplares.obtener(e.codigo_barras),
+            lambda e: f"El ejemplar {e.codigo_barras} no pertenece al catálogo",
+        )
 
     def _comprobar_seccion(self, seccion: Seccion) -> Seccion:
-        return self._comprobar(seccion, Seccion, "La sección", lambda s: self._uow.secciones.obtener(s.codigo),
-                               lambda s: f"La sección {s.codigo} no existe en esta biblioteca")
+        return self._comprobar(
+            seccion,
+            Seccion,
+            "La sección",
+            lambda s: self._uow.secciones.obtener(s.codigo),
+            lambda s: f"La sección {s.codigo} no existe en esta biblioteca",
+        )
 
     def _comprobar_seccion_activa(self, seccion: Seccion) -> Seccion:
         """Sección de esta biblioteca que admite copias (para dar de alta o mover una copia)."""
@@ -199,8 +222,13 @@ class Biblioteca:
         return seccion
 
     def _comprobar_socio(self, socio: Socio) -> Socio:
-        return self._comprobar(socio, Socio, "El socio", lambda s: self._uow.socios.obtener(s.id),
-                               lambda s: f"{s.nombre_completo} no está registrado como socio")
+        return self._comprobar(
+            socio,
+            Socio,
+            "El socio",
+            lambda s: self._uow.socios.obtener(s.id),
+            lambda s: f"{s.nombre_completo} no está registrado como socio",
+        )
 
     # --- catálogo: obras ---
     def agregar_obras(self, *obras: Obra) -> None:
@@ -221,8 +249,9 @@ class Biblioteca:
             if obra.id is not None or any(o is obra for o in nuevas):
                 raise Duplicado(f"'{obra.titulo}' ya está en el catálogo")
             # Mismo ISBN (o ISSN y número, o EAN) = misma obra: se añaden ejemplares, no otra ficha.
-            if (self._uow.obras.ya_catalogada(obra) is not None
-                    or any(o.clave_catalogo == obra.clave_catalogo for o in nuevas)):
+            if self._uow.obras.ya_catalogada(obra) is not None or any(
+                o.clave_catalogo == obra.clave_catalogo for o in nuevas
+            ):
                 raise Duplicado(f"Ya hay una obra con el identificador {obra.identificador} en el catálogo")
             nuevas.append(obra)
         if not nuevas:
@@ -468,8 +497,10 @@ class Biblioteca:
         self._comprobar_seccion(seccion)
         copias = self.copias_por_seccion().get(seccion.codigo, 0)
         if copias:
-            raise ReglaIncumplida(f"La sección {seccion} tiene {copias} copia{'s' if copias > 1 else ''}: "
-                                  "muévelas a otra sección antes de retirarla")
+            raise ReglaIncumplida(
+                f"La sección {seccion} tiene {copias} copia{'s' if copias > 1 else ''}: "
+                "muévelas a otra sección antes de retirarla"
+            )
         with self._uow:
             seccion.retirar()
         return seccion
@@ -676,10 +707,7 @@ class Biblioteca:
             TypeError: Si `obra` no es una Obra.
             ValueError: Si la obra no está en el catálogo.
         """
-        return tuple(
-            e for e in self.ejemplares_de(obra)
-            if e.prestable and not self._ocupado(e.codigo_barras)
-        )
+        return tuple(e for e in self.ejemplares_de(obra) if e.prestable and not self._ocupado(e.codigo_barras))
 
     # --- socios ---
     def registrar_socio(self, socio: Socio) -> None:
@@ -699,8 +727,10 @@ class Biblioteca:
         if socio.anonimizado:
             raise ReglaIncumplida("No se inscribe a un socio anonimizado")
         if socio.necesita_tutor():
-            raise ReglaIncumplida(f"{socio.nombre_completo} tiene menos de 14 años: hacen falta los datos de su "
-                                  "madre, padre o tutor legal")
+            raise ReglaIncumplida(
+                f"{socio.nombre_completo} tiene menos de 14 años: hacen falta los datos de su "
+                "madre, padre o tutor legal"
+            )
         # El documento identifica a la persona: no puede tener dos carnets.
         if self._uow.socios.por_documento(socio.documento) is not None:
             raise Duplicado(f"Ya hay un socio con el documento {socio.documento}")
@@ -885,8 +915,7 @@ class Biblioteca:
 
     def _ocupado(self, codigo: str) -> bool:
         """True si la copia está prestada o apartada."""
-        return (self._uow.prestamos.activo_de(codigo) is not None
-                or self._uow.avisos.de_ejemplar(codigo) is not None)
+        return self._uow.prestamos.activo_de(codigo) is not None or self._uow.avisos.de_ejemplar(codigo) is not None
 
     def prestamo_activo(self, ejemplar: Ejemplar) -> Prestamo | None:
         """Busca el préstamo abierto de una copia.
@@ -1051,15 +1080,18 @@ class Biblioteca:
             raise ReglaIncumplida(f"{ejemplar} ya está prestado: usa reservar()")
         devuelta = self._uow.prestamos.ultima_devolucion(ejemplar.codigo_barras)
         if devuelta is not None and fecha < devuelta:
-            raise ReglaIncumplida(f"{ejemplar} se devolvió el {devuelta:%d/%m/%Y}: no se puede prestar con un día anterior")
+            raise ReglaIncumplida(
+                f"{ejemplar} se devolvió el {devuelta:%d/%m/%Y}: no se puede prestar con un día anterior"
+            )
         aviso = self._uow.avisos.de_ejemplar(ejemplar.codigo_barras)
         if aviso is not None and aviso.socio is not socio:
             raise ReglaIncumplida(
-                f"{ejemplar} está apartado para {aviso.socio.nombre_completo} "
-                f"hasta el {aviso.fecha_limite:%d/%m/%Y}"
+                f"{ejemplar} está apartado para {aviso.socio.nombre_completo} hasta el {aviso.fecha_limite:%d/%m/%Y}"
             )
         if aviso is not None and aviso.caducado(fecha):
-            raise ReglaIncumplida(f"El plazo de {ejemplar} para {socio.nombre_completo} acabó el {aviso.fecha_limite:%d/%m/%Y}")
+            raise ReglaIncumplida(
+                f"El plazo de {ejemplar} para {socio.nombre_completo} acabó el {aviso.fecha_limite:%d/%m/%Y}"
+            )
         self._exigir(self._motivo_para_no_prestar(socio, ejemplar.obra, fecha))
         with self._uow:
             if aviso is not None:
@@ -1374,8 +1406,7 @@ class Biblioteca:
         self._uow.avisos.agregar(AvisoReserva(ejemplar, socio, fecha, dias_para_aceptar=dias))
 
     # --- devoluciones ---
-    def devolver(self, ejemplar: Ejemplar, fecha: date | None = None,
-                 estado: EstadoFisico | None = None) -> Prestamo:
+    def devolver(self, ejemplar: Ejemplar, fecha: date | None = None, estado: EstadoFisico | None = None) -> Prestamo:
         """Cierra el préstamo, carga el cargo al socio y actualiza el estado de la copia.
 
         Si vuelve dañada se cobra su valor de reposición y no se ofrece a la cola hasta
@@ -1483,8 +1514,9 @@ class Biblioteca:
         historial = self._uow.privacidad.ajustes().meses_historial
         meses_uso = cambios.get("meses_uso")
         if isinstance(meses_uso, int) and historial is not None and meses_uso > historial:
-            raise ReglaIncumplida(f"El historial de préstamos solo se conserva {historial} meses (Privacidad): "
-                                  "el uso no puede contar más")
+            raise ReglaIncumplida(
+                f"El historial de préstamos solo se conserva {historial} meses (Privacidad): el uso no puede contar más"
+            )
         with self._uow:
             ajustes = self._uow.fidelidad.ajustes()
             ajustes.editar(**cambios)
@@ -1496,8 +1528,9 @@ class Biblioteca:
         return Historico(self._uow.prestamos.todos())
 
     # --- pagos ---
-    def pagar_multa(self, socio: Socio, importe: Decimal, fecha: date | None = None,
-                    concepto: str = "Multas por retraso") -> Pago:
+    def pagar_multa(
+        self, socio: Socio, importe: Decimal, fecha: date | None = None, concepto: str = "Multas por retraso"
+    ) -> Pago:
         """Cobra un pago (total o parcial) de la deuda del socio y guarda el recibo.
 
         Args:
@@ -1546,8 +1579,9 @@ class Biblioteca:
 
     # --- listados por páginas ---
     @staticmethod
-    def _paginar(desde: int, limite: int, cargar: Callable[[int, int], tuple[T, ...]],
-                 contar: Callable[[], int]) -> Pagina[T]:
+    def _paginar(
+        desde: int, limite: int, cargar: Callable[[int, int], tuple[T, ...]], contar: Callable[[], int]
+    ) -> Pagina[T]:
         """Valida la página y la pide al almacén (patrón común a todos los listados)."""
         desde, limite = validar_pagina(desde, limite)
         return Pagina(cargar(desde, limite), contar(), desde, limite)
@@ -1568,8 +1602,7 @@ class Biblioteca:
         """
         return self._paginar(desde, limite, self._uow.obras.todas, self._uow.obras.contar)
 
-    def filtrar_obras(self, filtro: FiltroObras, desde: int = 0,
-                      limite: int = LIMITE_POR_DEFECTO) -> Pagina[Obra]:
+    def filtrar_obras(self, filtro: FiltroObras, desde: int = 0, limite: int = LIMITE_POR_DEFECTO) -> Pagina[Obra]:
         """Una página del catálogo filtrado: texto, tipo, solo disponibles y orden.
 
         Args:
@@ -1590,8 +1623,12 @@ class Biblioteca:
         validar_tipo(filtro.en, CampoBusqueda, "El campo de búsqueda")
         if filtro.tipo is not None and filtro.tipo not in TIPOS_OBRA:
             raise ValueError(f"Tipo de obra desconocido: {filtro.tipo} (usa {', '.join(TIPOS_OBRA)})")
-        return self._paginar(desde, limite, lambda d, n: self._uow.obras.filtrar(filtro, d, n),
-                             lambda: self._uow.obras.contar_filtradas(filtro))
+        return self._paginar(
+            desde,
+            limite,
+            lambda d, n: self._uow.obras.filtrar(filtro, d, n),
+            lambda: self._uow.obras.contar_filtradas(filtro),
+        )
 
     def pagina_socios(self, desde: int = 0, limite: int = LIMITE_POR_DEFECTO) -> Pagina[Socio]:
         """Una página de socios, en orden de alta.
@@ -1609,8 +1646,9 @@ class Biblioteca:
         """
         return self._paginar(desde, limite, self._uow.socios.todos, self._uow.socios.contar)
 
-    def pagina_prestamos(self, desde: int = 0, limite: int = LIMITE_POR_DEFECTO, *,
-                         solo_activos: bool = False) -> Pagina[Prestamo]:
+    def pagina_prestamos(
+        self, desde: int = 0, limite: int = LIMITE_POR_DEFECTO, *, solo_activos: bool = False
+    ) -> Pagina[Prestamo]:
         """Una página de préstamos en orden de alta: el histórico completo o solo los abiertos.
 
         Args:
@@ -1628,7 +1666,7 @@ class Biblioteca:
         if solo_activos:
             # Los abiertos no pasan del número de copias: se recortan aquí sin coste.
             activos = self._uow.prestamos.activos()
-            return self._paginar(desde, limite, lambda d, n: activos[d:d + n], lambda: len(activos))
+            return self._paginar(desde, limite, lambda d, n: activos[d : d + n], lambda: len(activos))
         return self._paginar(desde, limite, self._uow.prestamos.todos, self._uow.prestamos.contar)
 
     def prestamos_de(self, socio: Socio) -> tuple[Prestamo, ...]:

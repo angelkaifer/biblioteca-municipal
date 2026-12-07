@@ -10,7 +10,13 @@ from biblioteca.dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
 # ===================== La sección =====================
 def test_seccion_con_codigo_en_mayusculas_y_lugar_opcional():
     seccion = Seccion(" dvd ", "Cine", "1")
-    assert (seccion.codigo, seccion.nombre, seccion.planta, seccion.lugar, seccion.orden) == ("DVD", "Cine", "1", None, 0)
+    assert (seccion.codigo, seccion.nombre, seccion.planta, seccion.lugar, seccion.orden) == (
+        "DVD",
+        "Cine",
+        "1",
+        None,
+        0,
+    )
     assert seccion.activa
     assert str(seccion) == "DVD · Cine"
 

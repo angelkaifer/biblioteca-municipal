@@ -82,14 +82,22 @@ def prohibido(detalle: str = "No tienes permiso para esta operación") -> ErrorA
 
 
 TITULOS = {
-    400: "Petición incorrecta", 401: "Sin autenticar", 403: "Prohibido", 404: "No encontrado",
-    405: "Método no permitido", 409: "Conflicto", 422: "Datos no válidos", 429: "Demasiadas peticiones",
-    500: "Error interno", 503: "Servicio no disponible",
+    400: "Petición incorrecta",
+    401: "Sin autenticar",
+    403: "Prohibido",
+    404: "No encontrado",
+    405: "Método no permitido",
+    409: "Conflicto",
+    422: "Datos no válidos",
+    429: "Demasiadas peticiones",
+    500: "Error interno",
+    503: "Servicio no disponible",
 }
 
 
-def problema(request: Request, estado: int, codigo: str, detalle: str,
-             cabeceras: dict[str, str] | None = None, **extra: Any) -> JSONResponse:
+def problema(
+    request: Request, estado: int, codigo: str, detalle: str, cabeceras: dict[str, str] | None = None, **extra: Any
+) -> JSONResponse:
     """Construye una respuesta de error Problem Details.
 
     Args:
@@ -103,8 +111,15 @@ def problema(request: Request, estado: int, codigo: str, detalle: str,
     Returns:
         La respuesta JSON.
     """
-    cuerpo = {"type": "about:blank", "title": TITULOS.get(estado, "Error"), "status": estado,
-              "codigo": codigo, "detail": detalle, "instance": request.url.path, **extra}
+    cuerpo = {
+        "type": "about:blank",
+        "title": TITULOS.get(estado, "Error"),
+        "status": estado,
+        "codigo": codigo,
+        "detail": detalle,
+        "instance": request.url.path,
+        **extra,
+    }
     return JSONResponse(cuerpo, status_code=estado, headers=cabeceras, media_type=TIPO_MEDIO)
 
 
@@ -158,8 +173,13 @@ def registrar_manejadores(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     def _http(request: Request, error: StarletteHTTPException) -> JSONResponse:
         codigos = {404: "NO_ENCONTRADO", 405: "METODO_NO_PERMITIDO"}
-        return problema(request, error.status_code, codigos.get(error.status_code, "ERROR_HTTP"),
-                        str(error.detail), getattr(error, "headers", None))
+        return problema(
+            request,
+            error.status_code,
+            codigos.get(error.status_code, "ERROR_HTTP"),
+            str(error.detail),
+            getattr(error, "headers", None),
+        )
 
     @app.exception_handler(Exception)
     def _inesperado(request: Request, error: Exception) -> JSONResponse:

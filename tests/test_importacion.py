@@ -24,11 +24,23 @@ from biblioteca.dominio.secciones import Seccion
 from biblioteca.infraestructura.importacion.marc import fichas_de_fichero
 
 MUESTRA = Path(__file__).parent / "datos" / "importacion" / "muestra.xml"
-PERFIL = PerfilImportacion(nombre="Red de prueba", campo_copias="949", subcampo_signatura="b",
-                           subcampo_ubicacion="c", subcampo_biblioteca="d", bibliotecas=frozenset({"Central"}),
-                           secciones={"Narrativa adultos": "N"})
-RECHAZOS_MUESTRA = Counter({"Sin número de páginas": 1, "Publicación seriada (revistas): aún no se importa": 1,
-                            "Idioma no admitido en el catálogo": 1, "Sin título": 1})
+PERFIL = PerfilImportacion(
+    nombre="Red de prueba",
+    campo_copias="949",
+    subcampo_signatura="b",
+    subcampo_ubicacion="c",
+    subcampo_biblioteca="d",
+    bibliotecas=frozenset({"Central"}),
+    secciones={"Narrativa adultos": "N"},
+)
+RECHAZOS_MUESTRA = Counter(
+    {
+        "Sin número de páginas": 1,
+        "Publicación seriada (revistas): aún no se importa": 1,
+        "Idioma no admitido en el catálogo": 1,
+        "Sin título": 1,
+    }
+)
 
 
 def servicio(bib, consultas=()) -> ServicioImportacion:
@@ -72,7 +84,11 @@ def test_aplicar_guarda_obras_y_copias_con_su_seccion_y_signatura():
     assert (informe.aplicado, informe.obras_nuevas, informe.copias_nuevas) == (True, 2, 2)
     quijote, tablas = sorted(bib.obras, key=lambda o: o.titulo)
     assert (quijote.titulo, str(quijote.isbn), quijote.paginas, quijote.idioma) == (
-        "Don Quijote de la Mancha", "9788437604947", 1376, "es")
+        "Don Quijote de la Mancha",
+        "9788437604947",
+        1376,
+        "es",
+    )
     assert str(tablas.isbn) == "9780306406157"  # ISBN-10 convertido.
     assert [c.rol for c in tablas.contribuciones] == [RolAutoria.AUTOR, RolAutoria.TRADUCTOR]
     bc001, bc004 = bib.obtener_ejemplar("BC001"), bib.obtener_ejemplar("BC004")
@@ -92,7 +108,12 @@ def test_volver_a_importar_no_duplica_nada():
 def test_el_tamano_del_lote_no_cambia_el_resultado(lote):
     bib = f.biblioteca()
     informe = servicio(bib).importar(muestra(), PERFIL, aplicar=True, lote=lote)
-    assert (informe.leidos, informe.obras_nuevas, informe.copias_nuevas, sum(informe.rechazados.values())) == (6, 2, 2, 4)
+    assert (informe.leidos, informe.obras_nuevas, informe.copias_nuevas, sum(informe.rechazados.values())) == (
+        6,
+        2,
+        2,
+        4,
+    )
     assert len(bib.obras) == 2
 
 
@@ -112,7 +133,11 @@ def test_isbn_repetido_en_el_mismo_fichero_es_una_obra_con_todas_sus_copias(apli
     informe = servicio(bib).importar(fichas, PERFIL, aplicar=aplicar, lote=1)
     # C-1 aparece dos veces: la segunda cuenta como existente.
     assert (informe.obras_nuevas, informe.obras_existentes, informe.copias_nuevas, informe.copias_existentes) == (
-        1, 1, 2, 1)
+        1,
+        1,
+        2,
+        1,
+    )
 
 
 def test_copia_con_codigo_ya_usado_por_otra_obra_no_se_toca():
@@ -129,8 +154,16 @@ def test_seccion_por_defecto_y_signatura_propuesta_si_falta_o_es_larga():
     bib = f.biblioteca()
     perfil = PerfilImportacion(campo_copias="949", secciones={"Narrativa adultos": "N"}, seccion_por_defecto="R")
     autor = (("Delibes, Miguel", RolAutoria.AUTOR),)
-    fichas = [ficha("a", f.ISBN_QUIJOTE, copia("S-1", "Infantil"), copia("S-2", signatura="X" * 25),
-                    titulo="Los santos inocentes", contribuciones=autor)]
+    fichas = [
+        ficha(
+            "a",
+            f.ISBN_QUIJOTE,
+            copia("S-1", "Infantil"),
+            copia("S-2", signatura="X" * 25),
+            titulo="Los santos inocentes",
+            contribuciones=autor,
+        )
+    ]
     servicio(bib).importar(fichas, perfil, aplicar=True)
     assert bib.obtener_ejemplar("S-1").ubicacion == "R DEL san"
     assert bib.obtener_ejemplar("S-2").ubicacion == "N DEL san"
@@ -157,10 +190,17 @@ def test_parametros_no_validos():
 # ------------------------------------------------------------ libro_desde y signatura
 
 
-@pytest.mark.parametrize(("cambio", "motivo"), [
-    ({"tipo": "revista"}, "Tipo de obra"), ({"isbn": None}, "Sin ISBN"), ({"anio": None}, "Sin año"),
-    ({"paginas": None}, "Sin número de páginas"), ({"idioma": None}, "Idioma no admitido"),
-    ({"isbn": "123"}, "ISBN")])
+@pytest.mark.parametrize(
+    ("cambio", "motivo"),
+    [
+        ({"tipo": "revista"}, "Tipo de obra"),
+        ({"isbn": None}, "Sin ISBN"),
+        ({"anio": None}, "Sin año"),
+        ({"paginas": None}, "Sin número de páginas"),
+        ({"idioma": None}, "Idioma no admitido"),
+        ({"isbn": "123"}, "ISBN"),
+    ],
+)
 def test_libro_desde_rechaza_lo_que_falta(cambio, motivo):
     datos = {"origen": "x", "titulo": "T", "isbn": f.ISBN_QUIJOTE, "anio": 2000, "paginas": 10, "idioma": "es"} | cambio
     with pytest.raises(ValueError, match=motivo):
@@ -168,16 +208,22 @@ def test_libro_desde_rechaza_lo_que_falta(cambio, motivo):
 
 
 def test_libro_desde_recorta_textos_largos_y_quita_materias_repetidas():
-    libro = libro_desde(FichaImportada("x", "T" * 400, isbn=f.ISBN_QUIJOTE, anio=2000, paginas=10, idioma="es",
-                                       materias=("Novela", "Novela", "")))
+    libro = libro_desde(
+        FichaImportada(
+            "x", "T" * 400, isbn=f.ISBN_QUIJOTE, anio=2000, paginas=10, idioma="es", materias=("Novela", "Novela", "")
+        )
+    )
     assert len(libro.titulo) == limites.TITULO and libro.materias == {"Novela"}
 
 
-@pytest.mark.parametrize(("autores", "titulo", "signatura"), [
-    (["Cervantes Saavedra, Miguel de"], "El ingenioso hidalgo", "CER ing"),
-    (["Miguel Delibes"], "Los santos inocentes", "DEL san"),
-    ([], "La colmena", "COL"),
-])
+@pytest.mark.parametrize(
+    ("autores", "titulo", "signatura"),
+    [
+        (["Cervantes Saavedra, Miguel de"], "El ingenioso hidalgo", "CER ing"),
+        (["Miguel Delibes"], "Los santos inocentes", "DEL san"),
+        ([], "La colmena", "COL"),
+    ],
+)
 def test_sugerir_signatura(autores, titulo, signatura):
     libro = f.libro(titulo, contribuciones=[Contribucion(a) for a in autores])
     assert sugerir_signatura(libro) == signatura

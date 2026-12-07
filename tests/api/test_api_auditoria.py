@@ -13,10 +13,14 @@ def _apuntes(api, **consulta):
 
 def test_cada_cambio_queda_apuntado_con_quien_ruta_objeto_y_resultado(api):
     c = api.cliente
-    assert c.post(f"{URL}/socios/{api.id_luis}/suspension", headers=api.marta,
-                  json={"hasta": "2026-03-20"}).status_code == 200
-    assert c.post(f"{URL}/personal", headers=api.marta,
-                  json={"nombre": "Eva", "email": "eva@biblioteca.es"}).status_code == 403  # No es administradora.
+    assert (
+        c.post(f"{URL}/socios/{api.id_luis}/suspension", headers=api.marta, json={"hasta": "2026-03-20"}).status_code
+        == 200
+    )
+    assert (
+        c.post(f"{URL}/personal", headers=api.marta, json={"nombre": "Eva", "email": "eva@biblioteca.es"}).status_code
+        == 403
+    )  # No es administradora.
     assert c.post(f"{URL}/auth/token", data={"username": "rosa@biblioteca.es", "password": "mala"}).status_code == 401
     c.get(f"{URL}/socios", headers=api.marta)  # Consultar no se apunta.
 
@@ -24,12 +28,35 @@ def test_cada_cambio_queda_apuntado_con_quien_ruta_objeto_y_resultado(api):
 
     assert pagina["total"] >= 3
     login, prohibido, suspension = pagina["elementos"]
-    assert (suspension["metodo"], suspension["ruta"], suspension["objeto"], suspension["estado"], suspension["hecho"],
-            suspension["quien"], suspension["rol"]) == (
-        "POST", "/api/v1/socios/{id_socio}/suspension", f"id_socio={api.id_luis}", 200, True, "marta", "BIBLIOTECARIO")
+    assert (
+        suspension["metodo"],
+        suspension["ruta"],
+        suspension["objeto"],
+        suspension["estado"],
+        suspension["hecho"],
+        suspension["quien"],
+        suspension["rol"],
+    ) == (
+        "POST",
+        "/api/v1/socios/{id_socio}/suspension",
+        f"id_socio={api.id_luis}",
+        200,
+        True,
+        "marta",
+        "BIBLIOTECARIO",
+    )
     assert (prohibido["ruta"], prohibido["estado"], prohibido["hecho"], prohibido["quien"]) == (
-        "/api/v1/personal", 403, False, "marta")
-    assert (login["ruta"], login["estado"], login["cuenta_id"], login["quien"]) == ("/api/v1/auth/token", 401, None, None)
+        "/api/v1/personal",
+        403,
+        False,
+        "marta",
+    )
+    assert (login["ruta"], login["estado"], login["cuenta_id"], login["quien"]) == (
+        "/api/v1/auth/token",
+        401,
+        None,
+        None,
+    )
     assert login["ip"]
 
 

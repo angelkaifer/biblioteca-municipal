@@ -102,8 +102,13 @@ def libro(titulo: str = "Don Quijote de la Mancha", anio: int = 1605, **extra) -
     Returns:
         El libro.
     """
-    datos = {"isbn": nuevo_isbn(), "paginas": 1376, "contribuciones": [Contribucion("Miguel de Cervantes")],
-             "editorial": "Cátedra", "materias": ["Novela", "Clásicos"]}
+    datos = {
+        "isbn": nuevo_isbn(),
+        "paginas": 1376,
+        "contribuciones": [Contribucion("Miguel de Cervantes")],
+        "editorial": "Cátedra",
+        "materias": ["Novela", "Clásicos"],
+    }
     datos.update(extra)
     isbn = datos.pop("isbn")
     return Libro(titulo, anio, isbn, **datos)
@@ -135,8 +140,11 @@ def audiovisual(titulo: str = "Matrix", anio: int = 1999, edad_minima: int = 0, 
     Returns:
         La obra audiovisual.
     """
-    datos = {"formato": FormatoAudiovisual.DVD, "duracion_min": 136,
-             "contribuciones": [Contribucion("Lana Wachowski", RolAutoria.DIRECTOR)]}
+    datos = {
+        "formato": FormatoAudiovisual.DVD,
+        "duracion_min": 136,
+        "contribuciones": [Contribucion("Lana Wachowski", RolAutoria.DIRECTOR)],
+    }
     datos.update(extra)
     return Audiovisual(titulo, anio, datos.pop("ean", EAN_VALIDO), edad_minima=edad_minima, **datos)
 
@@ -151,8 +159,10 @@ def secciones() -> dict[str, Seccion]:
     Returns:
         Código -> sección nueva.
     """
-    return {codigo: Seccion(codigo, nombre, planta, orden=i) for i, (codigo, nombre, planta)
-            in enumerate(SECCIONES_DE_PRUEBA)}
+    return {
+        codigo: Seccion(codigo, nombre, planta, orden=i)
+        for i, (codigo, nombre, planta) in enumerate(SECCIONES_DE_PRUEBA)
+    }
 
 
 def preparar_secciones(destino) -> dict[str, Seccion]:
@@ -196,8 +206,7 @@ def ejemplar(obra, codigo: str | None = None, **extra) -> Ejemplar:
     return Ejemplar(codigo, obra, seccion, extra.pop("signatura", signatura), **extra)
 
 
-def socio(nombre: str = "Ana", apellidos: str = "García López", nacimiento: date = date(1990, 5, 14),
-          **extra) -> Socio:
+def socio(nombre: str = "Ana", apellidos: str = "García López", nacimiento: date = date(1990, 5, 14), **extra) -> Socio:
     """Crea un socio adulto válido con un DNI nuevo.
 
     Args:
@@ -313,8 +322,10 @@ def _url_esquema_postgres() -> str:
     """
     base = os.environ.get(VARIABLE_POSTGRES)
     if not base:
-        raise RuntimeError(f"--almacen postgres necesita {VARIABLE_POSTGRES} "
-                           "(p. ej. postgresql+psycopg://usuario:clave@localhost:5432/biblioteca_pruebas)")
+        raise RuntimeError(
+            f"--almacen postgres necesita {VARIABLE_POSTGRES} "
+            "(p. ej. postgresql+psycopg://usuario:clave@localhost:5432/biblioteca_pruebas)"
+        )
     esquema = f"prueba_{uuid.uuid4().hex[:12]}"
     administrador = crear_motor(base)
     with administrador.begin() as conexion:
@@ -324,8 +335,10 @@ def _url_esquema_postgres() -> str:
         # Una unidad de trabajo que la prueba no cerró retiene su conexión (y sus bloqueos):
         # se cortan por application_name, que identifica las conexiones de este esquema.
         with administrador.begin() as c:
-            c.execute(text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = :e"),
-                      {"e": esquema})
+            c.execute(
+                text("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = :e"),
+                {"e": esquema},
+            )
             c.exec_driver_sql(f"DROP SCHEMA {esquema} CASCADE")
         administrador.dispose()
 

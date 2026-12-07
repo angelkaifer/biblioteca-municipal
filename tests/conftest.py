@@ -17,10 +17,14 @@ def pytest_addoption(parser):
     Args:
         parser: Parser de opciones de pytest.
     """
-    parser.addoption("--almacen", choices=("memoria", "sqlite", "postgres"), default="memoria",
-                     help="Almacén de las pruebas de reglas: memoria (rápido), sqlite o postgres (base de "
-                          "datos real; postgres necesita BIBLIOTECA_PRUEBAS_POSTGRES). Las pruebas que "
-                          "siempre usan base de datos van contra SQLite salvo con postgres.")
+    parser.addoption(
+        "--almacen",
+        choices=("memoria", "sqlite", "postgres"),
+        default="memoria",
+        help="Almacén de las pruebas de reglas: memoria (rápido), sqlite o postgres (base de "
+        "datos real; postgres necesita BIBLIOTECA_PRUEBAS_POSTGRES). Las pruebas que "
+        "siempre usan base de datos van contra SQLite salvo con postgres.",
+    )
 
 
 def pytest_configure(config):
@@ -67,8 +71,19 @@ def esc():
     eva = f.socio("Eva", "Sánchez Gil")
     for s in (ana, luis, eva):
         bib.registrar_socio(s)
-    return SimpleNamespace(bib=bib, quijote=quijote, muy=muy, alien=alien,
-                           qj1=qj1, qj2=qj2, muy1=muy1, alien1=alien1, ana=ana, luis=luis, eva=eva)
+    return SimpleNamespace(
+        bib=bib,
+        quijote=quijote,
+        muy=muy,
+        alien=alien,
+        qj1=qj1,
+        qj2=qj2,
+        muy1=muy1,
+        alien1=alien1,
+        ana=ana,
+        luis=luis,
+        eva=eva,
+    )
 
 
 def foto(bib):
@@ -80,10 +95,15 @@ def foto(bib):
     Returns:
         Tupla comparable con histórico, avisos, pagos, deudas, estados y colas.
     """
-    return (bib.historico, str(bib), bib.avisos, bib.pagos,
-            tuple((s.id, s.multas_pendientes) for s in bib.socios),
-            tuple((e.codigo_barras, e.estado_fisico) for e in bib.ejemplares),
-            tuple((o.id, bib.lista_espera(o)) for o in bib.obras))
+    return (
+        bib.historico,
+        str(bib),
+        bib.avisos,
+        bib.pagos,
+        tuple((s.id, s.multas_pendientes) for s in bib.socios),
+        tuple((e.codigo_barras, e.estado_fisico) for e in bib.ejemplares),
+        tuple((o.id, bib.lista_espera(o)) for o in bib.obras),
+    )
 
 
 @pytest.fixture

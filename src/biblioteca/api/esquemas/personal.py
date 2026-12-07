@@ -26,8 +26,14 @@ class PersonalSalida(Esquema):
     @classmethod
     def desde(cls, cuenta: Cuenta) -> PersonalSalida:
         """Construye la salida de una cuenta del personal."""
-        return cls(id=cuenta.id, nombre=cuenta.nombre, email=cuenta.email, rol=cuenta.rol.name,
-                   activa=cuenta.activa, debe_cambiar_contrasena=cuenta.debe_cambiar_contrasena)
+        return cls(
+            id=cuenta.id,
+            nombre=cuenta.nombre,
+            email=cuenta.email,
+            rol=cuenta.rol.name,
+            activa=cuenta.activa,
+            debe_cambiar_contrasena=cuenta.debe_cambiar_contrasena,
+        )
 
 
 class PersonalCrear(Esquema):

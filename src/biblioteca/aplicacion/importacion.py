@@ -135,14 +135,17 @@ class PerfilImportacion:
 
     def __post_init__(self) -> None:
         if self.campo_copias is not None and not (len(self.campo_copias) == 3 and self.campo_copias.isdigit()):
-            raise ValueError("El campo de copias es una etiqueta MARC de 3 cifras, p. ej. \"949\"")
+            raise ValueError('El campo de copias es una etiqueta MARC de 3 cifras, p. ej. "949"')
         for nombre in ("subcampo_codigo", "subcampo_signatura", "subcampo_ubicacion", "subcampo_biblioteca"):
             valor = getattr(self, nombre)
             if valor is not None and not (len(valor) == 1 and valor.isalnum()):
-                raise ValueError(f"{nombre} es una letra o cifra, p. ej. \"a\"")
+                raise ValueError(f'{nombre} es una letra o cifra, p. ej. "a"')
         object.__setattr__(self, "bibliotecas", frozenset(self.bibliotecas))
-        object.__setattr__(self, "secciones", MappingProxyType({k.strip().casefold(): v.strip().upper()
-                                                                for k, v in dict(self.secciones).items()}))
+        object.__setattr__(
+            self,
+            "secciones",
+            MappingProxyType({k.strip().casefold(): v.strip().upper() for k, v in dict(self.secciones).items()}),
+        )
         if self.seccion_por_defecto is not None:
             object.__setattr__(self, "seccion_por_defecto", self.seccion_por_defecto.strip().upper())
 
@@ -215,8 +218,29 @@ def sugerir_signatura(obra: Obra) -> str:
     return f"{_letras(_primer_apellido(obra.autores[0]))[:3].upper() or 'XXX'} {titulo.lower()}".strip()
 
 
-ARTICULOS = frozenset({"el", "la", "los", "las", "lo", "un", "una", "unos", "unas", "the", "a", "an", "le", "les", "l",
-                       "il", "der", "die", "das"})
+ARTICULOS = frozenset(
+    {
+        "el",
+        "la",
+        "los",
+        "las",
+        "lo",
+        "un",
+        "una",
+        "unos",
+        "unas",
+        "the",
+        "a",
+        "an",
+        "le",
+        "les",
+        "l",
+        "il",
+        "der",
+        "die",
+        "das",
+    }
+)
 PARTICULAS = frozenset({"de", "del", "la", "las", "los", "y", "i", "van", "von", "der", "da", "di", "du", "le"})
 
 
@@ -225,7 +249,7 @@ def _signatura(copia: CopiaImportada, seccion: Seccion, obra: Obra) -> str:
     texto = (copia.signatura or "").strip()
     prefijo = seccion.codigo + " "
     if texto.upper().startswith(prefijo):
-        texto = texto[len(prefijo):].strip()
+        texto = texto[len(prefijo) :].strip()
     if not texto or len(texto) > limites.SIGNATURA:
         return sugerir_signatura(obra)
     return texto
@@ -351,8 +375,14 @@ class ServicioImportacion:
             secciones[codigo] = seccion
         return secciones
 
-    def importar(self, registros: Iterable[FichaImportada | RegistroRechazado], perfil: PerfilImportacion,
-                 *, aplicar: bool = False, lote: int = 200) -> InformeImportacion:
+    def importar(
+        self,
+        registros: Iterable[FichaImportada | RegistroRechazado],
+        perfil: PerfilImportacion,
+        *,
+        aplicar: bool = False,
+        lote: int = 200,
+    ) -> InformeImportacion:
         """Importa (o simula importar) los registros de un fichero.
 
         Args:
@@ -384,9 +414,15 @@ class ServicioImportacion:
             self._lote(pendiente, perfil, secciones, informe, vistos_isbn, vistos_codigo)
         return informe
 
-    def _lote(self, registros: list[FichaImportada | RegistroRechazado], perfil: PerfilImportacion,
-              secciones: dict[str, Seccion], informe: InformeImportacion,
-              vistos_isbn: set[tuple], vistos_codigo: set[str]) -> None:
+    def _lote(
+        self,
+        registros: list[FichaImportada | RegistroRechazado],
+        perfil: PerfilImportacion,
+        secciones: dict[str, Seccion],
+        informe: InformeImportacion,
+        vistos_isbn: set[tuple],
+        vistos_codigo: set[str],
+    ) -> None:
         """Procesa un lote en una transacción (deshecha al simular)."""
         uow = self._uow
         try:
@@ -402,8 +438,15 @@ class ServicioImportacion:
         except _Deshacer:
             pass
 
-    def _ficha(self, ficha: FichaImportada, perfil: PerfilImportacion, secciones: dict[str, Seccion],
-               informe: InformeImportacion, vistos_isbn: set[tuple], vistos_codigo: set[str]) -> None:
+    def _ficha(
+        self,
+        ficha: FichaImportada,
+        perfil: PerfilImportacion,
+        secciones: dict[str, Seccion],
+        informe: InformeImportacion,
+        vistos_isbn: set[tuple],
+        vistos_codigo: set[str],
+    ) -> None:
         """Da de alta una ficha y sus copias (dentro de la transacción del lote)."""
         try:
             libro = libro_desde(ficha)
@@ -469,9 +512,15 @@ def libro_desde(ficha: FichaImportada) -> Libro:
         raise ValueError("Sin número de páginas")
     if ficha.idioma is None:
         raise ValueError("Idioma no admitido en el catálogo")
-    materias = tuple(dict.fromkeys(m[:limites.MATERIA] for m in ficha.materias if m))
-    return Libro(ficha.titulo[:limites.TITULO], ficha.anio, isbn_de(ficha.isbn), paginas=ficha.paginas,
-                 subtitulo=ficha.subtitulo[:limites.TITULO] if ficha.subtitulo else None,
-                 editorial=ficha.editorial[:limites.EDITORIAL] if ficha.editorial else None,
-                 idioma=ficha.idioma, materias=materias,
-                 contribuciones=[Contribucion(n[:limites.NOMBRE_PERSONA], r) for n, r in ficha.contribuciones])
+    materias = tuple(dict.fromkeys(m[: limites.MATERIA] for m in ficha.materias if m))
+    return Libro(
+        ficha.titulo[: limites.TITULO],
+        ficha.anio,
+        isbn_de(ficha.isbn),
+        paginas=ficha.paginas,
+        subtitulo=ficha.subtitulo[: limites.TITULO] if ficha.subtitulo else None,
+        editorial=ficha.editorial[: limites.EDITORIAL] if ficha.editorial else None,
+        idioma=ficha.idioma,
+        materias=materias,
+        contribuciones=[Contribucion(n[: limites.NOMBRE_PERSONA], r) for n, r in ficha.contribuciones],
+    )

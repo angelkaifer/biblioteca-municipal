@@ -69,8 +69,9 @@ class Cuenta(EntidadConId):
             no encaja con el rol.
     """
 
-    def __init__(self, email: str, hash_contrasena: str, rol: Rol, socio: Socio | None = None,
-                 nombre: str | None = None) -> None:
+    def __init__(
+        self, email: str, hash_contrasena: str, rol: Rol, socio: Socio | None = None, nombre: str | None = None
+    ) -> None:
         self.email = email
         self.hash_contrasena = hash_contrasena
         self._rol = validar_tipo(rol, Rol, "El rol")
@@ -90,9 +91,18 @@ class Cuenta(EntidadConId):
         self._id = None  # Lo asigna el repositorio al guardarla (ver EntidadConId).
 
     @classmethod
-    def restaurar(cls, email: str, hash_contrasena: str, rol: Rol, socio: Socio | None, *,
-                  activa: bool, version_sesion: int = 1, nombre: str | None = None,
-                  debe_cambiar_contrasena: bool = False) -> Cuenta:
+    def restaurar(
+        cls,
+        email: str,
+        hash_contrasena: str,
+        rol: Rol,
+        socio: Socio | None,
+        *,
+        activa: bool,
+        version_sesion: int = 1,
+        nombre: str | None = None,
+        debe_cambiar_contrasena: bool = False,
+    ) -> Cuenta:
         """Reconstruye una cuenta guardada.
 
         Args:
@@ -274,8 +284,14 @@ class CodigoAcceso(EntidadConId):
 
     HORAS_VALIDEZ = 72
 
-    def __init__(self, socio: Socio, hash_codigo: str, creado: datetime, horas: int = HORAS_VALIDEZ,
-                 creado_por: Cuenta | None = None) -> None:
+    def __init__(
+        self,
+        socio: Socio,
+        hash_codigo: str,
+        creado: datetime,
+        horas: int = HORAS_VALIDEZ,
+        creado_por: Cuenta | None = None,
+    ) -> None:
         self._socio = validar_tipo(socio, Socio, "El socio")
         self._hash = validar_texto(hash_codigo, "El hash del código", limites.HASH_CONTRASENA)
         self._creado = validar_instante(creado, "La creación")
@@ -286,8 +302,17 @@ class CodigoAcceso(EntidadConId):
         self._id = None
 
     @classmethod
-    def restaurar(cls, socio: Socio, hash_codigo: str, creado: datetime, caduca: datetime,
-                  creado_por: Cuenta | None, *, usado: datetime | None, anulado: bool) -> CodigoAcceso:
+    def restaurar(
+        cls,
+        socio: Socio,
+        hash_codigo: str,
+        creado: datetime,
+        caduca: datetime,
+        creado_por: Cuenta | None,
+        *,
+        usado: datetime | None,
+        anulado: bool,
+    ) -> CodigoAcceso:
         """Reconstruye un código guardado.
 
         Args:

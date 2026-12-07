@@ -5,10 +5,20 @@ import json
 from apoyo import HOY, problema
 
 P = "/api/v1"
-MENOR = {"nombre": "Leo", "apellidos": "Pérez Gil", "documento": "10000000Z", "fecha_nacimiento": "2016-03-01",
-         "contacto": {"email": "leo@ejemplo.es"}}
-TUTORA = {"nombre": "Marta Gil Romero", "documento": "20000000M", "relacion": "Madre", "email": "madre@ejemplo.es",
-          "telefono": "600 777 888"}
+MENOR = {
+    "nombre": "Leo",
+    "apellidos": "Pérez Gil",
+    "documento": "10000000Z",
+    "fecha_nacimiento": "2016-03-01",
+    "contacto": {"email": "leo@ejemplo.es"},
+}
+TUTORA = {
+    "nombre": "Marta Gil Romero",
+    "documento": "20000000M",
+    "relacion": "Madre",
+    "email": "madre@ejemplo.es",
+    "telefono": "600 777 888",
+}
 
 
 def test_informacion_publica_y_ajustes_del_personal(api):
@@ -20,17 +30,23 @@ def test_informacion_publica_y_ajustes_del_personal(api):
     vista = c.get(f"{P}/privacidad", headers=api.marta).json()
     assert vista["ajustes"]["meses_anonimizar_baja"] == 12 and vista["ajustes"]["meses_historial"] == 36
     assert vista["meses_notificaciones"] == 12 and vista["anonimizados_recientes"] == [] and vista["sin_tutor"] == []
-    cambio = {"contacto_dpd": "dpd@ayuntamiento.es", "texto_informativo": "Responsable: Ayuntamiento.",
-              "anios_carnet_caducado": 3}
+    cambio = {
+        "contacto_dpd": "dpd@ayuntamiento.es",
+        "texto_informativo": "Responsable: Ayuntamiento.",
+        "anios_carnet_caducado": 3,
+    }
     ajustes = c.patch(f"{P}/privacidad", json=cambio, headers=api.marta).json()
     assert (ajustes["contacto_dpd"], ajustes["anios_carnet_caducado"]) == ("dpd@ayuntamiento.es", 3)
     assert c.get(f"{P}/privacidad/informacion").json()["texto"] == "Responsable: Ayuntamiento."
     # Texto vacío = volver al de por defecto.
-    assert c.patch(f"{P}/privacidad", json={"texto_informativo": " "}, headers=api.marta).json()[
-        "texto_informativo"] is None
+    assert (
+        c.patch(f"{P}/privacidad", json={"texto_informativo": " "}, headers=api.marta).json()["texto_informativo"]
+        is None
+    )
     problema(c.patch(f"{P}/privacidad", json={"meses_historial": 6}, headers=api.marta), 422, "DATO_INVALIDO")
-    problema(c.patch(f"{P}/privacidad", json={"meses_historial": None, "zzz": 1}, headers=api.marta), 422,
-             "DATO_INVALIDO")
+    problema(
+        c.patch(f"{P}/privacidad", json={"meses_historial": None, "zzz": 1}, headers=api.marta), 422, "DATO_INVALIDO"
+    )
 
 
 def test_un_menor_se_inscribe_con_tutor_y_la_ficha_lo_devuelve(api):
@@ -74,6 +90,13 @@ def test_anonimizar_pide_el_carnet_y_es_irreversible(api):
 
 def test_aplicar_plazos_a_mano(api):
     resultado = api.cliente.post(f"{P}/privacidad/aplicar", headers=api.marta).json()
-    assert resultado == {"fecha": HOY.isoformat(), "bajas_por_caducidad": 0, "anonimizados": 0, "con_deuda": 0,
-                         "prestamos_desligados": 0, "codigos_borrados": 0, "apuntes_borrados": 0}
+    assert resultado == {
+        "fecha": HOY.isoformat(),
+        "bajas_por_caducidad": 0,
+        "anonimizados": 0,
+        "con_deuda": 0,
+        "prestamos_desligados": 0,
+        "codigos_borrados": 0,
+        "apuntes_borrados": 0,
+    }
     problema(api.cliente.post(f"{P}/privacidad/aplicar", headers=api.ana), 403, "PROHIBIDO")

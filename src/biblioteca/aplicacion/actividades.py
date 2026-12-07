@@ -127,8 +127,9 @@ class ServicioActividades:
         return validar_instante(ahora or utilidades.ahora_utc(), "Ahora")
 
     # ------------------------------------------------------------ programación
-    def crear(self, titulo: str, categoria: str, inicio: datetime, fin: datetime, lugar: str,
-              **opciones: Any) -> Actividad:
+    def crear(
+        self, titulo: str, categoria: str, inicio: datetime, fin: datetime, lugar: str, **opciones: Any
+    ) -> Actividad:
         """Programa una actividad nueva.
 
         Args:
@@ -197,8 +198,9 @@ class ServicioActividades:
             raise ReglaIncumplida(f"«{actividad.titulo}» está cancelada")
         if actividad.terminada(ahora):
             raise ReglaIncumplida(f"«{actividad.titulo}» ya ha terminado")
-        apuntadas = [i for i in self._uow.actividades.inscripciones(actividad.id)
-                     if i.estado is not EstadoInscripcion.BAJA]
+        apuntadas = [
+            i for i in self._uow.actividades.inscripciones(actividad.id) if i.estado is not EstadoInscripcion.BAJA
+        ]
         ocupadas = sum(i.con_plaza for i in apuntadas)
         aforo = cambios.get("aforo", actividad.aforo)
         if isinstance(aforo, int) and not isinstance(aforo, bool) and aforo < ocupadas:
@@ -252,8 +254,9 @@ class ServicioActividades:
             actividad.cancelar(motivo, self._ahora(ahora))
         return actividad
 
-    def proximas(self, ahora: datetime | None = None, desde: int = 0,
-                 limite: int = LIMITE_POR_DEFECTO) -> Pagina[Actividad]:
+    def proximas(
+        self, ahora: datetime | None = None, desde: int = 0, limite: int = LIMITE_POR_DEFECTO
+    ) -> Pagina[Actividad]:
         """Actividades de hoy en adelante, de la más cercana a la más lejana (también las canceladas).
 
         Args:
@@ -269,8 +272,9 @@ class ServicioActividades:
         repo = self._uow.actividades
         return Pagina(repo.entre(inicio, saltar=desde, limite=limite), repo.contar_entre(inicio), desde, limite)
 
-    def pasadas(self, ahora: datetime | None = None, desde: int = 0,
-                limite: int = LIMITE_POR_DEFECTO) -> Pagina[Actividad]:
+    def pasadas(
+        self, ahora: datetime | None = None, desde: int = 0, limite: int = LIMITE_POR_DEFECTO
+    ) -> Pagina[Actividad]:
         """Actividades de días anteriores, de la más reciente a la más antigua.
 
         Args:
@@ -284,8 +288,12 @@ class ServicioActividades:
         desde, limite = validar_pagina(desde, limite)
         hasta = inicio_del_dia(fecha_local(self._ahora(ahora)))
         repo = self._uow.actividades
-        return Pagina(repo.entre(None, hasta, al_reves=True, saltar=desde, limite=limite),
-                      repo.contar_entre(None, hasta), desde, limite)
+        return Pagina(
+            repo.entre(None, hasta, al_reves=True, saltar=desde, limite=limite),
+            repo.contar_entre(None, hasta),
+            desde,
+            limite,
+        )
 
     def categorias(self) -> tuple[str, ...]:
         """Categorías usadas hasta ahora, para sugerirlas al programar."""
@@ -368,8 +376,9 @@ class ServicioActividades:
             raise Duplicado(f"{socio.nombre_completo} ya está apuntado a «{actividad.titulo}»")
         inscripciones = self._uow.actividades.inscripciones(actividad.id)
         plazas = self._plazas(actividad, inscripciones)
-        estado = (EstadoInscripcion.INSCRITO if plazas.hay_sitio and plazas.en_espera == 0
-                  else EstadoInscripcion.EN_ESPERA)
+        estado = (
+            EstadoInscripcion.INSCRITO if plazas.hay_sitio and plazas.en_espera == 0 else EstadoInscripcion.EN_ESPERA
+        )
         with self._uow:
             if previa is None:
                 previa = Inscripcion(actividad, socio, ahora, estado)
@@ -444,8 +453,9 @@ class ServicioActividades:
         return tuple(i for i in self.de_socio(socio) if i.inasistencia(ahora))
 
     # ------------------------------------------------------------ asistencia
-    def marcar_asistencia(self, actividad: Actividad, socio: Socio, asistio: bool,
-                          ahora: datetime | None = None) -> Inscripcion:
+    def marcar_asistencia(
+        self, actividad: Actividad, socio: Socio, asistio: bool, ahora: datetime | None = None
+    ) -> Inscripcion:
         """El personal marca si el socio vino. Quien viene sin apuntarse entra si queda sitio.
 
         Marcar que vino apunta los puntos de asistencia de la actividad (con fecha del día de la
@@ -496,14 +506,21 @@ class ServicioActividades:
     def _ajustar_puntos_asistencia(self, inscripcion: Inscripcion) -> None:
         """Deja el saldo de asistencia en sus puntos si vino, o en 0 si no."""
         actividad, socio = inscripcion.actividad, inscripcion.socio
-        apuntados = sum(m.puntos for m in self._uow.fidelidad.de_socio(socio.id, actividad.dia)
-                        if m.inscripcion is inscripcion and m.motivo in MOTIVOS_ASISTENCIA)
+        apuntados = sum(
+            m.puntos
+            for m in self._uow.fidelidad.de_socio(socio.id, actividad.dia)
+            if m.inscripcion is inscripcion and m.motivo in MOTIVOS_ASISTENCIA
+        )
         if inscripcion.asistio and apuntados == 0 and actividad.puntos_asistencia > 0:
-            self._uow.fidelidad.agregar(MovimientoPuntos(socio, actividad.dia, MotivoPuntos.ASISTENCIA,
-                                                         actividad.puntos_asistencia, inscripcion=inscripcion))
+            self._uow.fidelidad.agregar(
+                MovimientoPuntos(
+                    socio, actividad.dia, MotivoPuntos.ASISTENCIA, actividad.puntos_asistencia, inscripcion=inscripcion
+                )
+            )
         elif not inscripcion.asistio and apuntados > 0:
-            self._uow.fidelidad.agregar(MovimientoPuntos(socio, actividad.dia, MotivoPuntos.ANULACION,
-                                                         -apuntados, inscripcion=inscripcion))
+            self._uow.fidelidad.agregar(
+                MovimientoPuntos(socio, actividad.dia, MotivoPuntos.ANULACION, -apuntados, inscripcion=inscripcion)
+            )
 
     # ------------------------------------------------------------ valoraciones
     def ultimo_dia_para_valorar(self, actividad: Actividad) -> date:
@@ -539,8 +556,14 @@ class ServicioActividades:
             return f"Ya has valorado «{actividad.titulo}»"
         return None
 
-    def valorar(self, actividad: Actividad, socio: Socio, estrellas: int, comentario: str | None = None,
-                ahora: datetime | None = None) -> Valoracion:
+    def valorar(
+        self,
+        actividad: Actividad,
+        socio: Socio,
+        estrellas: int,
+        comentario: str | None = None,
+        ahora: datetime | None = None,
+    ) -> Valoracion:
         """El socio valora una actividad a la que asistió. Suma los puntos por valorar.
 
         Args:
@@ -572,8 +595,9 @@ class ServicioActividades:
             self._uow.actividades.agregar_valoracion(valoracion)
             puntos = self._uow.fidelidad.ajustes().puntos_por(MotivoPuntos.VALORACION)
             if puntos > 0:
-                self._uow.fidelidad.agregar(MovimientoPuntos(socio, hoy, MotivoPuntos.VALORACION, puntos,
-                                                             inscripcion=inscripcion))
+                self._uow.fidelidad.agregar(
+                    MovimientoPuntos(socio, hoy, MotivoPuntos.VALORACION, puntos, inscripcion=inscripcion)
+                )
             revisar_ruta(self._uow, socio, hoy)
         return valoracion
 
@@ -632,6 +656,13 @@ class ServicioActividades:
             actividades = por_categoria[categoria]
             inscripciones = [i for a in actividades for i in repo.inscripciones(a.id)]
             valoraciones = [v for a in actividades for v in repo.valoraciones(a.id)]
-            filas.append(ResumenCategoria(categoria, len(actividades), sum(i.con_plaza for i in inscripciones),
-                                          sum(i.asistio is True for i in inscripciones), opinion_de(valoraciones)))
+            filas.append(
+                ResumenCategoria(
+                    categoria,
+                    len(actividades),
+                    sum(i.con_plaza for i in inscripciones),
+                    sum(i.asistio is True for i in inscripciones),
+                    opinion_de(valoraciones),
+                )
+            )
         return tuple(filas)

@@ -38,8 +38,13 @@ class _ObraComun(Esquema):
 
     def _comunes(self) -> dict[str, Any]:
         """Argumentos comunes para el constructor del dominio."""
-        return {"subtitulo": self.subtitulo, "idioma": self.idioma, "editorial": self.editorial,
-                "contribuciones": [c.a_dominio() for c in self.contribuciones], "materias": self.materias}
+        return {
+            "subtitulo": self.subtitulo,
+            "idioma": self.idioma,
+            "editorial": self.editorial,
+            "contribuciones": [c.a_dominio() for c in self.contribuciones],
+            "materias": self.materias,
+        }
 
 
 class LibroCrear(_ObraComun):
@@ -81,8 +86,15 @@ class AudiovisualCrear(_ObraComun):
 
     def a_dominio(self) -> Audiovisual:
         """Audiovisual del dominio."""
-        return Audiovisual(self.titulo, self.anio, self.ean, formato=FormatoAudiovisual[self.formato],
-                           duracion_min=self.duracion_min, edad_minima=self.edad_minima, **self._comunes())
+        return Audiovisual(
+            self.titulo,
+            self.anio,
+            self.ean,
+            formato=FormatoAudiovisual[self.formato],
+            duracion_min=self.duracion_min,
+            edad_minima=self.edad_minima,
+            **self._comunes(),
+        )
 
 
 # El campo "tipo" decide qué esquema se aplica y, con él, qué datos son obligatorios.
@@ -124,9 +136,15 @@ class Disponibilidad(Esquema):
 
 def _identidad(obra: Obra) -> dict[str, Any]:
     """Lo que identifica una obra al buscarla: común a la ficha y a la copia local del quiosco."""
-    return {"id": obra.id, "tipo": obra.tipo.lower(), "titulo": obra.titulo, "subtitulo": obra.subtitulo,
-            "anio": obra.anio, "materias": sorted(obra.materias),
-            "contribuciones": [ContribucionEsquema(nombre=c.nombre, rol=c.rol.name) for c in obra.contribuciones]}
+    return {
+        "id": obra.id,
+        "tipo": obra.tipo.lower(),
+        "titulo": obra.titulo,
+        "subtitulo": obra.subtitulo,
+        "anio": obra.anio,
+        "materias": sorted(obra.materias),
+        "contribuciones": [ContribucionEsquema(nombre=c.nombre, rol=c.rol.name) for c in obra.contribuciones],
+    }
 
 
 class ObraSalida(Esquema):
@@ -167,8 +185,12 @@ class ObraSalida(Esquema):
             El esquema.
         """
         datos: dict[str, Any] = {
-            **_identidad(obra), "idioma": obra.idioma, "editorial": obra.editorial, "edad_minima": obra.edad_minima,
-            "plazo_prestamo_dias": obra.plazo_prestamo, "multa_diaria": obra.multa_diaria,
+            **_identidad(obra),
+            "idioma": obra.idioma,
+            "editorial": obra.editorial,
+            "edad_minima": obra.edad_minima,
+            "plazo_prestamo_dias": obra.plazo_prestamo,
+            "multa_diaria": obra.multa_diaria,
             "disponibilidad": disponibilidad,
         }
         if isinstance(obra, Libro):
@@ -257,7 +279,8 @@ class CatalogoLocal(Esquema):
             sitios: dict[str, SitioLocal] = {}
             for c in copias:
                 secciones.setdefault(c.seccion.codigo, SeccionResumen.desde(c.seccion))
-                sitios.setdefault(c.ubicacion, SitioLocal(seccion=c.seccion.codigo, ubicacion=c.ubicacion,
-                                                          solo_sala=c.solo_sala))
+                sitios.setdefault(
+                    c.ubicacion, SitioLocal(seccion=c.seccion.codigo, ubicacion=c.ubicacion, solo_sala=c.solo_sala)
+                )
             obras.append(ObraLocal(**_identidad(obra), sitios=list(sitios.values())))
         return cls(secciones=sorted(secciones.values(), key=lambda s: s.codigo), obras=obras)

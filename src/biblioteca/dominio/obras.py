@@ -58,7 +58,9 @@ class Contribucion:
     rol: RolAutoria = RolAutoria.AUTOR
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "nombre", validar_texto(self.nombre, "El nombre de la contribución", limites.NOMBRE_PERSONA))
+        object.__setattr__(
+            self, "nombre", validar_texto(self.nombre, "El nombre de la contribución", limites.NOMBRE_PERSONA)
+        )
         validar_tipo(self.rol, RolAutoria, "El rol")
 
     def __str__(self) -> str:
@@ -277,8 +279,9 @@ class Libro(Obra):
 
     CAMPOS_EDITABLES = Obra.CAMPOS_EDITABLES | {"paginas", "edicion"}
 
-    def __init__(self, titulo: str, anio: int, isbn: Isbn | str, *, paginas: int,
-                 edicion: int | None = None, **comunes: Any) -> None:
+    def __init__(
+        self, titulo: str, anio: int, isbn: Isbn | str, *, paginas: int, edicion: int | None = None, **comunes: Any
+    ) -> None:
         super().__init__(titulo, anio, **comunes)
         self.isbn = isbn
         self.paginas = paginas
@@ -368,8 +371,7 @@ class Revista(Obra):
 
     CAMPOS_EDITABLES = Obra.CAMPOS_EDITABLES - {"anio"}  # El año sale de la fecha de publicación.
 
-    def __init__(self, titulo: str, issn: Issn | str, numero: int, fecha_publicacion: date,
-                 **comunes: Any) -> None:
+    def __init__(self, titulo: str, issn: Issn | str, numero: int, fecha_publicacion: date, **comunes: Any) -> None:
         # Solo lectura: si cambiara, el año heredado quedaría desincronizado.
         self._fecha_publicacion = validar_fecha(fecha_publicacion, "La fecha de publicación")
         super().__init__(titulo, self._fecha_publicacion.year, **comunes)
@@ -470,8 +472,17 @@ class Audiovisual(Obra):
     EDADES = (0, 7, 12, 16, 18)  # Calificación por edades del ICAA (0 = todos los públicos).
     CAMPOS_EDITABLES = Obra.CAMPOS_EDITABLES | {"formato", "duracion_min", "edad_minima"}
 
-    def __init__(self, titulo: str, anio: int, ean: Ean | str, *, formato: FormatoAudiovisual,
-                 duracion_min: int, edad_minima: int = 0, **comunes: Any) -> None:
+    def __init__(
+        self,
+        titulo: str,
+        anio: int,
+        ean: Ean | str,
+        *,
+        formato: FormatoAudiovisual,
+        duracion_min: int,
+        edad_minima: int = 0,
+        **comunes: Any,
+    ) -> None:
         super().__init__(titulo, anio, **comunes)
         self.ean = ean
         self.formato = formato

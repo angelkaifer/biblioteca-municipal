@@ -48,8 +48,16 @@ class PropuestaLibro(Esquema):
             La propuesta.
         """
         return cls(
-            fuente=fuente, titulo=ficha.titulo[:limites.TITULO], subtitulo=_recorte(ficha.subtitulo, limites.TITULO),
-            isbn=isbn_de(isbn).valor, anio=ficha.anio, paginas=ficha.paginas,
-            editorial=_recorte(ficha.editorial, limites.EDITORIAL), idioma=ficha.idioma,
-            contribuciones=[ContribucionEsquema(nombre=n[:limites.NOMBRE_PERSONA], rol=r.name) for n, r in ficha.contribuciones],
-            materias=list(dict.fromkeys(m[:limites.MATERIA] for m in ficha.materias if m)))
+            fuente=fuente,
+            titulo=ficha.titulo[: limites.TITULO],
+            subtitulo=_recorte(ficha.subtitulo, limites.TITULO),
+            isbn=isbn_de(isbn).valor,
+            anio=ficha.anio,
+            paginas=ficha.paginas,
+            editorial=_recorte(ficha.editorial, limites.EDITORIAL),
+            idioma=ficha.idioma,
+            contribuciones=[
+                ContribucionEsquema(nombre=n[: limites.NOMBRE_PERSONA], rol=r.name) for n, r in ficha.contribuciones
+            ],
+            materias=list(dict.fromkeys(m[: limites.MATERIA] for m in ficha.materias if m)),
+        )

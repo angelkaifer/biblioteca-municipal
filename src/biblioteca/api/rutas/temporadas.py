@@ -45,13 +45,15 @@ def listar(temporadas: Temporadas, _: Bibliotecario) -> list[TemporadaSalida]:
     return [TemporadaSalida.desde(t, dia, temporadas.nombre_seccion) for t in temporadas.todas()]
 
 
-@router.post("", response_model=TemporadaSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 404, 409, 422))
+@router.post(
+    "", response_model=TemporadaSalida, status_code=status.HTTP_201_CREATED, responses=errores(401, 403, 404, 409, 422)
+)
 def crear(datos: TemporadaCrear, temporadas: Temporadas, _: Bibliotecario) -> TemporadaSalida:
     """Programar una temporada. Sin premios, los de fábrica. No puede coincidir en fechas con otra."""
     cambios = datos.a_cambios()
-    temporada = temporadas.crear(cambios.pop("nombre"), cambios.pop("inicio"), cambios.pop("fin"),
-                                 cambios.pop("rutas"), **cambios)
+    temporada = temporadas.crear(
+        cambios.pop("nombre"), cambios.pop("inicio"), cambios.pop("fin"), cambios.pop("rutas"), **cambios
+    )
     return TemporadaSalida.desde(temporada, hoy(), temporadas.nombre_seccion)
 
 
@@ -72,7 +74,9 @@ del_socio = APIRouter(prefix="/socios", tags=["Temporadas"])
 
 
 @del_socio.get("/{id_socio}/temporada", response_model=MiTemporadaSalida, responses=errores(401, 403, 404))
-def temporada_del_socio(id_socio: int, temporadas: Temporadas, biblioteca: Bib, cuenta: CuentaActual) -> MiTemporadaSalida:
+def temporada_del_socio(
+    id_socio: int, temporadas: Temporadas, biblioteca: Bib, cuenta: CuentaActual
+) -> MiTemporadaSalida:
     """Cómo va el socio en la ruta de la temporada de hoy, y todos sus sellos de temporada."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
@@ -80,4 +84,5 @@ def temporada_del_socio(id_socio: int, temporadas: Temporadas, biblioteca: Bib, 
     sello = None if progreso is None else temporadas.sello_de(socio, progreso.temporada)
     return MiTemporadaSalida(
         progreso=None if progreso is None else ProgresoSalida.desde(progreso, sello, temporadas.nombre_seccion),
-        sellos=[SelloSalida.desde(s) for s in temporadas.sellos_de(socio)])
+        sellos=[SelloSalida.desde(s) for s in temporadas.sellos_de(socio)],
+    )

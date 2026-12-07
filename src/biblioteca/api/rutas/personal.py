@@ -28,8 +28,12 @@ def listar(personal: Personal, _: Administrador) -> list[PersonalSalida]:
     return [PersonalSalida.desde(c) for c in personal.listar()]
 
 
-@router.post("", response_model=ContrasenaProvisionalSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 409, 422))
+@router.post(
+    "",
+    response_model=ContrasenaProvisionalSalida,
+    status_code=status.HTTP_201_CREATED,
+    responses=errores(401, 403, 409, 422),
+)
 def dar_de_alta(datos: PersonalCrear, personal: Personal, admin: Administrador) -> ContrasenaProvisionalSalida:
     """Dar de alta a una persona del personal. Devuelve su contraseña provisional (solo esta vez)."""
     return _provisional(personal.dar_de_alta(admin, datos.nombre, datos.email, datos.rol_dominio()))
@@ -48,15 +52,19 @@ def desactivar(id_cuenta: int, personal: Personal, admin: Administrador) -> Pers
     return PersonalSalida.desde(personal.desactivar(admin, id_cuenta))
 
 
-@router.post("/{id_cuenta}/reactivar", response_model=ContrasenaProvisionalSalida,
-             responses=errores(401, 403, 404, 409))
+@router.post(
+    "/{id_cuenta}/reactivar", response_model=ContrasenaProvisionalSalida, responses=errores(401, 403, 404, 409)
+)
 def reactivar(id_cuenta: int, personal: Personal, admin: Administrador) -> ContrasenaProvisionalSalida:
     """Volver a dar acceso, con una contraseña provisional nueva."""
     return _provisional(personal.reactivar(admin, id_cuenta))
 
 
-@router.post("/{id_cuenta}/contrasena-provisional", response_model=ContrasenaProvisionalSalida,
-             responses=errores(401, 403, 404, 409))
+@router.post(
+    "/{id_cuenta}/contrasena-provisional",
+    response_model=ContrasenaProvisionalSalida,
+    responses=errores(401, 403, 404, 409),
+)
 def restablecer_contrasena(id_cuenta: int, personal: Personal, admin: Administrador) -> ContrasenaProvisionalSalida:
     """Contraseña olvidada: crea una provisional nueva y cierra sus sesiones."""
     return _provisional(personal.restablecer_contrasena(admin, id_cuenta))

@@ -17,8 +17,9 @@ def dar_codigo(api, id_socio: int) -> dict:
 
 
 def activar(api, carnet: str, codigo: str, contrasena: str = "mi contraseña nueva", **extra):
-    return api.cliente.post(f"{URL}/auth/activar",
-                            json={"numero_carnet": carnet, "codigo": codigo, "contrasena": contrasena} | extra)
+    return api.cliente.post(
+        f"{URL}/auth/activar", json={"numero_carnet": carnet, "codigo": codigo, "contrasena": contrasena} | extra
+    )
 
 
 # ===================== Código de acceso y activación =====================
@@ -59,8 +60,11 @@ def test_activar_con_datos_malos(api):
 # ===================== Límite de intentos =====================
 def test_cinco_fallos_bloquean_esa_cuenta(api):
     for _ in range(5):
-        problema(api.cliente.post(f"{URL}/auth/token", data={"username": "ana@ejemplo.es", "password": "mala"}),
-                 401, "NO_AUTENTICADO")
+        problema(
+            api.cliente.post(f"{URL}/auth/token", data={"username": "ana@ejemplo.es", "password": "mala"}),
+            401,
+            "NO_AUTENTICADO",
+        )
     # Ni con la contraseña buena, y sin decir si el email existe.
     respuesta = api.cliente.post(f"{URL}/auth/token", data={"username": "ana@ejemplo.es", "password": CLAVE})
     problema(respuesta, 429, "DEMASIADOS_INTENTOS")
@@ -90,12 +94,20 @@ def test_reservas_y_condiciones(api):
     prestar(api, api.id_eva, "QJ-0002")
     api.cliente.post(f"{URL}/reservas", json={"obra_id": api.id_quijote}, headers=api.luis)
     reservas = api.cliente.get(f"{URL}/socios/{api.id_luis}/reservas", headers=api.luis).json()
-    assert reservas == [{"obra_id": api.id_quijote, "titulo": "Don Quijote de la Mancha", "tipo": "libro",
-                         "posicion": 1, "en_cola": 1}]
+    assert reservas == [
+        {"obra_id": api.id_quijote, "titulo": "Don Quijote de la Mancha", "tipo": "libro", "posicion": 1, "en_cola": 1}
+    ]
     condiciones = api.cliente.get(f"{URL}/socios/{api.id_ana}/condiciones", headers=api.ana).json()
-    assert condiciones == {"limite_prestamos": 5, "prestamos_abiertos": 1, "renovaciones": 1, "dias_para_aceptar": 3,
-                           "dias_para_recoger": 3,
-                           "motivo": "socio adulto", "nivel": None, "plazos": {"libro": 21, "revista": 7, "audiovisual": 3}}
+    assert condiciones == {
+        "limite_prestamos": 5,
+        "prestamos_abiertos": 1,
+        "renovaciones": 1,
+        "dias_para_aceptar": 3,
+        "dias_para_recoger": 3,
+        "motivo": "socio adulto",
+        "nivel": None,
+        "plazos": {"libro": 21, "revista": 7, "audiovisual": 3},
+    }
 
 
 def test_prestamos_dicen_si_se_pueden_renovar(api):
@@ -118,8 +130,12 @@ def test_el_socio_cambia_su_email_y_telefono(api):
     assert socio["contacto"]["direccion"]["municipio"] == "Madrid"  # La dirección no se toca.
     api.entrar("ana@ejemplo.es")  # El email de acceso es otro y no cambia.
     problema(api.cliente.patch(f"{URL}/socios/{api.id_luis}/contacto", json=datos, headers=api.ana), 403, "PROHIBIDO")
-    problema(api.cliente.patch(f"{URL}/socios/{api.id_ana}/contacto", json={"email": "no"}, headers=api.ana),
-             422, "DATO_INVALIDO")
-    sin_telefono = api.cliente.patch(f"{URL}/socios/{api.id_ana}/contacto", json={"email": "ana.casa@ejemplo.es",
-                                                                                 "telefono": ""}, headers=api.ana)
+    problema(
+        api.cliente.patch(f"{URL}/socios/{api.id_ana}/contacto", json={"email": "no"}, headers=api.ana),
+        422,
+        "DATO_INVALIDO",
+    )
+    sin_telefono = api.cliente.patch(
+        f"{URL}/socios/{api.id_ana}/contacto", json={"email": "ana.casa@ejemplo.es", "telefono": ""}, headers=api.ana
+    )
     assert sin_telefono.json()["contacto"]["telefono"] is None

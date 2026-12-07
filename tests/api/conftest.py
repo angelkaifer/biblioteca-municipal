@@ -40,9 +40,11 @@ def api(monkeypatch):
     f.preparar_secciones(bib)
     quijote, alien = f.libro(isbn=f.ISBN_QUIJOTE), f.audiovisual("Alien", 1979, edad_minima=16)
     bib.agregar_obras(quijote, f.revista(), alien)
-    bib.agregar_ejemplares(f.ejemplar(quijote, "QJ-0001", ubicacion="N CER qui"),
-                           f.ejemplar(quijote, "QJ-0002", ubicacion="N CER qui"),
-                           f.ejemplar(alien, "AL-0001", ubicacion="DVD SCO ali"))
+    bib.agregar_ejemplares(
+        f.ejemplar(quijote, "QJ-0001", ubicacion="N CER qui"),
+        f.ejemplar(quijote, "QJ-0002", ubicacion="N CER qui"),
+        f.ejemplar(alien, "AL-0001", ubicacion="DVD SCO ali"),
+    )
     ana, luis, eva = f.socio("Ana", "García López"), f.socio("Luis", "Martín Ruiz"), f.socio("Eva", "Sánchez Gil")
     for s in (ana, luis, eva):
         bib.registrar_socio(s)
@@ -64,8 +66,19 @@ def api(monkeypatch):
         return {"Authorization": f"Bearer {respuesta.json()['access_token']}"}
 
     yield SimpleNamespace(
-        cliente=cliente, app=app, motor=motor, entrar=entrar, correo=correo,
-        marta=entrar("marta@biblioteca.es"), rosa=entrar("rosa@biblioteca.es"), ana=entrar("ana@ejemplo.es"), luis=entrar("luis@ejemplo.es"),
-        id_quijote=quijote.id, id_alien=alien.id, id_ana=ana.id, id_luis=luis.id, id_eva=eva.id,
+        cliente=cliente,
+        app=app,
+        motor=motor,
+        entrar=entrar,
+        correo=correo,
+        marta=entrar("marta@biblioteca.es"),
+        rosa=entrar("rosa@biblioteca.es"),
+        ana=entrar("ana@ejemplo.es"),
+        luis=entrar("luis@ejemplo.es"),
+        id_quijote=quijote.id,
+        id_alien=alien.id,
+        id_ana=ana.id,
+        id_luis=luis.id,
+        id_eva=eva.id,
     )
     motor.dispose()

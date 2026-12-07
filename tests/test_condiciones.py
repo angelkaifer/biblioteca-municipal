@@ -38,10 +38,17 @@ def test_condiciones_validas():
     assert (c.limite_prestamos, c.renovaciones, c.motivo) == (5, 1, "socio adulto")
 
 
-@pytest.mark.parametrize("datos, error", [
-    ((-1, 1, "x"), ValueError), ((5, 6, "x"), ValueError), ((5, 1, "x", 8), ValueError),
-    ((5, 1, " "), ValueError), ((True, 1, "x"), TypeError), ((5, 1, None), TypeError),
-])
+@pytest.mark.parametrize(
+    "datos, error",
+    [
+        ((-1, 1, "x"), ValueError),
+        ((5, 6, "x"), ValueError),
+        ((5, 1, "x", 8), ValueError),
+        ((5, 1, " "), ValueError),
+        ((True, 1, "x"), TypeError),
+        ((5, 1, None), TypeError),
+    ],
+)
 def test_condiciones_no_validas(datos, error):
     with pytest.raises(error):
         Condiciones(*datos)
@@ -52,9 +59,14 @@ def test_las_condiciones_son_inmutables():
         Condiciones(5, 1, "x").limite_prestamos = 9
 
 
-@pytest.mark.parametrize("nacimiento, limite, motivo", [
-    (date(2016, 1, 1), 3, "socio infantil"), (date(1990, 1, 1), 5, "socio adulto"), (date(1950, 1, 1), 5, "socio mayor"),
-])
+@pytest.mark.parametrize(
+    "nacimiento, limite, motivo",
+    [
+        (date(2016, 1, 1), 3, "socio infantil"),
+        (date(1990, 1, 1), 5, "socio adulto"),
+        (date(1950, 1, 1), 5, "socio mayor"),
+    ],
+)
 def test_politica_por_tipo_es_la_regla_de_siempre(nacimiento, limite, motivo):
     condiciones = PoliticaPorTipo().condiciones(f.socio(nacimiento=nacimiento), HOY)
     assert condiciones == Condiciones(limite, 1, motivo)
@@ -124,7 +136,10 @@ def test_reservas_del_socio_con_su_puesto(esc):
     esc.bib.reservar(esc.luis, esc.quijote, HOY)
     reservas = esc.bib.reservas_de(esc.luis)
     # Por título: Alien (2.º de 2) y Don Quijote (1.º de 1).
-    assert [(r.obra.titulo, r.posicion, r.en_cola) for r in reservas] == [("Alien", 2, 2), ("Don Quijote de la Mancha", 1, 1)]
+    assert [(r.obra.titulo, r.posicion, r.en_cola) for r in reservas] == [
+        ("Alien", 2, 2),
+        ("Don Quijote de la Mancha", 1, 1),
+    ]
     assert esc.bib.reservas_de(esc.ana) == ()
 
 

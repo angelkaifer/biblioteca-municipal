@@ -31,8 +31,14 @@ AHORA = a_las(date(2026, 12, 6), 10)
 
 def club(**extra) -> Actividad:
     datos = {"aforo": 2} | extra
-    return Actividad("Club de lectura: Nada", "Club de lectura", a_las(VIERNES, 18), a_las(VIERNES, 19, 30),
-                     "Sala polivalente", **datos)
+    return Actividad(
+        "Club de lectura: Nada",
+        "Club de lectura",
+        a_las(VIERNES, 18),
+        a_las(VIERNES, 19, 30),
+        "Sala polivalente",
+        **datos,
+    )
 
 
 @pytest.fixture
@@ -63,18 +69,26 @@ def test_ficha_valida_y_calculos():
     assert "basta con venir" in club(con_inscripcion=False).motivo_para_no_inscribir(AHORA)
 
 
-@pytest.mark.parametrize(("cambio", "error"), [
-    ({"fin": a_las(VIERNES, 18)}, ValueError),
-    ({"aforo": 0}, ValueError),
-    ({"aforo": True}, TypeError),
-    ({"horas_cierre": 73}, ValueError),
-    ({"puntos_asistencia": 101}, ValueError),
-    ({"titulo": "  "}, ValueError),
-    ({"inicio": datetime(2026, 12, 11, 18)}, ValueError),  # Sin zona horaria: ambiguo.
-])
+@pytest.mark.parametrize(
+    ("cambio", "error"),
+    [
+        ({"fin": a_las(VIERNES, 18)}, ValueError),
+        ({"aforo": 0}, ValueError),
+        ({"aforo": True}, TypeError),
+        ({"horas_cierre": 73}, ValueError),
+        ({"puntos_asistencia": 101}, ValueError),
+        ({"titulo": "  "}, ValueError),
+        ({"inicio": datetime(2026, 12, 11, 18)}, ValueError),  # Sin zona horaria: ambiguo.
+    ],
+)
 def test_ficha_rechaza_datos_invalidos(cambio, error):
-    datos = {"titulo": "Club", "categoria": "Club", "inicio": a_las(VIERNES, 18), "fin": a_las(VIERNES, 19),
-             "lugar": "Sala"} | cambio
+    datos = {
+        "titulo": "Club",
+        "categoria": "Club",
+        "inicio": a_las(VIERNES, 18),
+        "fin": a_las(VIERNES, 19),
+        "lugar": "Sala",
+    } | cambio
     with pytest.raises(error):
         Actividad(**datos)
 
@@ -138,8 +152,11 @@ def test_inicio_del_dia_en_madrid():
 # ===================== Inscripciones =====================
 def test_aforo_completo_pasa_a_lista_de_espera(esc, act, lleno):
     estados = [(i.socio, i.estado) for i in act.inscripciones(lleno)]
-    assert estados == [(esc.ana, EstadoInscripcion.INSCRITO), (esc.luis, EstadoInscripcion.INSCRITO),
-                       (esc.eva, EstadoInscripcion.EN_ESPERA)]
+    assert estados == [
+        (esc.ana, EstadoInscripcion.INSCRITO),
+        (esc.luis, EstadoInscripcion.INSCRITO),
+        (esc.eva, EstadoInscripcion.EN_ESPERA),
+    ]
     plazas = act.plazas(lleno)
     assert (plazas.ocupadas, plazas.libres, plazas.en_espera, plazas.hay_sitio) == (2, 0, 1, False)
     with pytest.raises(Duplicado):
@@ -166,8 +183,9 @@ def test_no_se_desapunta_una_vez_empezada(esc, act, lleno):
 
 
 def test_cierre_edad_y_baja(esc, act):
-    infantil = act.crear("Cuentacuentos", "Infantil", a_las(VIERNES, 17), a_las(VIERNES, 18), "Sala",
-                         edad_minima=18, horas_cierre=24)
+    infantil = act.crear(
+        "Cuentacuentos", "Infantil", a_las(VIERNES, 17), a_las(VIERNES, 18), "Sala", edad_minima=18, horas_cierre=24
+    )
     with pytest.raises(ReglaIncumplida, match="cerradas"):
         act.inscribir(infantil, esc.ana, a_las(date(2026, 12, 10), 17))
     nino = f.socio("Leo", nacimiento=date(2015, 1, 1))
@@ -215,8 +233,11 @@ def test_asistencia_suma_y_desmarcar_anula(esc, act, lleno):
     act.marcar_asistencia(lleno, esc.ana, False, en_la_sala)
     act.marcar_asistencia(lleno, esc.ana, False, en_la_sala)  # Ni anula dos veces.
     act.marcar_asistencia(lleno, esc.ana, True, en_la_sala)
-    assert apuntes_de(esc, esc.ana) == [(VIERNES, MotivoPuntos.ASISTENCIA, 20), (VIERNES, MotivoPuntos.ANULACION, -20),
-                                        (VIERNES, MotivoPuntos.ASISTENCIA, 20)]
+    assert apuntes_de(esc, esc.ana) == [
+        (VIERNES, MotivoPuntos.ASISTENCIA, 20),
+        (VIERNES, MotivoPuntos.ANULACION, -20),
+        (VIERNES, MotivoPuntos.ASISTENCIA, 20),
+    ]
     assert esc.bib.puntuacion(esc.ana, VIERNES).puntos_uso == 20  # 20 - 20 + 20.
 
 
@@ -282,8 +303,10 @@ def test_solo_valora_quien_asistio_una_vez_y_en_plazo(esc, act, lleno):
     assert (v.estrellas, v.comentario, v.fecha) == (4, "Muy buena tertulia", date(2026, 12, 12))
     with pytest.raises(ReglaIncumplida, match="Ya has valorado"):
         act.valorar(lleno, esc.ana, 5, None, sabado)
-    assert apuntes_de(esc, esc.ana) == [(VIERNES, MotivoPuntos.ASISTENCIA, 20),
-                                        (date(2026, 12, 12), MotivoPuntos.VALORACION, 5)]
+    assert apuntes_de(esc, esc.ana) == [
+        (VIERNES, MotivoPuntos.ASISTENCIA, 20),
+        (date(2026, 12, 12), MotivoPuntos.VALORACION, 5),
+    ]
     assert act.valoraciones(lleno) == (v,)
 
 
@@ -307,14 +330,20 @@ def test_media_a_mano_y_publica_desde_tres():
 
 def test_resumen_por_categoria(esc, act, lleno):
     taller = act.crear("Taller", "Taller", a_las(VIERNES, 10), a_las(VIERNES, 11), "Sala")
-    act.cancelar(act.crear("Otro club", "Club de lectura", a_las(VIERNES, 9), a_las(VIERNES, 10), "Sala"),
-                 "Sin ponente", AHORA)
+    act.cancelar(
+        act.crear("Otro club", "Club de lectura", a_las(VIERNES, 9), a_las(VIERNES, 10), "Sala"), "Sin ponente", AHORA
+    )
     for socio in (esc.ana, esc.luis):
         act.marcar_asistencia(lleno, socio, True, a_las(VIERNES, 18))
     act.valorar(lleno, esc.ana, 5, None, a_las(VIERNES, 20))
     act.valorar(lleno, esc.luis, 4, None, a_las(VIERNES, 20))
     club_lectura, talleres = act.resumen_por_categoria(a_las(VIERNES, 20))
-    assert (club_lectura.categoria, club_lectura.actividades, club_lectura.inscritos,
-            club_lectura.asistentes, club_lectura.opinion) == ("Club de lectura", 1, 2, 2, Opinion(2, Decimal("4.5")))
+    assert (
+        club_lectura.categoria,
+        club_lectura.actividades,
+        club_lectura.inscritos,
+        club_lectura.asistentes,
+        club_lectura.opinion,
+    ) == ("Club de lectura", 1, 2, 2, Opinion(2, Decimal("4.5")))
     assert (talleres.categoria, talleres.actividades, talleres.inscritos) == ("Taller", 1, 0)
     assert taller.id is not None

@@ -43,10 +43,17 @@ SRU = """<?xml version="1.0" encoding="UTF-8"?>
 SRU_VACIA = b"""<searchRetrieveResponse xmlns="http://www.loc.gov/zing/srw/"><version>1.2</version>
 <numberOfRecords>0</numberOfRecords></searchRetrieveResponse>"""
 
-OPEN_LIBRARY = {"ISBN:9780306406157": {
-    "title": "Mathematical tables", "subtitle": "a handbook", "publish_date": "March 1985", "number_of_pages": 250,
-    "publishers": [{"name": "Plenum Press"}], "authors": [{"name": "John Smith"}],
-    "subjects": [{"name": f"Tema {i}"} for i in range(12)]}}
+OPEN_LIBRARY = {
+    "ISBN:9780306406157": {
+        "title": "Mathematical tables",
+        "subtitle": "a handbook",
+        "publish_date": "March 1985",
+        "number_of_pages": 250,
+        "publishers": [{"name": "Plenum Press"}],
+        "authors": [{"name": "John Smith"}],
+        "subjects": [{"name": f"Tema {i}"} for i in range(12)],
+    }
+}
 
 
 class Cliente:
@@ -66,7 +73,13 @@ def test_bne_pide_por_sru_y_traduce_el_marcxml():
     assert "query=alma.isbn%3D9788437604947" in cliente.urls[0] and "recordSchema=marcxml" in cliente.urls[0]
     assert cliente.urls[0].startswith("https://catalogo.bne.es/")
     assert (ficha.origen, ficha.titulo, ficha.anio, ficha.paginas, ficha.editorial, ficha.idioma) == (
-        "bne:a1234567", "Don Quijote de la Mancha", 2015, 1376, "Cátedra", "es")
+        "bne:a1234567",
+        "Don Quijote de la Mancha",
+        2015,
+        1376,
+        "Cátedra",
+        "es",
+    )
     assert ficha.contribuciones == (("Cervantes Saavedra, Miguel de", RolAutoria.AUTOR),)
 
 
@@ -80,7 +93,13 @@ def test_open_library_traduce_el_json():
     ficha = ConsultaOpenLibrary(cliente).buscar("9780306406157")
     assert cliente.urls == ["https://openlibrary.org/api/books?bibkeys=ISBN:9780306406157&format=json&jscmd=data"]
     assert (ficha.titulo, ficha.subtitulo, ficha.anio, ficha.paginas, ficha.editorial, ficha.idioma) == (
-        "Mathematical tables", "a handbook", 1985, 250, "Plenum Press", None)
+        "Mathematical tables",
+        "a handbook",
+        1985,
+        250,
+        "Plenum Press",
+        None,
+    )
     assert ficha.contribuciones == (("John Smith", RolAutoria.AUTOR),)
     assert len(ficha.materias) == 10  # Como mucho 10 temas.
 
@@ -124,12 +143,15 @@ def test_cliente_http_identifica_y_limita(monkeypatch):
     assert ClienteHttp().agente == "biblioteca-municipal/1.0"  # Sin contacto configurado no se inventa ninguno.
 
 
-@pytest.mark.parametrize(("error", "esperado"), [
-    (urllib.error.HTTPError("u", 404, "No", {}, None), None),
-    (urllib.error.HTTPError("u", 503, "Caído", {}, None), FuenteNoDisponible),
-    (urllib.error.URLError("sin red"), FuenteNoDisponible),
-    (TimeoutError(), FuenteNoDisponible),
-])
+@pytest.mark.parametrize(
+    ("error", "esperado"),
+    [
+        (urllib.error.HTTPError("u", 404, "No", {}, None), None),
+        (urllib.error.HTTPError("u", 503, "Caído", {}, None), FuenteNoDisponible),
+        (urllib.error.URLError("sin red"), FuenteNoDisponible),
+        (TimeoutError(), FuenteNoDisponible),
+    ],
+)
 def test_cliente_http_errores(monkeypatch, error, esperado):
     def abrir(peticion, timeout):
         raise error

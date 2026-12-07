@@ -26,11 +26,18 @@ class Consulta:
         return self._ficha
 
 
-FICHA = FichaImportada(origen="bne:1", titulo="T" * 350, subtitulo="edición de Francisco Rico", anio=2015,
-                       isbn="9788437604947", paginas=1376, editorial="Cátedra", idioma="es",
-                       contribuciones=(("Cervantes Saavedra, Miguel de", RolAutoria.AUTOR),
-                                       ("Rico, Francisco", RolAutoria.TRADUCTOR)),
-                       materias=("Novela", "Novela", "Clásicos"))
+FICHA = FichaImportada(
+    origen="bne:1",
+    titulo="T" * 350,
+    subtitulo="edición de Francisco Rico",
+    anio=2015,
+    isbn="9788437604947",
+    paginas=1376,
+    editorial="Cátedra",
+    idioma="es",
+    contribuciones=(("Cervantes Saavedra, Miguel de", RolAutoria.AUTOR), ("Rico, Francisco", RolAutoria.TRADUCTOR)),
+    materias=("Novela", "Novela", "Clásicos"),
+)
 
 
 def test_propuesta_desde_isbn10(api):
@@ -39,10 +46,17 @@ def test_propuesta_desde_isbn10(api):
     assert r.status_code == 200, r.text
     datos = r.json()
     assert (datos["fuente"], datos["isbn"], datos["anio"], datos["paginas"], datos["idioma"]) == (
-        "BNE", "9788437604947", 2015, 1376, "es")
+        "BNE",
+        "9788437604947",
+        2015,
+        1376,
+        "es",
+    )
     assert len(datos["titulo"]) == 300  # Recortado al largo del catálogo.
-    assert datos["contribuciones"] == [{"nombre": "Cervantes Saavedra, Miguel de", "rol": "AUTOR"},
-                                       {"nombre": "Rico, Francisco", "rol": "TRADUCTOR"}]
+    assert datos["contribuciones"] == [
+        {"nombre": "Cervantes Saavedra, Miguel de", "rol": "AUTOR"},
+        {"nombre": "Rico, Francisco", "rol": "TRADUCTOR"},
+    ]
     assert datos["materias"] == ["Novela", "Clásicos"]
     # La propuesta, tal cual (salvo el título), sirve para catalogar.
     alta = {k: v for k, v in datos.items() if k != "fuente"} | {"titulo": "Don Quijote", "isbn": f.nuevo_isbn()}
@@ -110,9 +124,11 @@ def test_orden_importar_simula_y_luego_aplica(base, tmp_path, capsys, monkeypatc
     from biblioteca.api.__main__ import importar, main
 
     perfil = tmp_path / "perfil.json"
-    perfil.write_text('{"campo_copias": "949", "subcampo_signatura": "b", "subcampo_ubicacion": "c",'
-                      ' "subcampo_biblioteca": "d", "bibliotecas": ["Central"], "secciones": {"Narrativa adultos": "N"}}',
-                      encoding="utf-8")
+    perfil.write_text(
+        '{"campo_copias": "949", "subcampo_signatura": "b", "subcampo_ubicacion": "c",'
+        ' "subcampo_biblioteca": "d", "bibliotecas": ["Central"], "secciones": {"Narrativa adultos": "N"}}',
+        encoding="utf-8",
+    )
     informe = importar(MUESTRA, perfil, url=base)
     assert (informe.obras_nuevas, informe.copias_nuevas) == (2, 2) and contar(base) == (0, 0)
     informe = importar(MUESTRA, perfil, aplicar=True, lote=1, url=base)

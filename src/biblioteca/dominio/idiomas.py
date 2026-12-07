@@ -13,27 +13,29 @@ from typing import Any
 from .validaciones import validar_texto
 
 # Orden de presentación: lenguas de España, las más habituales en una biblioteca pública y el resto.
-IDIOMAS = MappingProxyType({
-    "es": "Español",
-    "ca": "Catalán",
-    "gl": "Gallego",
-    "eu": "Euskera",
-    "en": "Inglés",
-    "fr": "Francés",
-    "de": "Alemán",
-    "it": "Italiano",
-    "pt": "Portugués",
-    "ar": "Árabe",
-    "zh": "Chino",
-    "ro": "Rumano",
-    "ru": "Ruso",
-    "uk": "Ucraniano",
-    "pl": "Polaco",
-    "nl": "Neerlandés",
-    "ja": "Japonés",
-    "la": "Latín",
-    "el": "Griego",
-})
+IDIOMAS = MappingProxyType(
+    {
+        "es": "Español",
+        "ca": "Catalán",
+        "gl": "Gallego",
+        "eu": "Euskera",
+        "en": "Inglés",
+        "fr": "Francés",
+        "de": "Alemán",
+        "it": "Italiano",
+        "pt": "Portugués",
+        "ar": "Árabe",
+        "zh": "Chino",
+        "ro": "Rumano",
+        "ru": "Ruso",
+        "uk": "Ucraniano",
+        "pl": "Polaco",
+        "nl": "Neerlandés",
+        "ja": "Japonés",
+        "la": "Latín",
+        "el": "Griego",
+    }
+)
 
 
 def validar_idioma(valor: Any, campo: str = "El idioma") -> str:

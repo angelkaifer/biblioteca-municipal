@@ -82,7 +82,9 @@ def servicio_actividades(uow: UoW) -> ServicioActividades:
     return ServicioActividades(uow)
 
 
-def servicio_importacion(uow: UoW, bib: Annotated[Biblioteca, Depends(biblioteca)], request: Request) -> ServicioImportacion:
+def servicio_importacion(
+    uow: UoW, bib: Annotated[Biblioteca, Depends(biblioteca)], request: Request
+) -> ServicioImportacion:
     """Servicio de importación con las fuentes en línea configuradas al crear la app."""
     return ServicioImportacion(uow, bib, request.app.state.consultas_isbn)
 
@@ -112,8 +114,9 @@ Personal = Annotated[ServicioPersonal, Depends(servicio_personal)]
 Avisos = Annotated[ServicioAvisos, Depends(servicio_avisos)]
 
 
-def cuenta_opcional(cuentas: Cuentas, request: Request,
-                    token: Annotated[str | None, Depends(_esquema_oauth)]) -> Cuenta | None:
+def cuenta_opcional(
+    cuentas: Cuentas, request: Request, token: Annotated[str | None, Depends(_esquema_oauth)]
+) -> Cuenta | None:
     """Cuenta del token, o None si la petición no trae token.
 
     Raises:
@@ -210,8 +213,12 @@ def limite_publico(request: Request, cuenta: CuentaOpcional) -> None:
     ip = request.client.host if request.client else "desconocida"
     permitida, espera = request.app.state.limitador.permitir(ip)
     if not permitida:
-        raise ErrorApi(429, "DEMASIADAS_PETICIONES", "Demasiadas consultas seguidas; espera un momento",
-                       {"Retry-After": str(espera)})
+        raise ErrorApi(
+            429,
+            "DEMASIADAS_PETICIONES",
+            "Demasiadas consultas seguidas; espera un momento",
+            {"Retry-After": str(espera)},
+        )
 
 
 LimitePublico = Depends(limite_publico)

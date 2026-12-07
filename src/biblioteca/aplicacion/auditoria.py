@@ -21,8 +21,9 @@ class ServicioAuditoria:
     def __init__(self, uow: UnidadDeTrabajo) -> None:
         self._uow = validar_tipo(uow, UnidadDeTrabajo, "La unidad de trabajo")
 
-    def pagina(self, filtro: FiltroAuditoria | None = None, desde: int = 0,
-               limite: int = LIMITE_POR_DEFECTO) -> Pagina[ApunteAuditoria]:
+    def pagina(
+        self, filtro: FiltroAuditoria | None = None, desde: int = 0, limite: int = LIMITE_POR_DEFECTO
+    ) -> Pagina[ApunteAuditoria]:
         """Una página de apuntes, el más reciente primero.
 
         Args:
@@ -39,8 +40,9 @@ class ServicioAuditoria:
         """
         filtro = validar_tipo(filtro or FiltroAuditoria(), FiltroAuditoria, "El filtro")
         desde, limite = validar_pagina(desde, limite)
-        return Pagina(self._uow.auditoria.listar(filtro, desde, limite), self._uow.auditoria.contar(filtro),
-                      desde, limite)
+        return Pagina(
+            self._uow.auditoria.listar(filtro, desde, limite), self._uow.auditoria.contar(filtro), desde, limite
+        )
 
     def nombres(self, apuntes: tuple[ApunteAuditoria, ...]) -> dict[int, str]:
         """Cómo llamar a cada cuenta de unos apuntes: el nombre del personal o «Socio nº …».

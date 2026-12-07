@@ -167,7 +167,9 @@ def _condicion_texto(texto: str, en: CampoBusqueda) -> Any:
         return t.obras.c.id.in_(select(t.contribuciones.c.obra_id).where(_contiene(t.contribuciones.c.nombre, texto)))
     if en is CampoBusqueda.MATERIA:
         return t.obras.c.id.in_(select(t.materias.c.obra_id).where(_contiene(t.materias.c.materia, texto)))
-    return or_(*(_condicion_texto(texto, c) for c in (CampoBusqueda.TITULO, CampoBusqueda.AUTOR, CampoBusqueda.MATERIA)))
+    return or_(
+        *(_condicion_texto(texto, c) for c in (CampoBusqueda.TITULO, CampoBusqueda.AUTOR, CampoBusqueda.MATERIA))
+    )
 
 
 def _obras_con_copia_libre() -> Select:
@@ -177,8 +179,12 @@ def _obras_con_copia_libre() -> Select:
     prestadas = select(t.prestamos.c.codigo_barras).where(t.prestamos.c.fecha_devolucion.is_(None))
     apartadas = select(t.avisos.c.codigo_barras)
     return select(e.c.obra_id).where(
-        e.c.de_baja.is_(False), e.c.solo_sala.is_(False), e.c.estado_fisico != EstadoFisico.DANADO.name,
-        e.c.codigo_barras.not_in(prestadas), e.c.codigo_barras.not_in(apartadas))
+        e.c.de_baja.is_(False),
+        e.c.solo_sala.is_(False),
+        e.c.estado_fisico != EstadoFisico.DANADO.name,
+        e.c.codigo_barras.not_in(prestadas),
+        e.c.codigo_barras.not_in(apartadas),
+    )
 
 
 # ===================== Obras =====================
@@ -221,12 +227,12 @@ class RepositorioObrasSql(_RepositorioSql):
             return None
         tabla = t.metadata.tables[{"libro": "libros", "revista": "revistas"}.get(comun["tipo"], "audiovisuales")]
         detalle = self._ejecutar(select(tabla).where(tabla.c.obra_id == id_obra)).mappings().one()
-        contribuciones = list(self._ejecutar(
-            select(t.contribuciones).where(t.contribuciones.c.obra_id == id_obra).order_by(t.contribuciones.c.orden)
-        ).mappings())
-        materias = list(self._ejecutar(
-            select(t.materias.c.materia).where(t.materias.c.obra_id == id_obra)
-        ).scalars())
+        contribuciones = list(
+            self._ejecutar(
+                select(t.contribuciones).where(t.contribuciones.c.obra_id == id_obra).order_by(t.contribuciones.c.orden)
+            ).mappings()
+        )
+        materias = list(self._ejecutar(select(t.materias.c.materia).where(t.materias.c.obra_id == id_obra)).scalars())
         obra = tr.obra_desde(comun, detalle, contribuciones, materias)
         return self._uow.registrar(self.TIPO, id_obra, obra, tr.filas_obra(obra))
 
@@ -255,8 +261,9 @@ class RepositorioObrasSql(_RepositorioSql):
     def materias(self) -> tuple[tuple[str, int], ...]:
         """Ver RepositorioObras.materias."""
         self._uow.volcar()
-        consulta = (select(t.materias.c.materia, func.count()).group_by(t.materias.c.materia)
-                    .order_by(t.materias.c.materia))
+        consulta = (
+            select(t.materias.c.materia, func.count()).group_by(t.materias.c.materia).order_by(t.materias.c.materia)
+        )
         return tuple((materia, n) for materia, n in self._ejecutar(consulta))
 
     def contar_filtradas(self, filtro: FiltroObras) -> int:
@@ -320,14 +327,18 @@ class RepositorioEjemplaresSql(_RepositorioSql):
         fila = self._ejecutar(select(t.ejemplares).where(t.ejemplares.c.codigo_barras == codigo)).mappings().first()
         if fila is None:
             return None
-        ejemplar = tr.ejemplar_desde(fila, self._uow.obras.obtener(fila["obra_id"]),
-                                     self._uow.secciones.obtener(fila["seccion_codigo"]))
+        ejemplar = tr.ejemplar_desde(
+            fila, self._uow.obras.obtener(fila["obra_id"]), self._uow.secciones.obtener(fila["seccion_codigo"])
+        )
         return self._uow.registrar(self.TIPO, codigo, ejemplar, tr.fila_ejemplar(ejemplar))
 
     def de_obra(self, id_obra: int) -> tuple[Ejemplar, ...]:
         """Ver RepositorioEjemplares.de_obra."""
-        codigos = self._claves(select(t.ejemplares.c.codigo_barras).where(t.ejemplares.c.obra_id == id_obra)
-                               .order_by(t.ejemplares.c.codigo_barras))
+        codigos = self._claves(
+            select(t.ejemplares.c.codigo_barras)
+            .where(t.ejemplares.c.obra_id == id_obra)
+            .order_by(t.ejemplares.c.codigo_barras)
+        )
         return tuple(self.obtener(c) for c in codigos)
 
     def todos(self) -> tuple[Ejemplar, ...]:
@@ -464,8 +475,9 @@ class RepositorioPrestamosSql(_RepositorioSql):
         if prestamo is not None:
             return prestamo
         fila = self._ejecutar(select(t.prestamos).where(t.prestamos.c.id == id_bd)).mappings().one()
-        prestamo = tr.prestamo_desde(fila, self._uow.ejemplares.obtener(fila["codigo_barras"]),
-                                     self._uow.socios.obtener(fila["socio_id"]))
+        prestamo = tr.prestamo_desde(
+            fila, self._uow.ejemplares.obtener(fila["codigo_barras"]), self._uow.socios.obtener(fila["socio_id"])
+        )
         return self._uow.registrar(self.TIPO, id_bd, prestamo, tr.fila_prestamo(prestamo))
 
     def _abiertos(self, *condiciones: Any) -> tuple[Prestamo, ...]:
@@ -477,8 +489,11 @@ class RepositorioPrestamosSql(_RepositorioSql):
         Returns:
             Los préstamos.
         """
-        ids = self._claves(select(t.prestamos.c.id).where(t.prestamos.c.fecha_devolucion.is_(None), *condiciones)
-                           .order_by(t.prestamos.c.id))
+        ids = self._claves(
+            select(t.prestamos.c.id)
+            .where(t.prestamos.c.fecha_devolucion.is_(None), *condiciones)
+            .order_by(t.prestamos.c.id)
+        )
         return tuple(self._cargar(i) for i in ids)
 
     def activo_de(self, codigo: str) -> Prestamo | None:
@@ -501,7 +516,9 @@ class RepositorioPrestamosSql(_RepositorioSql):
 
     def de_socio(self, id_socio: int) -> tuple[Prestamo, ...]:
         """Ver RepositorioPrestamos.de_socio."""
-        ids = self._claves(select(t.prestamos.c.id).where(t.prestamos.c.socio_id == id_socio).order_by(t.prestamos.c.id))
+        ids = self._claves(
+            select(t.prestamos.c.id).where(t.prestamos.c.socio_id == id_socio).order_by(t.prestamos.c.id)
+        )
         return tuple(self._cargar(i) for i in ids)
 
     def devueltos_desde(self, fecha: date) -> tuple[Prestamo, ...]:
@@ -512,8 +529,9 @@ class RepositorioPrestamosSql(_RepositorioSql):
 
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Prestamo, ...]:
         """Ver RepositorioPrestamos.todos."""
-        return tuple(self._cargar(i) for i in self._pagina(select(t.prestamos.c.id).order_by(t.prestamos.c.id),
-                                                            desde, limite))
+        return tuple(
+            self._cargar(i) for i in self._pagina(select(t.prestamos.c.id).order_by(t.prestamos.c.id), desde, limite)
+        )
 
     def contar(self) -> int:
         """Ver RepositorioPrestamos.contar."""
@@ -534,8 +552,7 @@ class RepositorioEsperasSql(_RepositorioSql):
 
     def en_cola(self, id_obra: int) -> tuple[Socio, ...]:
         """Ver RepositorioEsperas.en_cola."""
-        ids = self._claves(select(t.esperas.c.socio_id).where(t.esperas.c.obra_id == id_obra)
-                           .order_by(t.esperas.c.id))
+        ids = self._claves(select(t.esperas.c.socio_id).where(t.esperas.c.obra_id == id_obra).order_by(t.esperas.c.id))
         return tuple(self._uow.socios.obtener(i) for i in ids)
 
     def poner(self, id_obra: int, socio: Socio) -> int:
@@ -557,8 +574,11 @@ class RepositorioEsperasSql(_RepositorioSql):
 
     def obras_de(self, id_socio: int) -> tuple[int, ...]:
         """Ver RepositorioEsperas.obras_de."""
-        return tuple(self._claves(select(t.esperas.c.obra_id).where(t.esperas.c.socio_id == id_socio)
-                                  .order_by(t.esperas.c.obra_id)))
+        return tuple(
+            self._claves(
+                select(t.esperas.c.obra_id).where(t.esperas.c.socio_id == id_socio).order_by(t.esperas.c.obra_id)
+            )
+        )
 
 
 # ===================== Avisos =====================
@@ -620,8 +640,9 @@ class RepositorioAvisosSql(_RepositorioSql):
         Returns:
             Los avisos.
         """
-        codigos = self._claves(select(t.avisos.c.codigo_barras).where(*condiciones)
-                               .order_by(t.avisos.c.fecha, t.avisos.c.codigo_barras))
+        codigos = self._claves(
+            select(t.avisos.c.codigo_barras).where(*condiciones).order_by(t.avisos.c.fecha, t.avisos.c.codigo_barras)
+        )
         return tuple(self._cargar(c) for c in codigos)
 
     def todos(self) -> tuple[AvisoReserva, ...]:
@@ -724,10 +745,13 @@ class RepositorioFidelidadSql(_RepositorioSql):
         if movimiento is not None:
             return movimiento
         prestamo = None if fila["prestamo_id"] is None else self._uow.prestamos._cargar(fila["prestamo_id"])
-        inscripcion = None if fila["inscripcion_id"] is None else self._uow.actividades.inscripcion(fila["inscripcion_id"])
+        inscripcion = (
+            None if fila["inscripcion_id"] is None else self._uow.actividades.inscripcion(fila["inscripcion_id"])
+        )
         temporada = None if fila["temporada_id"] is None else self._uow.temporadas.obtener(fila["temporada_id"])
-        movimiento = tr.movimiento_desde(fila, self._uow.socios.obtener(fila["socio_id"]), prestamo, inscripcion,
-                                         temporada)
+        movimiento = tr.movimiento_desde(
+            fila, self._uow.socios.obtener(fila["socio_id"]), prestamo, inscripcion, temporada
+        )
         return self._uow.registrar(self.TIPO, fila["id"], movimiento)
 
     def de_socio(self, id_socio: int, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
@@ -788,8 +812,15 @@ class RepositorioActividadesSql(_RepositorioSql):
             consulta = consulta.where(c.inicio < hasta)
         return consulta
 
-    def entre(self, desde: datetime | None = None, hasta: datetime | None = None, *, al_reves: bool = False,
-              saltar: int = 0, limite: int | None = None) -> tuple[Actividad, ...]:
+    def entre(
+        self,
+        desde: datetime | None = None,
+        hasta: datetime | None = None,
+        *,
+        al_reves: bool = False,
+        saltar: int = 0,
+        limite: int | None = None,
+    ) -> tuple[Actividad, ...]:
         """Ver RepositorioActividades.entre."""
         c = t.actividades.c
         orden = (c.inicio.desc(), c.id.desc()) if al_reves else (c.inicio, c.id)
@@ -823,8 +854,9 @@ class RepositorioActividadesSql(_RepositorioSql):
         inscripcion = self._uow.buscar(self.TIPO, ("i", fila["id"]))
         if inscripcion is not None:
             return inscripcion
-        inscripcion = tr.inscripcion_desde(fila, self.obtener(fila["actividad_id"]),
-                                           self._uow.socios.obtener(fila["socio_id"]))
+        inscripcion = tr.inscripcion_desde(
+            fila, self.obtener(fila["actividad_id"]), self._uow.socios.obtener(fila["socio_id"])
+        )
         return self._uow.registrar(self.TIPO, ("i", inscripcion.id), inscripcion, tr.fila_inscripcion(inscripcion))
 
     def _inscripciones(self, *condiciones: Any, orden: tuple[Any, ...] = ()) -> tuple[Inscripcion, ...]:
@@ -876,8 +908,11 @@ class RepositorioActividadesSql(_RepositorioSql):
     def valoracion_de(self, id_inscripcion: int) -> Valoracion | None:
         """Ver RepositorioActividades.valoracion_de."""
         self._uow.volcar()
-        fila = self._ejecutar(select(t.valoraciones).where(t.valoraciones.c.inscripcion_id == id_inscripcion)
-                              ).mappings().first()
+        fila = (
+            self._ejecutar(select(t.valoraciones).where(t.valoraciones.c.inscripcion_id == id_inscripcion))
+            .mappings()
+            .first()
+        )
         return None if fila is None else self._cargar_valoracion(fila)
 
     def valoraciones(self, id_actividad: int | None = None) -> tuple[Valoracion, ...]:
@@ -924,8 +959,9 @@ class RepositorioTemporadasSql(_RepositorioSql):
         """
         for ruta in filas["rutas"]:
             datos = {k: v for k, v in ruta.items() if k != "retos"}
-            id_ruta = self._ejecutar(insert(t.rutas_temporada).values(temporada_id=id_temporada, **datos)
-                                     ).inserted_primary_key[0]
+            id_ruta = self._ejecutar(
+                insert(t.rutas_temporada).values(temporada_id=id_temporada, **datos)
+            ).inserted_primary_key[0]
             self._ejecutar(insert(t.retos), [{"ruta_id": id_ruta, **reto} for reto in ruta["retos"]])
         if filas["premios"]:
             self._ejecutar(insert(t.premios_ruta), [{"temporada_id": id_temporada, **p} for p in filas["premios"]])
@@ -939,15 +975,26 @@ class RepositorioTemporadasSql(_RepositorioSql):
         if fila is None:
             return None
         r, x, p = t.rutas_temporada.c, t.retos.c, t.premios_ruta.c
-        rutas = list(self._ejecutar(select(t.rutas_temporada).where(r.temporada_id == id_temporada)
-                                    .order_by(r.orden)).mappings().all())
+        rutas = list(
+            self._ejecutar(select(t.rutas_temporada).where(r.temporada_id == id_temporada).order_by(r.orden))
+            .mappings()
+            .all()
+        )
         retos: dict[int, list[Any]] = {}
         if rutas:
-            for reto in self._ejecutar(select(t.retos).where(x.ruta_id.in_([f["id"] for f in rutas]))
-                                       .order_by(x.ruta_id, x.orden)).mappings().all():
+            for reto in (
+                self._ejecutar(
+                    select(t.retos).where(x.ruta_id.in_([f["id"] for f in rutas])).order_by(x.ruta_id, x.orden)
+                )
+                .mappings()
+                .all()
+            ):
                 retos.setdefault(reto["ruta_id"], []).append(reto)
-        premios = list(self._ejecutar(select(t.premios_ruta).where(p.temporada_id == id_temporada)
-                                      .order_by(p.retos)).mappings().all())
+        premios = list(
+            self._ejecutar(select(t.premios_ruta).where(p.temporada_id == id_temporada).order_by(p.retos))
+            .mappings()
+            .all()
+        )
         temporada = tr.temporada_desde(fila, rutas, retos, premios)
         return self._uow.registrar(self.TIPO, ("t", temporada.id), temporada, tr.filas_temporada(temporada))
 
@@ -959,16 +1006,19 @@ class RepositorioTemporadasSql(_RepositorioSql):
     def en_curso(self, fecha: date) -> Temporada | None:
         """Ver RepositorioTemporadas.en_curso."""
         c = t.temporadas.c
-        ids = self._claves(select(c.id).where(c.inicio <= fecha, c.fin >= fecha)
-                           .order_by(c.inicio.desc(), c.id.desc()).limit(1))
+        ids = self._claves(
+            select(c.id).where(c.inicio <= fecha, c.fin >= fecha).order_by(c.inicio.desc(), c.id.desc()).limit(1)
+        )
         return self.obtener(ids[0]) if ids else None
 
     def agregar_sello(self, sello: Sello) -> None:
         """Ver RepositorioTemporadas.agregar_sello."""
         clave = ("s", sello.socio.id, sello.temporada.id)
         if self._uow.buscar(self.TIPO, clave) is not None or self._claves(
-                select(t.sellos_temporada.c.fecha).where(t.sellos_temporada.c.socio_id == sello.socio.id,
-                                                         t.sellos_temporada.c.temporada_id == sello.temporada.id)):
+            select(t.sellos_temporada.c.fecha).where(
+                t.sellos_temporada.c.socio_id == sello.socio.id, t.sellos_temporada.c.temporada_id == sello.temporada.id
+            )
+        ):
             raise ValueError("Ese sello ya estaba guardado")
         self._ejecutar(insert(t.sellos_temporada).values(**tr.fila_sello(sello)))
         self._uow.registrar(self.TIPO, clave, sello, nuevo=True)
@@ -978,13 +1028,19 @@ class RepositorioTemporadasSql(_RepositorioSql):
         c = t.sellos_temporada.c
         self._uow.volcar()
         sellos = []
-        for fila in self._ejecutar(select(t.sellos_temporada).where(c.socio_id == id_socio)
-                                   .order_by(c.fecha, c.temporada_id)).mappings().all():
+        for fila in (
+            self._ejecutar(select(t.sellos_temporada).where(c.socio_id == id_socio).order_by(c.fecha, c.temporada_id))
+            .mappings()
+            .all()
+        ):
             clave = ("s", id_socio, fila["temporada_id"])
             sello = self._uow.buscar(self.TIPO, clave)
             if sello is None:
-                sello = self._uow.registrar(self.TIPO, clave, Sello(self._uow.socios.obtener(id_socio),
-                                                                    self.obtener(fila["temporada_id"]), fila["fecha"]))
+                sello = self._uow.registrar(
+                    self.TIPO,
+                    clave,
+                    Sello(self._uow.socios.obtener(id_socio), self.obtener(fila["temporada_id"]), fila["fecha"]),
+                )
             sellos.append(sello)
         return tuple(sellos)
 
@@ -1072,8 +1128,15 @@ class RepositorioCodigosAccesoSql(_RepositorioSql):
     def abiertos_de(self, id_socio: int) -> tuple[CodigoAcceso, ...]:
         """Ver RepositorioCodigosAcceso.abiertos_de."""
         c = t.codigos_acceso.c
-        filas = self._ejecutar(select(t.codigos_acceso).where(
-            c.socio_id == id_socio, c.usado.is_(None), c.anulado.is_(False)).order_by(c.id.desc())).mappings().all()
+        filas = (
+            self._ejecutar(
+                select(t.codigos_acceso)
+                .where(c.socio_id == id_socio, c.usado.is_(None), c.anulado.is_(False))
+                .order_by(c.id.desc())
+            )
+            .mappings()
+            .all()
+        )
         return tuple(self._cargar(fila) for fila in filas)
 
     def _cargar(self, fila: Any) -> CodigoAcceso:
@@ -1117,7 +1180,9 @@ class RepositorioNotificacionesSql(_RepositorioSql):
         notificacion = self._uow.buscar(self.TIPO, id_notificacion)
         if notificacion is not None:
             return notificacion
-        fila = self._ejecutar(select(t.notificaciones).where(t.notificaciones.c.id == id_notificacion)).mappings().first()
+        fila = (
+            self._ejecutar(select(t.notificaciones).where(t.notificaciones.c.id == id_notificacion)).mappings().first()
+        )
         if fila is None:
             return None
         notificacion = tr.notificacion_desde(fila, self._uow.socios.obtener(fila["socio_id"]))
@@ -1126,13 +1191,18 @@ class RepositorioNotificacionesSql(_RepositorioSql):
     def pendientes(self, hasta: datetime, limite: int) -> tuple[Notificacion, ...]:
         """Ver RepositorioNotificaciones.pendientes."""
         c = t.notificaciones.c
-        ids = self._claves(select(c.id).where(c.estado == EstadoAviso.PENDIENTE.name, c.proximo_intento <= hasta)
-                           .order_by(c.proximo_intento, c.id).limit(limite))
+        ids = self._claves(
+            select(c.id)
+            .where(c.estado == EstadoAviso.PENDIENTE.name, c.proximo_intento <= hasta)
+            .order_by(c.proximo_intento, c.id)
+            .limit(limite)
+        )
         return tuple(self.obtener(i) for i in ids)
 
     @staticmethod
-    def _filtro(consulta: Select, estado: EstadoAviso | None, id_socio: int | None,
-                creadas_desde: datetime | None = None) -> Select:
+    def _filtro(
+        consulta: Select, estado: EstadoAviso | None, id_socio: int | None, creadas_desde: datetime | None = None
+    ) -> Select:
         c = t.notificaciones.c
         if estado is not None:
             consulta = consulta.where(c.estado == estado.name)
@@ -1142,14 +1212,16 @@ class RepositorioNotificacionesSql(_RepositorioSql):
             consulta = consulta.where(c.creada >= creadas_desde)
         return consulta
 
-    def listar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
-               desde: int = 0, limite: int | None = None) -> tuple[Notificacion, ...]:
+    def listar(
+        self, estado: EstadoAviso | None = None, id_socio: int | None = None, desde: int = 0, limite: int | None = None
+    ) -> tuple[Notificacion, ...]:
         """Ver RepositorioNotificaciones.listar."""
         consulta = self._filtro(select(t.notificaciones.c.id), estado, id_socio).order_by(t.notificaciones.c.id.desc())
         return tuple(self.obtener(i) for i in self._pagina(consulta, desde, limite))
 
-    def contar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
-               creadas_desde: datetime | None = None) -> int:
+    def contar(
+        self, estado: EstadoAviso | None = None, id_socio: int | None = None, creadas_desde: datetime | None = None
+    ) -> int:
         """Ver RepositorioNotificaciones.contar."""
         return self._contar(self._filtro(select(t.notificaciones.c.id), estado, id_socio, creadas_desde))
 
@@ -1196,8 +1268,11 @@ class RepositorioSuscripcionesPushSql(_RepositorioSql):
     def por_endpoint(self, endpoint: str) -> SuscripcionPush | None:
         """Ver RepositorioSuscripcionesPush.por_endpoint."""
         self._uow.volcar()
-        fila = self._ejecutar(select(t.suscripciones_push).where(
-            t.suscripciones_push.c.endpoint == endpoint)).mappings().first()
+        fila = (
+            self._ejecutar(select(t.suscripciones_push).where(t.suscripciones_push.c.endpoint == endpoint))
+            .mappings()
+            .first()
+        )
         return None if fila is None else self._cargar(fila)
 
     def de_socio(self, id_socio: int) -> tuple[SuscripcionPush, ...]:
@@ -1235,7 +1310,9 @@ class RepositorioConfigAvisosSql(_RepositorioSql):
         guardada = self._uow.buscar(self.TIPO, tipo)
         if guardada is not None:
             return guardada
-        fila = self._ejecutar(select(t.plantillas_aviso).where(t.plantillas_aviso.c.tipo == tipo.name)).mappings().first()
+        fila = (
+            self._ejecutar(select(t.plantillas_aviso).where(t.plantillas_aviso.c.tipo == tipo.name)).mappings().first()
+        )
         if fila is None:
             return PlantillaAviso.por_defecto(tipo)
         plantilla = tr.plantilla_desde(fila)
@@ -1280,7 +1357,7 @@ LOTE = 500  # Filas por sentencia en las operaciones por lotes (IN con muchos va
 
 def _lotes(valores: list[Any]) -> list[list[Any]]:
     """Parte una lista en trozos de LOTE elementos."""
-    return [valores[i:i + LOTE] for i in range(0, len(valores), LOTE)]
+    return [valores[i : i + LOTE] for i in range(0, len(valores), LOTE)]
 
 
 class RepositorioPrivacidadSql(_RepositorioSql):
@@ -1316,12 +1393,17 @@ class RepositorioPrivacidadSql(_RepositorioSql):
         """Ver RepositorioPrivacidad.borrar_rastros."""
         self._uow.volcar()
         id_socio = socio.id
-        for tabla in (t.codigos_acceso, t.cuentas, t.suscripciones_push, t.notificaciones, t.movimientos_puntos,
-                      t.sellos_temporada):
+        for tabla in (
+            t.codigos_acceso,
+            t.cuentas,
+            t.suscripciones_push,
+            t.notificaciones,
+            t.movimientos_puntos,
+            t.sellos_temporada,
+        ):
             self._ejecutar(delete(tabla).where(tabla.c.socio_id == id_socio))
         suyas = select(t.inscripciones.c.id).where(t.inscripciones.c.socio_id == id_socio)
-        self._ejecutar(update(t.valoraciones).where(t.valoraciones.c.inscripcion_id.in_(suyas))
-                       .values(comentario=None))
+        self._ejecutar(update(t.valoraciones).where(t.valoraciones.c.inscripcion_id.in_(suyas)).values(comentario=None))
 
         def de_el(objeto: Any) -> bool:
             return getattr(getattr(objeto, "socio", None), "id", None) == id_socio
@@ -1345,16 +1427,19 @@ class RepositorioPrivacidadSql(_RepositorioSql):
     def anonimizados_desde(self, fecha: date) -> tuple[Socio, ...]:
         """Ver RepositorioPrivacidad.anonimizados_desde."""
         c = t.socios.c
-        return self._socios(c.anonimizado_el >= fecha, c.nombre != NOMBRE_LECTOR,
-                            orden=(c.anonimizado_el.desc(), c.id.desc()))
+        return self._socios(
+            c.anonimizado_el >= fecha, c.nombre != NOMBRE_LECTOR, orden=(c.anonimizado_el.desc(), c.id.desc())
+        )
 
     def desligar_historial(self, devueltos_antes: date, lectores: Mapping[TipoSocio, Socio]) -> int:
         """Ver RepositorioPrivacidad.desligar_historial."""
         self._uow.volcar()
         p, s = t.prestamos.c, t.socios.c
-        filas = self._ejecutar(select(p.id, p.fecha_salida, s.fecha_nacimiento)
-                               .join_from(t.prestamos, t.socios, p.socio_id == s.id)
-                               .where(p.fecha_devolucion < devueltos_antes, s.anonimizado_el.is_(None))).all()
+        filas = self._ejecutar(
+            select(p.id, p.fecha_salida, s.fecha_nacimiento)
+            .join_from(t.prestamos, t.socios, p.socio_id == s.id)
+            .where(p.fecha_devolucion < devueltos_antes, s.anonimizado_el.is_(None))
+        ).all()
         por_tramo: dict[TipoSocio, list[int]] = defaultdict(list)
         for id_prestamo, salida, nacimiento in filas:
             por_tramo[TipoSocio.para_edad(anios_cumplidos(nacimiento, salida))].append(id_prestamo)
@@ -1370,8 +1455,14 @@ class RepositorioPrivacidadSql(_RepositorioSql):
                     cargado.desligar(lector)
                     self._uow.registrar(self._uow.prestamos.TIPO, id_prestamo, cargado, tr.fila_prestamo(cargado))
             movidos.update(ids)
-        self._uow.olvidar_donde("fidelidad", lambda o: isinstance(o, MovimientoPuntos) and o.prestamo is not None
-                                and self._uow.clave_de(self._uow.prestamos.TIPO, o.prestamo) in movidos)
+        self._uow.olvidar_donde(
+            "fidelidad",
+            lambda o: (
+                isinstance(o, MovimientoPuntos)
+                and o.prestamo is not None
+                and self._uow.clave_de(self._uow.prestamos.TIPO, o.prestamo) in movidos
+            ),
+        )
         return len(movidos)
 
     def borrar_codigos(self, antes: datetime) -> int:

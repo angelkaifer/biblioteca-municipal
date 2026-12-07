@@ -132,8 +132,15 @@ class ServicioCuentas:
         self._uow = validar_tipo(uow, UnidadDeTrabajo, "La unidad de trabajo")
         self._cifrador = cifrador
 
-    def _nueva(self, email: str, contrasena: str, rol: Rol, socio: Socio | None, nombre: str | None = None,
-               provisional: bool = False) -> Cuenta:
+    def _nueva(
+        self,
+        email: str,
+        contrasena: str,
+        rol: Rol,
+        socio: Socio | None,
+        nombre: str | None = None,
+        provisional: bool = False,
+    ) -> Cuenta:
         """Valida, comprueba que el email está libre y guarda la cuenta."""
         email = self.email_libre(email)
         contrasena = validar_contrasena(contrasena)
@@ -165,8 +172,15 @@ class ServicioCuentas:
             raise Duplicado(f"Ya hay una cuenta con el email {email}")
         return email
 
-    def crear_personal(self, email: str, contrasena: str, rol: Rol = Rol.BIBLIOTECARIO,
-                       nombre: str | None = None, *, provisional: bool = False) -> Cuenta:
+    def crear_personal(
+        self,
+        email: str,
+        contrasena: str,
+        rol: Rol = Rol.BIBLIOTECARIO,
+        nombre: str | None = None,
+        *,
+        provisional: bool = False,
+    ) -> Cuenta:
         """Crea una cuenta del personal.
 
         Args:
@@ -271,8 +285,9 @@ class ServicioCuentas:
             # Cierra las sesiones: si alguien tenía una robada, deja de valer.
             cuenta.poner_contrasena(self._cifrador.cifrar(nueva))
 
-    def dar_codigo_acceso(self, socio: Socio, por: Cuenta | None = None,
-                          ahora: datetime | None = None) -> tuple[str, CodigoAcceso]:
+    def dar_codigo_acceso(
+        self, socio: Socio, por: Cuenta | None = None, ahora: datetime | None = None
+    ) -> tuple[str, CodigoAcceso]:
         """Crea un código de acceso para un socio y anula los que tuviera sin usar.
 
         Args:
@@ -290,16 +305,18 @@ class ServicioCuentas:
         """
         self._comprobar_socio_activo(socio)
         claro = nuevo_codigo()
-        codigo = CodigoAcceso(socio, self._cifrador.cifrar(normalizar_codigo(claro)), ahora or ahora_utc(),
-                              creado_por=por)
+        codigo = CodigoAcceso(
+            socio, self._cifrador.cifrar(normalizar_codigo(claro)), ahora or ahora_utc(), creado_por=por
+        )
         with self._uow:
             for anterior in self._uow.codigos_acceso.abiertos_de(socio.id):
                 anterior.anular()
             self._uow.codigos_acceso.agregar(codigo)
         return claro, codigo
 
-    def activar_con_codigo(self, numero_carnet: str, codigo: str, contrasena: str, email: str | None = None,
-                           ahora: datetime | None = None) -> Cuenta:
+    def activar_con_codigo(
+        self, numero_carnet: str, codigo: str, contrasena: str, email: str | None = None, ahora: datetime | None = None
+    ) -> Cuenta:
         """Crea la cuenta del socio, o le pone contraseña nueva, con un código de acceso.
 
         Args:
@@ -326,16 +343,23 @@ class ServicioCuentas:
         limpio = normalizar_codigo(codigo)
         vigente = None
         if socio is not None and socio.estado is not EstadoSocio.BAJA and limpio is not None:
-            vigente = next((c for c in self._uow.codigos_acceso.abiertos_de(socio.id)
-                            if c.vigente(ahora) and self._cifrador.verificar(limpio, c.hash_codigo)), None)
+            vigente = next(
+                (
+                    c
+                    for c in self._uow.codigos_acceso.abiertos_de(socio.id)
+                    if c.vigente(ahora) and self._cifrador.verificar(limpio, c.hash_codigo)
+                ),
+                None,
+            )
         if vigente is None:
             # Gasta al menos un hash también cuando el carnet no existe: así el tiempo de
             # respuesta no dice si un número de carnet es de alguien.
             self._cifrador.verificar("codigo-de-relleno", _senuelo(self._cifrador))
             raise ReglaIncumplida(CODIGO_NO_VALIDO)
         cuenta = self._uow.cuentas.de_socio(socio.id)
-        destino = self.email_libre(email or (cuenta.email if cuenta is not None else socio.contacto_avisos().email),
-                                   cuenta)
+        destino = self.email_libre(
+            email or (cuenta.email if cuenta is not None else socio.contacto_avisos().email), cuenta
+        )
         with self._uow:
             vigente.usar(ahora)
             if cuenta is None:
