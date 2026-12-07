@@ -10,7 +10,7 @@ import fabricas as f
 from apoyo import problema
 from biblioteca.aplicacion.importacion import FichaImportada, FuenteNoDisponible
 from biblioteca.dominio.obras import RolAutoria
-from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
+from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, aplicar_migraciones, crear_motor
 
 MUESTRA = Path(__file__).parent.parent / "datos" / "importacion" / "muestra.xml"
 URL = "/api/v1/catalogo/isbn"
@@ -83,10 +83,8 @@ def test_fuentes_configurables(monkeypatch):
 @pytest.fixture
 def base(tmp_path):
     """Base con las migraciones aplicadas y la sección N."""
-    from main import preparar_base_de_datos
-
     url = f.url_vacia(tmp_path)
-    preparar_base_de_datos(url)
+    aplicar_migraciones(url)
     motor = crear_motor(url)
     uow = UnidadDeTrabajoSql(motor)
     try:

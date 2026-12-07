@@ -2,13 +2,11 @@
 
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
-from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import insert, inspect, select, text
 from sqlalchemy.exc import IntegrityError
@@ -23,24 +21,16 @@ from biblioteca.dominio.temporadas import Reto, Ruta, Sello, Temporada, TipoReto
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
 from biblioteca.infraestructura.sql import tablas as t
 from biblioteca.infraestructura.sql import traductores as tr
+from biblioteca.infraestructura.sql.migraciones import configuracion_alembic
 
-RAIZ = Path(__file__).resolve().parent.parent
 MADRID = ZoneInfo("Europe/Madrid")
-
-
-def _alembic(url: str) -> Config:
-    """Configuración de Alembic apuntando a una base de datos de prueba."""
-    config = Config(str(RAIZ / "alembic.ini"))
-    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))  # El .ini interpreta % (interpolación).
-    config.attributes["configurar_logs"] = False
-    return config
 
 
 @pytest.fixture
 def url(tmp_path):
     """Base vacía (SQLite o Postgres, según --almacen) con el esquema creado por la migración."""
     url = f.url_vacia(tmp_path)
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")
     return url
 
 
@@ -54,7 +44,7 @@ def test_la_migracion_crea_exactamente_el_esquema_de_tablas_py(url):
 
 
 def test_la_migracion_se_puede_deshacer(url):
-    command.downgrade(_alembic(url), "base")
+    command.downgrade(configuracion_alembic(url), "base")
     motor = crear_motor(url)
     assert set(inspect(motor).get_table_names()) == {"alembic_version"}
     motor.dispose()
@@ -87,7 +77,7 @@ def _fila_socio_antigua(socio):
 
 def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_deshacer(tmp_path):
     url = f.url_vacia(tmp_path)
-    command.upgrade(_alembic(url), "0002")
+    command.upgrade(configuracion_alembic(url), "0002")
     # Datos como los guardaba la versión anterior: ubicación en texto libre. Las demás tablas no
     # cambian en 0003, así que sus filas se escriben con los traductores de hoy (sin las
     # columnas que llegaron después).
@@ -110,7 +100,7 @@ def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_desha
                        "renovado) VALUES ('QJ-1', 1, '2026-01-01', 21, '2026-01-22', false)"))
     motor.dispose()
 
-    command.upgrade(_alembic(url), "head")  # La copia prestada no impide recrear la tabla.
+    command.upgrade(configuracion_alembic(url), "head")  # La copia prestada no impide recrear la tabla.
     bib = _abrir(url)
     assert [(s.codigo, s.nombre, s.planta) for s in bib.secciones()] == [
         ("DVD", "DVD", "Sin indicar"), ("N", "N", "Sin indicar"), ("SIN", "Sin sección (revisar)", "Sin indicar")]
@@ -120,7 +110,7 @@ def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_desha
     assert bib.prestamo_activo(bib.obtener_ejemplar("QJ-1")).socio.nombre == "Ana"
     bib._uow.cerrar()
 
-    command.downgrade(_alembic(url), "0002")
+    command.downgrade(configuracion_alembic(url), "0002")
     motor = crear_motor(url)
     with motor.connect() as c:
         filas = dict(c.exec_driver_sql("SELECT codigo_barras, ubicacion FROM ejemplares").fetchall())
@@ -132,7 +122,7 @@ def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_desha
 
 def test_la_migracion_0007_conserva_los_avisos_y_borra_los_de_prestamo_automatico(tmp_path):
     url = f.url_vacia(tmp_path)
-    command.upgrade(_alembic(url), "0006")
+    command.upgrade(configuracion_alembic(url), "0006")
     bib = _abrir(url)  # Datos de hoy que no tocan las tablas que cambian.
     f.preparar_secciones(bib)
     quijote = f.libro(isbn=f.ISBN_QUIJOTE)
@@ -149,7 +139,7 @@ def test_la_migracion_0007_conserva_los_avisos_y_borra_los_de_prestamo_automatic
                           "'DESCARTADA', 1, '2026-01-05 10:00:00+00')")
     motor.dispose()
 
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")
     bib = _abrir(url)
     (aviso,) = bib.avisos
     assert (aviso.fecha, aviso.fecha_limite, aviso.aceptado) == (date(2026, 1, 5), date(2026, 1, 8), False)
@@ -161,7 +151,7 @@ def test_la_migracion_0007_conserva_los_avisos_y_borra_los_de_prestamo_automatic
         assert c.exec_driver_sql("SELECT count(*) FROM notificaciones").scalar() == 0
     motor.dispose()
 
-    command.downgrade(_alembic(url), "0006")
+    command.downgrade(configuracion_alembic(url), "0006")
     motor = crear_motor(url)
     with motor.connect() as c:
         fila = c.exec_driver_sql("SELECT codigo_barras, motivo FROM avisos").one()
@@ -173,7 +163,7 @@ def test_la_migracion_0007_conserva_los_avisos_y_borra_los_de_prestamo_automatic
 
 def test_la_migracion_0008_cuenta_el_historico_y_las_renovaciones(tmp_path):
     url = f.url_vacia(tmp_path)
-    command.upgrade(_alembic(url), "0007")
+    command.upgrade(configuracion_alembic(url), "0007")
     bib = _abrir(url)  # Datos de hoy que no tocan las tablas que cambian.
     f.preparar_secciones(bib)
     quijote = f.libro(isbn=f.ISBN_QUIJOTE)
@@ -193,7 +183,7 @@ def test_la_migracion_0008_cuenta_el_historico_y_las_renovaciones(tmp_path):
                           "('QJ-2', 1, '2026-11-20', 21, '2026-12-11', false, true, NULL, NULL, NULL)")
     motor.dispose()
 
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")
     bib = _abrir(url)
     ana = bib.socios[0]
     assert [(m.fecha, m.motivo.name, m.puntos) for m in bib.movimientos_de(ana)] == [
@@ -205,7 +195,7 @@ def test_la_migracion_0008_cuenta_el_historico_y_las_renovaciones(tmp_path):
     assert bib.condiciones(ana, date(2026, 12, 6)).limite_prestamos == 6
     bib._uow.cerrar()
 
-    command.downgrade(_alembic(url), "0007")
+    command.downgrade(configuracion_alembic(url), "0007")
     motor = crear_motor(url)
     with motor.connect() as c:
         renovados = [bool(r) for r in c.exec_driver_sql("SELECT renovado FROM prestamos ORDER BY id").scalars()]
@@ -293,13 +283,13 @@ def test_las_actividades_sobreviven_al_cerrar_y_abrir(url):
 
 def test_la_migracion_0009_se_deshace_conservando_los_puntos_de_prestamos(url):
     _con_actividad(url)
-    command.downgrade(_alembic(url), "0008")
+    command.downgrade(configuracion_alembic(url), "0008")
     motor = crear_motor(url)
     with motor.connect() as conexion:
         assert conexion.execute(text("SELECT motivo, puntos FROM movimientos_puntos")).all() == [("DEVOLUCION", 10)]
         assert "actividades" not in inspect(conexion).get_table_names()
     motor.dispose()
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")
 
 
 # ===================== Persistencia =====================
@@ -398,26 +388,26 @@ def test_la_migracion_0010_se_deshace_conservando_el_resto_de_puntos(url):
                                                     temporada=temporada, casilla=1))
         bib._uow.temporadas.agregar_sello(Sello(ana, temporada, date(2026, 12, 11)))
     bib._uow.cerrar()
-    command.downgrade(_alembic(url), "0009")
+    command.downgrade(configuracion_alembic(url), "0009")
     motor = crear_motor(url)
     with motor.connect() as conexion:
         motivos = conexion.execute(text("SELECT motivo FROM movimientos_puntos ORDER BY id")).scalars().all()
         assert motivos == ["DEVOLUCION", "ASISTENCIA", "VALORACION"]
         assert "temporadas" not in inspect(conexion).get_table_names()
     motor.dispose()
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")
 
 
 def test_la_migracion_0011_fecha_las_bajas_y_no_se_deshace_con_anonimizados(tmp_path):
     url = f.url_vacia(tmp_path)
-    command.upgrade(_alembic(url), "0010")
+    command.upgrade(configuracion_alembic(url), "0010")
     _registrar_socio_antes_de_0011(url, f.socio("Ana"))
     motor = crear_motor(url)
     with motor.begin() as c:  # Ana, de baja antes de que existiera baja_el.
         c.execute(text("UPDATE socios SET estado = 'BAJA'"))
     motor.dispose()
 
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")
     bib = _abrir(url)
     (ana,) = bib.socios
     assert ana.estado.name == "BAJA" and ana.baja_el is not None  # El día de la migración.
@@ -425,7 +415,7 @@ def test_la_migracion_0011_fecha_las_bajas_y_no_se_deshace_con_anonimizados(tmp_
         ana.anonimizar()
     bib._uow.cerrar()
     with pytest.raises(RuntimeError, match="anonimizados"):
-        command.downgrade(_alembic(url), "0010")
+        command.downgrade(configuracion_alembic(url), "0010")
 
     motor = crear_motor(url)
     with motor.begin() as c:  # Un socio anonimizado no puede recuperar datos a medias.
@@ -436,14 +426,14 @@ def test_la_migracion_0011_fecha_las_bajas_y_no_se_deshace_con_anonimizados(tmp_
 
 def test_la_migracion_0012_hace_administradores_a_los_bibliotecarios_que_habia(tmp_path):
     url = f.url_vacia(tmp_path)
-    command.upgrade(_alembic(url), "0011")
+    command.upgrade(configuracion_alembic(url), "0011")
     motor = crear_motor(url)
     with motor.begin() as c:  # Una cuenta del personal como se guardaba antes (sin nombre ni rol de administrador).
         c.execute(text("INSERT INTO cuentas (email, hash_contrasena, rol, activa, version_sesion) "
                        "VALUES ('marta.gil@biblioteca.es', 'hash', 'BIBLIOTECARIO', true, 1)"))
     motor.dispose()
 
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")
     uow = UnidadDeTrabajoSql(crear_motor(url))
     (marta,) = uow.cuentas.del_personal()
     assert (marta.nombre, marta.rol.name, marta.debe_cambiar_contrasena) == ("marta.gil", "ADMINISTRADOR", False)
@@ -456,24 +446,24 @@ def test_la_migracion_0012_hace_administradores_a_los_bibliotecarios_que_habia(t
             c.execute(text("UPDATE cuentas SET nombre = NULL"))
     motor.dispose()
 
-    command.downgrade(_alembic(url), "0011")
+    command.downgrade(configuracion_alembic(url), "0011")
     motor = crear_motor(url)
     with motor.connect() as c:
         assert c.execute(text("SELECT rol FROM cuentas")).scalar_one() == "BIBLIOTECARIO"
         assert "nombre" not in {col["name"] for col in inspect(c).get_columns("cuentas")}
     motor.dispose()
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")
 
 
 def test_la_migracion_0013_crea_el_registro_y_su_plazo(tmp_path):
     url = f.url_vacia(tmp_path)
-    command.upgrade(_alembic(url), "0012")
+    command.upgrade(configuracion_alembic(url), "0012")
     motor = crear_motor(url)
     with motor.begin() as c:  # Ajustes de privacidad guardados antes de que existiera el plazo del registro.
         c.execute(text("INSERT INTO ajustes_privacidad (id, meses_anonimizar_baja, meses_historial) VALUES (1, 12, 36)"))
     motor.dispose()
 
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")
     uow = UnidadDeTrabajoSql(crear_motor(url))
     assert uow.privacidad.ajustes().meses_auditoria == 24
     uow.cerrar()
@@ -485,8 +475,8 @@ def test_la_migracion_0013_crea_el_registro_y_su_plazo(tmp_path):
                            "VALUES (CURRENT_TIMESTAMP, 'POST', '/api/v1/socios', '', 201, 1)"))
     motor.dispose()
 
-    command.downgrade(_alembic(url), "0012")
+    command.downgrade(configuracion_alembic(url), "0012")
     motor = crear_motor(url)
     assert "auditoria" not in inspect(motor).get_table_names()
     motor.dispose()
-    command.upgrade(_alembic(url), "head")
+    command.upgrade(configuracion_alembic(url), "head")

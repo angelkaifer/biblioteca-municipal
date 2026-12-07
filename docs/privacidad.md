@@ -10,7 +10,7 @@ biblioteca. Antes de usarlo con socios reales, el responsable debe:
 3. Revisar el **texto informativo** (art. 13 RGPD) que ve el socio y entregarlo en la inscripción
    (*Privacidad → Imprimir hoja informativa*). El que trae el programa es un punto de partida, no un texto legal.
 4. Fijar los **plazos de conservación** de acuerdo con su normativa de archivos y su DPD.
-5. Proteger el servidor: HTTPS, copias de seguridad cifradas y acceso solo del personal (ver README).
+5. Proteger el servidor: HTTPS, copias de seguridad cifradas y acceso solo del personal (ver [despliegue.md](despliegue.md)).
 
 ## Qué hace el programa
 

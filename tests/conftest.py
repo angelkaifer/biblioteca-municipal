@@ -1,4 +1,4 @@
-"""Permite importar el paquete biblioteca y main.py, y define el escenario común de pruebas."""
+"""Permite importar el paquete biblioteca y las fábricas, y define el escenario común de pruebas."""
 
 import sys
 from pathlib import Path
