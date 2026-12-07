@@ -48,10 +48,22 @@ class NotificacionSalida(Esquema):
         Returns:
             El esquema.
         """
-        return cls(id=n.id, socio_id=n.socio.id, socio_nombre=n.socio.nombre_completo, tipo=n.tipo.name,
-                   tipo_etiqueta=n.tipo.etiqueta, canal=n.canal.name, titulo=n.datos.get("titulo"), destino=n.destino,
-                   estado=n.estado.name, creada=n.creada, intentos=n.intentos, proximo_intento=n.proximo_intento,
-                   enviada=n.enviada, ultimo_error=n.ultimo_error)
+        return cls(
+            id=n.id,
+            socio_id=n.socio.id,
+            socio_nombre=n.socio.nombre_completo,
+            tipo=n.tipo.name,
+            tipo_etiqueta=n.tipo.etiqueta,
+            canal=n.canal.name,
+            titulo=n.datos.get("titulo"),
+            destino=n.destino,
+            estado=n.estado.name,
+            creada=n.creada,
+            intentos=n.intentos,
+            proximo_intento=n.proximo_intento,
+            enviada=n.enviada,
+            ultimo_error=n.ultimo_error,
+        )
 
 
 class ResumenSalida(Esquema):
@@ -66,8 +78,13 @@ class ResumenSalida(Esquema):
     @classmethod
     def desde(cls, r: Resumen) -> ResumenSalida:
         """Convierte el resumen de la aplicación."""
-        return cls(activo=r.activo, canales=[c.name for c in r.canales], pendientes=r.pendientes,
-                   fallidas=r.fallidas, enviadas_semana=r.enviadas_semana)
+        return cls(
+            activo=r.activo,
+            canales=[c.name for c in r.canales],
+            pendientes=r.pendientes,
+            fallidas=r.fallidas,
+            enviadas_semana=r.enviadas_semana,
+        )
 
 
 class AjustesAvisosSalida(Esquema):
@@ -86,10 +103,17 @@ class AjustesAvisosSalida(Esquema):
     @classmethod
     def desde(cls, a: AjustesAvisos) -> AjustesAvisosSalida:
         """Convierte los ajustes."""
-        return cls(activo=a.activo, activo_desde=a.activo_desde, hora_envio=a.hora_envio,
-                   dias_antes_vencimiento=a.dias_antes_vencimiento, dias_entre_retrasos=a.dias_entre_retrasos,
-                   max_avisos_retraso=a.max_avisos_retraso, avisar_recoger=a.avisar_recoger, pie=a.pie,
-                   meses_conservar=a.meses_conservar)
+        return cls(
+            activo=a.activo,
+            activo_desde=a.activo_desde,
+            hora_envio=a.hora_envio,
+            dias_antes_vencimiento=a.dias_antes_vencimiento,
+            dias_entre_retrasos=a.dias_entre_retrasos,
+            max_avisos_retraso=a.max_avisos_retraso,
+            avisar_recoger=a.avisar_recoger,
+            pie=a.pie,
+            meses_conservar=a.meses_conservar,
+        )
 
 
 class AjustesAvisosCambio(Esquema):
@@ -121,9 +145,17 @@ class PlantillaSalida(Esquema):
     @classmethod
     def desde(cls, p: PlantillaAviso, personalizada: bool) -> PlantillaSalida:
         """Convierte una plantilla."""
-        return cls(tipo=p.tipo.name, etiqueta=p.tipo.etiqueta, desactivable=p.tipo.desactivable,
-                   huecos=list(p.tipo.huecos), asunto=p.asunto, cuerpo=p.cuerpo, texto_push=p.texto_push,
-                   activa=p.activa, personalizada=personalizada)
+        return cls(
+            tipo=p.tipo.name,
+            etiqueta=p.tipo.etiqueta,
+            desactivable=p.tipo.desactivable,
+            huecos=list(p.tipo.huecos),
+            asunto=p.asunto,
+            cuerpo=p.cuerpo,
+            texto_push=p.texto_push,
+            activa=p.activa,
+            personalizada=personalizada,
+        )
 
 
 class PlantillaCambio(Esquema):

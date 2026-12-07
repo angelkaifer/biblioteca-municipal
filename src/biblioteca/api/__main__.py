@@ -61,8 +61,14 @@ def _con_uow(url: str | None, trabajo: Callable[[UnidadDeTrabajoSql], T]) -> T:
         motor.dispose()
 
 
-def crear_personal(email: str, url: str | None = None, *, nombre: str | None = None,
-                   rol: Rol = Rol.ADMINISTRADOR, pedir: Callable[[str], str] = getpass.getpass) -> int:
+def crear_personal(
+    email: str,
+    url: str | None = None,
+    *,
+    nombre: str | None = None,
+    rol: Rol = Rol.ADMINISTRADOR,
+    pedir: Callable[[str], str] = getpass.getpass,
+) -> int:
     """Crea una cuenta del personal pidiendo la contraseña dos veces.
 
     Args:
@@ -83,8 +89,9 @@ def crear_personal(email: str, url: str | None = None, *, nombre: str | None = N
     if pedir("Repite la contraseña: ") != contrasena:
         raise SystemExit("Las contraseñas no coinciden")
     try:
-        cuenta = _con_uow(url, lambda uow: ServicioCuentas(uow, CifradorArgon2()).crear_personal(
-            email, contrasena, rol, nombre))
+        cuenta = _con_uow(
+            url, lambda uow: ServicioCuentas(uow, CifradorArgon2()).crear_personal(email, contrasena, rol, nombre)
+        )
     except (TypeError, ValueError, Duplicado) as error:
         raise SystemExit(str(error)) from error
     return cuenta.id
@@ -103,6 +110,7 @@ def restablecer_contrasena(email: str, url: str | None = None) -> str:
     Raises:
         SystemExit: Si no hay una cuenta del personal activa con ese email.
     """
+
     def trabajo(uow: UnidadDeTrabajoSql) -> str:
         cuenta = uow.cuentas.por_email(email.strip().lower())
         if cuenta is None or not cuenta.es_personal:
@@ -129,15 +137,28 @@ def sembrar_demo(url: str | None = None) -> ResumenDemo:
     """
     ajustes = AjustesBase()
     try:
-        return _con_uow(url, lambda uow: sembrar(Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow),
-                                                 actividades=ServicioActividades(uow),
-                                                 temporadas=ServicioTemporadas(uow)))
+        return _con_uow(
+            url,
+            lambda uow: sembrar(
+                Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow),
+                actividades=ServicioActividades(uow),
+                temporadas=ServicioTemporadas(uow),
+            ),
+        )
     except ReglaIncumplida as error:
         raise SystemExit(str(error)) from error
 
 
-def importar(fichero: Path, perfil: Path | None = None, *, formato: str = "auto", aplicar: bool = False,
-             lote: int = 200, prefijo: str = "", url: str | None = None) -> InformeImportacion:
+def importar(
+    fichero: Path,
+    perfil: Path | None = None,
+    *,
+    formato: str = "auto",
+    aplicar: bool = False,
+    lote: int = 200,
+    prefijo: str = "",
+    url: str | None = None,
+) -> InformeImportacion:
     """Importa (o simula importar) un fichero MARC en el catálogo de la base de datos de la API.
 
     Args:
@@ -165,8 +186,9 @@ def importar(fichero: Path, perfil: Path | None = None, *, formato: str = "auto"
 
     def trabajo(uow: UnidadDeTrabajoSql) -> InformeImportacion:
         servicio = ServicioImportacion(uow, Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow))
-        return servicio.importar(fichas_de_fichero(fichero, datos_perfil, formato, prefijo), datos_perfil,
-                                 aplicar=aplicar, lote=lote)
+        return servicio.importar(
+            fichas_de_fichero(fichero, datos_perfil, formato, prefijo), datos_perfil, aplicar=aplicar, lote=lote
+        )
 
     try:
         return _con_uow(url, trabajo)
@@ -202,8 +224,9 @@ def main(argumentos: Sequence[str] | None = None) -> None:
     crear.add_argument("--email", required=True)
     crear.add_argument("--nombre", help="Nombre de la persona (por defecto, lo que va antes de la @)")
     crear.add_argument("--rol", choices=("administrador", "bibliotecario"), default="administrador")
-    restablecer = ordenes.add_parser("restablecer-contrasena",
-                                     help="Contraseña provisional para una cuenta del personal")
+    restablecer = ordenes.add_parser(
+        "restablecer-contrasena", help="Contraseña provisional para una cuenta del personal"
+    )
     restablecer.add_argument("--email", required=True)
     ordenes.add_parser("sembrar-demo", help="Carga obras, socios y movimientos de ejemplo en una base vacía")
     imp = ordenes.add_parser("importar", help="Importa un catálogo MARC (simula salvo con --aplicar)")
@@ -223,11 +246,20 @@ def main(argumentos: Sequence[str] | None = None) -> None:
         print(f"Contraseña provisional (cámbiala al entrar): {provisional}")
     elif datos.orden == "sembrar-demo":
         r = sembrar_demo()
-        print(f"Datos de ejemplo cargados: {r.secciones} secciones, {r.obras} obras, {r.ejemplares} copias, {r.socios} socios, "
-              f"{r.prestamos_abiertos} préstamos abiertos, {r.avisos} aviso(s), {r.actividades} actividades y {r.temporadas} temporada", file=sys.stderr)
+        print(
+            f"Datos de ejemplo cargados: {r.secciones} secciones, {r.obras} obras, {r.ejemplares} copias, {r.socios} socios, "
+            f"{r.prestamos_abiertos} préstamos abiertos, {r.avisos} aviso(s), {r.actividades} actividades y {r.temporadas} temporada",
+            file=sys.stderr,
+        )
     elif datos.orden == "importar":
-        informe = importar(datos.fichero, datos.perfil, formato=datos.formato, aplicar=datos.aplicar,
-                           lote=datos.lote, prefijo=datos.prefijo)
+        informe = importar(
+            datos.fichero,
+            datos.perfil,
+            formato=datos.formato,
+            aplicar=datos.aplicar,
+            lote=datos.lote,
+            prefijo=datos.prefijo,
+        )
         print(informe.texto())
         if datos.rechazos:
             guardar_rechazos(informe, datos.rechazos)

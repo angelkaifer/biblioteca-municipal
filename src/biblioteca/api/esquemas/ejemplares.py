@@ -93,8 +93,13 @@ class EjemplarSalida(EjemplarPublico):
     aviso: AvisoSalida | None = Field(None, description="Aviso pendiente, si está apartada")
 
     @classmethod
-    def desde(cls, ejemplar: Ejemplar, situacion: SituacionEjemplar, prestamo: Prestamo | None = None,
-              aviso: AvisoSalida | None = None) -> EjemplarSalida:
+    def desde(
+        cls,
+        ejemplar: Ejemplar,
+        situacion: SituacionEjemplar,
+        prestamo: Prestamo | None = None,
+        aviso: AvisoSalida | None = None,
+    ) -> EjemplarSalida:
         """Construye la ficha completa de una copia.
 
         Args:
@@ -106,15 +111,27 @@ class EjemplarSalida(EjemplarPublico):
         Returns:
             El esquema.
         """
-        return cls(**_publicos(ejemplar, situacion), titulo=ejemplar.obra.titulo,
-                   estado_fisico=ejemplar.estado_fisico.name, valor_reposicion=ejemplar.valor_reposicion,
-                   fecha_alta=ejemplar.fecha_alta, de_baja=ejemplar.de_baja,
-                   prestamo=None if prestamo is None else PrestadoSalida.desde(prestamo),
-                   aviso=aviso)
+        return cls(
+            **_publicos(ejemplar, situacion),
+            titulo=ejemplar.obra.titulo,
+            estado_fisico=ejemplar.estado_fisico.name,
+            valor_reposicion=ejemplar.valor_reposicion,
+            fecha_alta=ejemplar.fecha_alta,
+            de_baja=ejemplar.de_baja,
+            prestamo=None if prestamo is None else PrestadoSalida.desde(prestamo),
+            aviso=aviso,
+        )
 
 
 def _publicos(ejemplar: Ejemplar, situacion: SituacionEjemplar) -> dict[str, Any]:
     """Campos comunes a la vista pública y a la ficha completa."""
-    return {"codigo_barras": ejemplar.codigo_barras, "obra_id": ejemplar.obra.id, "ubicacion": ejemplar.ubicacion,
-            "seccion": SeccionResumen.desde(ejemplar.seccion), "signatura": ejemplar.signatura,
-            "solo_sala": ejemplar.solo_sala, "situacion": situacion.name, "situacion_texto": situacion.value}
+    return {
+        "codigo_barras": ejemplar.codigo_barras,
+        "obra_id": ejemplar.obra.id,
+        "ubicacion": ejemplar.ubicacion,
+        "seccion": SeccionResumen.desde(ejemplar.seccion),
+        "signatura": ejemplar.signatura,
+        "solo_sala": ejemplar.solo_sala,
+        "situacion": situacion.name,
+        "situacion_texto": situacion.value,
+    }

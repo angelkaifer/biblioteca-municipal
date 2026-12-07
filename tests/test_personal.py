@@ -72,7 +72,11 @@ def test_alta_con_contrasena_provisional_que_hay_que_cambiar(personal):
     provisional, eva = personal.dar_de_alta(personal.rosa, "Eva Sanz", "Eva@Biblioteca.es")
 
     assert (eva.nombre, eva.email, eva.rol, eva.debe_cambiar_contrasena) == (
-        "Eva Sanz", "eva@biblioteca.es", Rol.BIBLIOTECARIO, True)
+        "Eva Sanz",
+        "eva@biblioteca.es",
+        Rol.BIBLIOTECARIO,
+        True,
+    )
     assert personal.cuentas.autenticar("eva@biblioteca.es", provisional) is eva
     personal.cuentas.cambiar_contrasena(eva, provisional, "la de eva 2026")
     assert not eva.debe_cambiar_contrasena
@@ -94,8 +98,9 @@ def test_alta_con_email_repetido_o_rol_de_socio(personal):
 
 
 def test_cambiar_nombre_email_y_rol(personal):
-    luis = personal.cambiar(personal.rosa, personal.luis.id, nombre="Luis Mora", email="lmora@biblioteca.es",
-                            rol=Rol.ADMINISTRADOR)
+    luis = personal.cambiar(
+        personal.rosa, personal.luis.id, nombre="Luis Mora", email="lmora@biblioteca.es", rol=Rol.ADMINISTRADOR
+    )
     assert (luis.nombre, luis.email, luis.rol) == ("Luis Mora", "lmora@biblioteca.es", Rol.ADMINISTRADOR)
     # Su propio email no cuenta como repetido; el de otro, sí.
     personal.cambiar(personal.rosa, luis.id, email="lmora@biblioteca.es")

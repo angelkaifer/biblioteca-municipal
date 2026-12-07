@@ -24,18 +24,26 @@ def ficha_ejemplar(biblioteca: Biblioteca, ejemplar: Ejemplar) -> EjemplarSalida
     Returns:
         El esquema de salida.
     """
-    aviso = salida_aviso(biblioteca, biblioteca.aviso_de_ejemplar(ejemplar)) if biblioteca.esta_apartado(ejemplar) else None
+    aviso = (
+        salida_aviso(biblioteca, biblioteca.aviso_de_ejemplar(ejemplar)) if biblioteca.esta_apartado(ejemplar) else None
+    )
     return EjemplarSalida.desde(ejemplar, biblioteca.situacion(ejemplar), biblioteca.prestamo_activo(ejemplar), aviso)
 
 
-@router.post("", response_model=EjemplarSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 404, 409, 422))
+@router.post(
+    "", response_model=EjemplarSalida, status_code=status.HTTP_201_CREATED, responses=errores(401, 403, 404, 409, 422)
+)
 def dar_de_alta(datos: EjemplarCrear, biblioteca: Bib, _: Bibliotecario) -> EjemplarSalida:
     """Dar de alta una copia. Si su obra tiene lista de espera, pasa al primero de la cola."""
-    ejemplar = Ejemplar(datos.codigo_barras, biblioteca.obtener_obra(datos.obra_id),
-                        biblioteca.obtener_seccion(datos.seccion), datos.signatura,
-                        estado_fisico=EstadoFisico[datos.estado_fisico], solo_sala=datos.solo_sala,
-                        valor_reposicion=datos.valor_reposicion)
+    ejemplar = Ejemplar(
+        datos.codigo_barras,
+        biblioteca.obtener_obra(datos.obra_id),
+        biblioteca.obtener_seccion(datos.seccion),
+        datos.signatura,
+        estado_fisico=EstadoFisico[datos.estado_fisico],
+        solo_sala=datos.solo_sala,
+        valor_reposicion=datos.valor_reposicion,
+    )
     biblioteca.agregar_ejemplar(ejemplar)
     return ficha_ejemplar(biblioteca, ejemplar)
 

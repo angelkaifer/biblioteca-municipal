@@ -136,8 +136,9 @@ class ServicioPrivacidad:
         historial = cambios.get("meses_historial")
         meses_uso = self._uow.fidelidad.ajustes().meses_uso
         if isinstance(historial, int) and historial < meses_uso:
-            raise ReglaIncumplida(f"El plan de fidelidad cuenta {meses_uso} meses de uso: el historial no puede "
-                                  "conservarse menos")
+            raise ReglaIncumplida(
+                f"El plan de fidelidad cuenta {meses_uso} meses de uso: el historial no puede conservarse menos"
+            )
         with self._uow:
             ajustes = self._uow.privacidad.ajustes()
             ajustes.editar(**cambios)
@@ -189,27 +190,54 @@ class ServicioPrivacidad:
             "biblioteca": self._biblioteca.nombre,
             "socio": self._datos_socio(socio),
             "cuenta": None if cuenta is None else {"email": cuenta.email, "activa": cuenta.activa},
-            "prestamos": [{
-                "titulo": p.obra.titulo, "copia": p.ejemplar.codigo_barras, "salida": _fecha(p.fecha_salida),
-                "fecha_limite": _fecha(p.fecha_limite), "devolucion": _fecha(p.fecha_devolucion),
-                "renovaciones": p.renovaciones, "cargo": None if p.multa is None else str(p.multa),
-            } for p in uow.prestamos.de_socio(id_socio)],
-            "pagos": [{"fecha": _fecha(p.fecha), "importe": str(p.importe), "concepto": p.concepto}
-                      for p in uow.pagos.de_socio(id_socio)],
+            "prestamos": [
+                {
+                    "titulo": p.obra.titulo,
+                    "copia": p.ejemplar.codigo_barras,
+                    "salida": _fecha(p.fecha_salida),
+                    "fecha_limite": _fecha(p.fecha_limite),
+                    "devolucion": _fecha(p.fecha_devolucion),
+                    "renovaciones": p.renovaciones,
+                    "cargo": None if p.multa is None else str(p.multa),
+                }
+                for p in uow.prestamos.de_socio(id_socio)
+            ],
+            "pagos": [
+                {"fecha": _fecha(p.fecha), "importe": str(p.importe), "concepto": p.concepto}
+                for p in uow.pagos.de_socio(id_socio)
+            ],
             "listas_de_espera": [uow.obras.obtener(i).titulo for i in uow.esperas.obras_de(id_socio)],
-            "copias_apartadas": [{"titulo": a.ejemplar.obra.titulo, "desde": _fecha(a.fecha),
-                                  "hasta": _fecha(a.fecha_limite), "aceptada": a.aceptado}
-                                 for a in uow.avisos.de_socio(id_socio)],
+            "copias_apartadas": [
+                {
+                    "titulo": a.ejemplar.obra.titulo,
+                    "desde": _fecha(a.fecha),
+                    "hasta": _fecha(a.fecha_limite),
+                    "aceptada": a.aceptado,
+                }
+                for a in uow.avisos.de_socio(id_socio)
+            ],
             "actividades": [self._datos_inscripcion(i) for i in inscripciones],
-            "puntos": [{"fecha": _fecha(m.fecha), "puntos": m.puntos, "detalle": m.detalle}
-                       for m in uow.fidelidad.de_socio(id_socio)],
-            "sellos": [{"temporada": s.temporada.nombre, "fecha": _fecha(s.fecha)}
-                       for s in uow.temporadas.sellos_de(id_socio)],
-            "avisos": [{"tipo": n.tipo.etiqueta, "canal": n.canal.value, "destino": n.destino,
-                        "creado": _fecha(n.creada), "estado": n.estado.value, "enviado": _fecha(n.enviada)}
-                       for n in uow.notificaciones.listar(id_socio=id_socio)],
-            "dispositivos": [{"nombre": s.dispositivo, "desde": _fecha(s.creada)}
-                             for s in uow.suscripciones_push.de_socio(id_socio)],
+            "puntos": [
+                {"fecha": _fecha(m.fecha), "puntos": m.puntos, "detalle": m.detalle}
+                for m in uow.fidelidad.de_socio(id_socio)
+            ],
+            "sellos": [
+                {"temporada": s.temporada.nombre, "fecha": _fecha(s.fecha)} for s in uow.temporadas.sellos_de(id_socio)
+            ],
+            "avisos": [
+                {
+                    "tipo": n.tipo.etiqueta,
+                    "canal": n.canal.value,
+                    "destino": n.destino,
+                    "creado": _fecha(n.creada),
+                    "estado": n.estado.value,
+                    "enviado": _fecha(n.enviada),
+                }
+                for n in uow.notificaciones.listar(id_socio=id_socio)
+            ],
+            "dispositivos": [
+                {"nombre": s.dispositivo, "desde": _fecha(s.creada)} for s in uow.suscripciones_push.de_socio(id_socio)
+            ],
         }
 
     @staticmethod
@@ -217,16 +245,27 @@ class ServicioPrivacidad:
         contacto, tutor = socio.contacto, socio.tutor
         direccion = contacto.direccion if contacto else None
         return {
-            "numero_carnet": socio.numero_carnet, "nombre": socio.nombre, "apellidos": socio.apellidos,
+            "numero_carnet": socio.numero_carnet,
+            "nombre": socio.nombre,
+            "apellidos": socio.apellidos,
             "documento": str(socio.documento) if socio.documento else None,
-            "fecha_nacimiento": _fecha(socio.fecha_nacimiento), "tipo": socio.tipo().etiqueta,
-            "email": contacto.email if contacto else None, "telefono": contacto.telefono if contacto else None,
+            "fecha_nacimiento": _fecha(socio.fecha_nacimiento),
+            "tipo": socio.tipo().etiqueta,
+            "email": contacto.email if contacto else None,
+            "telefono": contacto.telefono if contacto else None,
             "direccion": str(direccion) if direccion else None,
-            "fecha_alta": _fecha(socio.fecha_alta), "caducidad_carnet": _fecha(socio.caducidad_carnet),
-            "estado": socio.estado.value, "baja": _fecha(socio.baja_el), "deuda": str(socio.multas_pendientes),
+            "fecha_alta": _fecha(socio.fecha_alta),
+            "caducidad_carnet": _fecha(socio.caducidad_carnet),
+            "estado": socio.estado.value,
+            "baja": _fecha(socio.baja_el),
+            "deuda": str(socio.multas_pendientes),
             "recordatorios": socio.recordatorios,
-            "tutor": None if tutor is None else {
-                "nombre": tutor.nombre, "documento": str(tutor.documento), "relacion": tutor.relacion,
+            "tutor": None
+            if tutor is None
+            else {
+                "nombre": tutor.nombre,
+                "documento": str(tutor.documento),
+                "relacion": tutor.relacion,
                 "email": tutor.contacto.email if tutor.contacto else None,
                 "telefono": tutor.contacto.telefono if tutor.contacto else None,
             },
@@ -235,10 +274,13 @@ class ServicioPrivacidad:
     def _datos_inscripcion(self, inscripcion: Any) -> dict[str, Any]:
         valoracion = self._uow.actividades.valoracion_de(inscripcion.id)
         return {
-            "titulo": inscripcion.actividad.titulo, "dia": _fecha(inscripcion.actividad.dia),
-            "estado": inscripcion.estado.value, "asistio": inscripcion.asistio,
-            "valoracion": None if valoracion is None else {"estrellas": valoracion.estrellas,
-                                                           "comentario": valoracion.comentario},
+            "titulo": inscripcion.actividad.titulo,
+            "dia": _fecha(inscripcion.actividad.dia),
+            "estado": inscripcion.estado.value,
+            "asistio": inscripcion.asistio,
+            "valoracion": None
+            if valoracion is None
+            else {"estrellas": valoracion.estrellas, "comentario": valoracion.comentario},
         }
 
     # ------------------------------------------------------------ supresión
@@ -265,8 +307,9 @@ class ServicioPrivacidad:
         if prestados:
             raise ReglaIncumplida(f"{socio.nombre_completo} tiene {len(prestados)} préstamos sin devolver")
         if socio.tiene_multas:
-            raise ReglaIncumplida(f"{socio.nombre_completo} debe dinero: primero tiene que pagar o hay que "
-                                  "condonar la deuda")
+            raise ReglaIncumplida(
+                f"{socio.nombre_completo} debe dinero: primero tiene que pagar o hay que condonar la deuda"
+            )
         with self._uow:
             if socio.baja_el is None:
                 self._biblioteca.dar_de_baja_socio(socio, fecha)
@@ -291,8 +334,11 @@ class ServicioPrivacidad:
         corte = ajustes.caducidad_para_baja(fecha + timedelta(days=DIAS_AVISO_INACTIVIDAD))
         if corte is None:
             return ()
-        return tuple((s, max(ajustes.baja_prevista(s.caducidad_carnet), fecha))
-                     for s in self._uow.privacidad.caducados_hasta(corte) if self._se_puede_dar_de_baja(s))
+        return tuple(
+            (s, max(ajustes.baja_prevista(s.caducidad_carnet), fecha))
+            for s in self._uow.privacidad.caducados_hasta(corte)
+            if self._se_puede_dar_de_baja(s)
+        )
 
     def _se_puede_dar_de_baja(self, socio: Socio) -> bool:
         return not socio.tiene_multas and not self._biblioteca.prestamos_activos_de(socio)
@@ -300,8 +346,11 @@ class ServicioPrivacidad:
     def _avisos_con_antelacion(self, fecha: date) -> bool:
         """True si los avisos llevan activos al menos 30 días: todos han podido recibir el suyo."""
         avisos = self._uow.config_avisos.ajustes()
-        return (avisos.activo and avisos.activo_desde is not None
-                and avisos.activo_desde <= fecha - timedelta(days=DIAS_AVISO_INACTIVIDAD))
+        return (
+            avisos.activo
+            and avisos.activo_desde is not None
+            and avisos.activo_desde <= fecha - timedelta(days=DIAS_AVISO_INACTIVIDAD)
+        )
 
     def aplicar_plazos(self, fecha: date | None = None, *, forzar: bool = False) -> ResultadoPlazos | None:
         """Aplica los plazos de conservación. Una vez al día; repetirlo el mismo día no hace nada.

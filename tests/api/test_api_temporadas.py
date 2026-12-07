@@ -9,14 +9,25 @@ from apoyo import problema
 
 URL = "/api/v1"
 PRIMAVERA = {
-    "nombre": "Ruta de primavera 2026", "inicio": "2026-03-01", "fin": "2026-05-31", "puntos_final": 40,
-    "rutas": [{"nombre": "Ruta general", "edad_minima": 12, "retos": [
-        {"titulo": "Un clásico", "tipo": "OBRA_ANTERIOR", "parametro": "1950"},
-        {"titulo": "Prueba otro formato", "tipo": "TIPO_OBRA", "parametro": "audiovisual"},
-        {"titulo": "Pasa por el cine", "tipo": "SECCION", "parametro": "dvd"},
-    ]}],
-    "premios": [{"retos": 1, "descripcion": "Sello «Primer paso»"}, {"retos": 2, "descripcion": "Diez puntos",
-                                                                    "puntos": 10}],
+    "nombre": "Ruta de primavera 2026",
+    "inicio": "2026-03-01",
+    "fin": "2026-05-31",
+    "puntos_final": 40,
+    "rutas": [
+        {
+            "nombre": "Ruta general",
+            "edad_minima": 12,
+            "retos": [
+                {"titulo": "Un clásico", "tipo": "OBRA_ANTERIOR", "parametro": "1950"},
+                {"titulo": "Prueba otro formato", "tipo": "TIPO_OBRA", "parametro": "audiovisual"},
+                {"titulo": "Pasa por el cine", "tipo": "SECCION", "parametro": "dvd"},
+            ],
+        }
+    ],
+    "premios": [
+        {"retos": 1, "descripcion": "Sello «Primer paso»"},
+        {"retos": 2, "descripcion": "Diez puntos", "puntos": 10},
+    ],
 }
 
 
@@ -27,8 +38,9 @@ def crear(api, **cambios) -> dict:
 
 
 def prestar(api, codigo):
-    respuesta = api.cliente.post(f"{URL}/prestamos", json={"socio_id": api.id_ana, "codigo_barras": codigo},
-                                 headers=api.marta)
+    respuesta = api.cliente.post(
+        f"{URL}/prestamos", json={"socio_id": api.id_ana, "codigo_barras": codigo}, headers=api.marta
+    )
     assert respuesta.status_code == 201, respuesta.text
 
 
@@ -39,20 +51,33 @@ def test_programar_y_ver_en_publico(api):
     assert len(tipos["tipos"]) == 7 and tipos["tipos_obra"] == ["libro", "revista", "audiovisual"]
     problema(api.cliente.get(f"{URL}/temporadas/tipos-reto", headers=api.ana), 403, "PROHIBIDO")
     sin_seccion = PRIMAVERA["rutas"][0] | {"retos": [{"titulo": "X", "tipo": "SECCION", "parametro": "ZZ"}]}
-    problema(api.cliente.post(f"{URL}/temporadas", json=PRIMAVERA | {"rutas": [sin_seccion]}, headers=api.marta),
-             404, "NO_ENCONTRADO")
-    problema(api.cliente.post(f"{URL}/temporadas", json=PRIMAVERA | {"fin": "2026-02-01"}, headers=api.marta),
-             422, "DATO_INVALIDO")
+    problema(
+        api.cliente.post(f"{URL}/temporadas", json=PRIMAVERA | {"rutas": [sin_seccion]}, headers=api.marta),
+        404,
+        "NO_ENCONTRADO",
+    )
+    problema(
+        api.cliente.post(f"{URL}/temporadas", json=PRIMAVERA | {"fin": "2026-02-01"}, headers=api.marta),
+        422,
+        "DATO_INVALIDO",
+    )
     creada = crear(api)
     assert (creada["empezada"], creada["terminada"]) == (True, False)
     retos = creada["rutas"][0]["retos"]
     assert [r["parametro"] for r in retos] == ["1950", "audiovisual", "DVD"]
-    assert [r["explicacion"] for r in retos] == ["Llévate 1 obra publicada antes de 1950",
-                                                 "Llévate 1 película o audiovisual",
-                                                 "Llévate 1 obra de la sección Cine"]
+    assert [r["explicacion"] for r in retos] == [
+        "Llévate 1 obra publicada antes de 1950",
+        "Llévate 1 película o audiovisual",
+        "Llévate 1 obra de la sección Cine",
+    ]
     assert api.cliente.get(f"{URL}/temporadas/actual").json() == creada  # Sin sesión: portal y quiosco.
-    problema(api.cliente.post(f"{URL}/temporadas", json=PRIMAVERA | {"inicio": "2026-05-31", "fin": "2026-06-30"},
-                              headers=api.marta), 409, "REGLA_INCUMPLIDA")
+    problema(
+        api.cliente.post(
+            f"{URL}/temporadas", json=PRIMAVERA | {"inicio": "2026-05-31", "fin": "2026-06-30"}, headers=api.marta
+        ),
+        409,
+        "REGLA_INCUMPLIDA",
+    )
     verano = crear(api, nombre="Verano 2026", inicio="2026-06-01", fin="2026-08-31", premios=None)
     assert [p["retos"] for p in verano["premios"]] == [1, 2, 3, 4, 5]  # Sin premios: los de fábrica.
     lista = api.cliente.get(f"{URL}/temporadas", headers=api.marta).json()
@@ -82,4 +107,5 @@ def test_progreso_premios_y_sello_del_socio(api):
     puntos = api.cliente.get(f"{URL}/socios/{api.id_ana}/fidelidad", headers=api.ana).json()
     assert [(m["motivo"], m["detalle"], m["puntos"]) for m in puntos["movimientos"]] == [
         ("RUTA", "Ruta de primavera 2026: 3 retos cumplidos", 40),
-        ("RUTA", "Ruta de primavera 2026: 2 retos cumplidos", 10)]
+        ("RUTA", "Ruta de primavera 2026: 2 retos cumplidos", 10),
+    ]

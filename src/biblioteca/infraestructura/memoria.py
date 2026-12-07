@@ -55,7 +55,7 @@ def _trozo(elementos: Sequence[T], desde: int, limite: int | None) -> tuple[T, .
     Returns:
         La página.
     """
-    return tuple(elementos[desde:None if limite is None else desde + limite])
+    return tuple(elementos[desde : None if limite is None else desde + limite])
 
 
 class _RepositorioEnMemoria:
@@ -145,7 +145,8 @@ class RepositorioObrasEnMemoria(_ConIds):
         """Obras que cumplen el filtro, en el orden pedido."""
         texto = filtro.texto.casefold() if filtro.texto else None
         obras = [
-            o for o in self._obras.values()
+            o
+            for o in self._obras.values()
             if (texto is None or any(texto in t.casefold() for t in _textos(o, filtro.en)))
             and (filtro.tipo is None or o.tipo.lower() == filtro.tipo)
             and (not filtro.solo_disponibles or self.tiene_copia_libre(o))
@@ -204,8 +205,9 @@ class RepositorioEjemplaresEnMemoria(_RepositorioEnMemoria):
 
     def de_obra(self, id_obra: int) -> tuple[Ejemplar, ...]:
         """Ver RepositorioEjemplares.de_obra."""
-        return tuple(sorted((e for e in self._ejemplares.values() if e.obra.id == id_obra),
-                            key=lambda e: e.codigo_barras))
+        return tuple(
+            sorted((e for e in self._ejemplares.values() if e.obra.id == id_obra), key=lambda e: e.codigo_barras)
+        )
 
     def todos(self) -> tuple[Ejemplar, ...]:
         """Ver RepositorioEjemplares.todos."""
@@ -289,8 +291,14 @@ class RepositorioPrestamosEnMemoria(_RepositorioEnMemoria):
 
     def ultima_devolucion(self, codigo: str) -> date | None:
         """Ver RepositorioPrestamos.ultima_devolucion."""
-        return max((p.fecha_devolucion for p in self._todos
-                    if p.ejemplar.codigo_barras == codigo and p.fecha_devolucion is not None), default=None)
+        return max(
+            (
+                p.fecha_devolucion
+                for p in self._todos
+                if p.ejemplar.codigo_barras == codigo and p.fecha_devolucion is not None
+            ),
+            default=None,
+        )
 
     def activos(self) -> tuple[Prestamo, ...]:
         """Ver RepositorioPrestamos.activos."""
@@ -306,8 +314,12 @@ class RepositorioPrestamosEnMemoria(_RepositorioEnMemoria):
 
     def devueltos_desde(self, fecha: date) -> tuple[Prestamo, ...]:
         """Ver RepositorioPrestamos.devueltos_desde."""
-        return tuple(sorted((p for p in self._todos if p.fecha_devolucion is not None and p.fecha_devolucion >= fecha),
-                            key=lambda p: p.fecha_devolucion))
+        return tuple(
+            sorted(
+                (p for p in self._todos if p.fecha_devolucion is not None and p.fecha_devolucion >= fecha),
+                key=lambda p: p.fecha_devolucion,
+            )
+        )
 
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Prestamo, ...]:
         """Ver RepositorioPrestamos.todos."""
@@ -437,8 +449,12 @@ class RepositorioFidelidadEnMemoria(_RepositorioEnMemoria):
 
     def de_socio(self, id_socio: int, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
         """Ver RepositorioFidelidad.de_socio."""
-        return tuple(sorted((m for m in self._movimientos if m.socio.id == id_socio and (desde is None or m.fecha >= desde)),
-                            key=lambda m: m.fecha))
+        return tuple(
+            sorted(
+                (m for m in self._movimientos if m.socio.id == id_socio and (desde is None or m.fecha >= desde)),
+                key=lambda m: m.fecha,
+            )
+        )
 
 
 class RepositorioActividadesEnMemoria(_ConIds):
@@ -460,12 +476,24 @@ class RepositorioActividadesEnMemoria(_ConIds):
         return self._actividades.get(id_actividad)
 
     def _entre(self, desde: datetime | None, hasta: datetime | None) -> list[Actividad]:
-        return sorted((a for a in self._actividades.values()
-                       if (desde is None or a.inicio >= desde) and (hasta is None or a.inicio < hasta)),
-                      key=lambda a: (a.inicio, a.id))
+        return sorted(
+            (
+                a
+                for a in self._actividades.values()
+                if (desde is None or a.inicio >= desde) and (hasta is None or a.inicio < hasta)
+            ),
+            key=lambda a: (a.inicio, a.id),
+        )
 
-    def entre(self, desde: datetime | None = None, hasta: datetime | None = None, *, al_reves: bool = False,
-              saltar: int = 0, limite: int | None = None) -> tuple[Actividad, ...]:
+    def entre(
+        self,
+        desde: datetime | None = None,
+        hasta: datetime | None = None,
+        *,
+        al_reves: bool = False,
+        saltar: int = 0,
+        limite: int | None = None,
+    ) -> tuple[Actividad, ...]:
         """Ver RepositorioActividades.entre."""
         actividades = self._entre(desde, hasta)
         return _trozo(actividades[::-1] if al_reves else actividades, saltar, limite)
@@ -476,8 +504,12 @@ class RepositorioActividadesEnMemoria(_ConIds):
 
     def canceladas_desde(self, instante: datetime) -> tuple[Actividad, ...]:
         """Ver RepositorioActividades.canceladas_desde."""
-        return tuple(sorted((a for a in self._actividades.values() if a.cancelada and a.cancelada_el >= instante),
-                            key=lambda a: (a.cancelada_el, a.id)))
+        return tuple(
+            sorted(
+                (a for a in self._actividades.values() if a.cancelada and a.cancelada_el >= instante),
+                key=lambda a: (a.cancelada_el, a.id),
+            )
+        )
 
     def categorias(self) -> tuple[str, ...]:
         """Ver RepositorioActividades.categorias."""
@@ -497,24 +529,36 @@ class RepositorioActividadesEnMemoria(_ConIds):
 
     def inscripcion_de(self, id_actividad: int, id_socio: int) -> Inscripcion | None:
         """Ver RepositorioActividades.inscripcion_de."""
-        return next((i for i in self._inscripciones.values()
-                     if i.actividad.id == id_actividad and i.socio.id == id_socio), None)
+        return next(
+            (i for i in self._inscripciones.values() if i.actividad.id == id_actividad and i.socio.id == id_socio), None
+        )
 
     def inscripciones(self, id_actividad: int) -> tuple[Inscripcion, ...]:
         """Ver RepositorioActividades.inscripciones."""
-        return tuple(sorted((i for i in self._inscripciones.values() if i.actividad.id == id_actividad),
-                            key=lambda i: (i.creada, i.id)))
+        return tuple(
+            sorted(
+                (i for i in self._inscripciones.values() if i.actividad.id == id_actividad),
+                key=lambda i: (i.creada, i.id),
+            )
+        )
 
     def inscripciones_de_socio(self, id_socio: int) -> tuple[Inscripcion, ...]:
         """Ver RepositorioActividades.inscripciones_de_socio."""
-        return tuple(sorted((i for i in self._inscripciones.values() if i.socio.id == id_socio),
-                            key=lambda i: (i.actividad.inicio, i.id)))
+        return tuple(
+            sorted(
+                (i for i in self._inscripciones.values() if i.socio.id == id_socio),
+                key=lambda i: (i.actividad.inicio, i.id),
+            )
+        )
 
     def con_plaza_desde(self, instante: datetime) -> tuple[Inscripcion, ...]:
         """Ver RepositorioActividades.con_plaza_desde."""
-        return tuple(sorted((i for i in self._inscripciones.values()
-                             if i.plaza_desde is not None and i.plaza_desde >= instante),
-                            key=lambda i: (i.plaza_desde, i.id)))
+        return tuple(
+            sorted(
+                (i for i in self._inscripciones.values() if i.plaza_desde is not None and i.plaza_desde >= instante),
+                key=lambda i: (i.plaza_desde, i.id),
+            )
+        )
 
     def agregar_valoracion(self, valoracion: Valoracion) -> None:
         """Ver RepositorioActividades.agregar_valoracion."""
@@ -605,9 +649,13 @@ class RepositorioCodigosAccesoEnMemoria(_ConIds):
 
     def abiertos_de(self, id_socio: int) -> tuple[CodigoAcceso, ...]:
         """Ver RepositorioCodigosAcceso.abiertos_de."""
-        return tuple(sorted((c for c in self._codigos.values()
-                             if c.socio.id == id_socio and c.usado is None and not c.anulado),
-                            key=lambda c: c.id, reverse=True))
+        return tuple(
+            sorted(
+                (c for c in self._codigos.values() if c.socio.id == id_socio and c.usado is None and not c.anulado),
+                key=lambda c: c.id,
+                reverse=True,
+            )
+        )
 
 
 class RepositorioNotificacionesEnMemoria(_ConIds):
@@ -633,30 +681,39 @@ class RepositorioNotificacionesEnMemoria(_ConIds):
 
     def pendientes(self, hasta: datetime, limite: int) -> tuple[Notificacion, ...]:
         """Ver RepositorioNotificaciones.pendientes."""
-        listas = sorted((n for n in self._notificaciones.values() if n.toca_enviar(hasta)),
-                        key=lambda n: (n.proximo_intento, n.id))
+        listas = sorted(
+            (n for n in self._notificaciones.values() if n.toca_enviar(hasta)), key=lambda n: (n.proximo_intento, n.id)
+        )
         return tuple(listas[:limite])
 
-    def _filtradas(self, estado: EstadoAviso | None, id_socio: int | None,
-                   creadas_desde: datetime | None = None) -> list[Notificacion]:
-        return [n for n in sorted(self._notificaciones.values(), key=lambda n: n.id, reverse=True)
-                if (estado is None or n.estado is estado) and (id_socio is None or n.socio.id == id_socio)
-                and (creadas_desde is None or n.creada >= creadas_desde)]
+    def _filtradas(
+        self, estado: EstadoAviso | None, id_socio: int | None, creadas_desde: datetime | None = None
+    ) -> list[Notificacion]:
+        return [
+            n
+            for n in sorted(self._notificaciones.values(), key=lambda n: n.id, reverse=True)
+            if (estado is None or n.estado is estado)
+            and (id_socio is None or n.socio.id == id_socio)
+            and (creadas_desde is None or n.creada >= creadas_desde)
+        ]
 
-    def listar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
-               desde: int = 0, limite: int | None = None) -> tuple[Notificacion, ...]:
+    def listar(
+        self, estado: EstadoAviso | None = None, id_socio: int | None = None, desde: int = 0, limite: int | None = None
+    ) -> tuple[Notificacion, ...]:
         """Ver RepositorioNotificaciones.listar."""
         return _trozo(self._filtradas(estado, id_socio), desde, limite)
 
-    def contar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
-               creadas_desde: datetime | None = None) -> int:
+    def contar(
+        self, estado: EstadoAviso | None = None, id_socio: int | None = None, creadas_desde: datetime | None = None
+    ) -> int:
         """Ver RepositorioNotificaciones.contar."""
         return len(self._filtradas(estado, id_socio, creadas_desde))
 
     def borrar_anteriores(self, instante: datetime) -> int:
         """Ver RepositorioNotificaciones.borrar_anteriores."""
-        viejas = [i for i, n in self._notificaciones.items()
-                  if n.creada < instante and n.estado is not EstadoAviso.PENDIENTE]
+        viejas = [
+            i for i, n in self._notificaciones.items() if n.creada < instante and n.estado is not EstadoAviso.PENDIENTE
+        ]
         for i in viejas:
             del self._notificaciones[i]
         return len(viejas)
@@ -751,18 +808,22 @@ class RepositorioPrivacidadEnMemoria(_RepositorioEnMemoria):
         uow, mio = self._uow, (lambda o: o.socio is not None and o.socio.id == socio.id)
         uow.cuentas._cuentas = {i: c for i, c in uow.cuentas._cuentas.items() if not mio(c)}
         uow.codigos_acceso._codigos = {i: c for i, c in uow.codigos_acceso._codigos.items() if not mio(c)}
-        uow.suscripciones_push._suscripciones = {i: s for i, s in uow.suscripciones_push._suscripciones.items()
-                                                 if not mio(s)}
-        uow.notificaciones._notificaciones = {i: n for i, n in uow.notificaciones._notificaciones.items()
-                                              if not mio(n)}
+        uow.suscripciones_push._suscripciones = {
+            i: s for i, s in uow.suscripciones_push._suscripciones.items() if not mio(s)
+        }
+        uow.notificaciones._notificaciones = {i: n for i, n in uow.notificaciones._notificaciones.items() if not mio(n)}
         uow.fidelidad._movimientos = [m for m in uow.fidelidad._movimientos if not mio(m)]
         uow.temporadas._sellos = [s for s in uow.temporadas._sellos if not mio(s)]
-        uow.actividades._valoraciones = [Valoracion(v.inscripcion, v.estrellas, None, v.fecha)
-                                         if mio(v) and v.comentario else v for v in uow.actividades._valoraciones]
+        uow.actividades._valoraciones = [
+            Valoracion(v.inscripcion, v.estrellas, None, v.fecha) if mio(v) and v.comentario else v
+            for v in uow.actividades._valoraciones
+        ]
 
     def bajas_para_anonimizar(self, baja_hasta: date) -> tuple[Socio, ...]:
         """Ver RepositorioPrivacidad.bajas_para_anonimizar."""
-        return tuple(s for s in self._socios() if not s.anonimizado and s.baja_el is not None and s.baja_el <= baja_hasta)
+        return tuple(
+            s for s in self._socios() if not s.anonimizado and s.baja_el is not None and s.baja_el <= baja_hasta
+        )
 
     def caducados_hasta(self, caducidad_hasta: date) -> tuple[Socio, ...]:
         """Ver RepositorioPrivacidad.caducados_hasta."""
@@ -770,16 +831,24 @@ class RepositorioPrivacidadEnMemoria(_RepositorioEnMemoria):
 
     def anonimizados_desde(self, fecha: date) -> tuple[Socio, ...]:
         """Ver RepositorioPrivacidad.anonimizados_desde."""
-        return tuple(sorted((s for s in self._socios() if s.anonimizado and not s.es_lector_anonimo
-                             and s.anonimizado_el >= fecha), key=lambda s: (s.anonimizado_el, s.id), reverse=True))
+        return tuple(
+            sorted(
+                (s for s in self._socios() if s.anonimizado and not s.es_lector_anonimo and s.anonimizado_el >= fecha),
+                key=lambda s: (s.anonimizado_el, s.id),
+                reverse=True,
+            )
+        )
 
     def desligar_historial(self, devueltos_antes: date, lectores: Mapping[TipoSocio, Socio]) -> int:
         """Ver RepositorioPrivacidad.desligar_historial."""
         movidos = []
         for prestamo in self._uow.prestamos._todos:
             socio = prestamo.socio
-            if (prestamo.fecha_devolucion is not None and prestamo.fecha_devolucion < devueltos_antes
-                    and not socio.anonimizado):
+            if (
+                prestamo.fecha_devolucion is not None
+                and prestamo.fecha_devolucion < devueltos_antes
+                and not socio.anonimizado
+            ):
                 tramo = TipoSocio.para_edad(anios_cumplidos(socio.fecha_nacimiento, prestamo.fecha_salida))
                 prestamo.desligar(lectores[tramo])
                 movidos.append(prestamo)
@@ -809,12 +878,15 @@ class RepositorioAuditoriaEnMemoria(_RepositorioEnMemoria):
 
     def _filtrados(self, filtro: FiltroAuditoria) -> list[ApunteAuditoria]:
         """Los que cumplen el filtro, el más reciente primero."""
-        return [a for a in reversed(self._apuntes)
-                if (filtro.cuenta_id is None or a.cuenta_id == filtro.cuenta_id)
-                and (filtro.ruta is None or filtro.ruta.casefold() in a.ruta.casefold())
-                and (filtro.desde is None or a.instante >= filtro.desde)
-                and (filtro.hasta is None or a.instante < filtro.hasta)
-                and (not filtro.solo_hechos or a.hecho)]
+        return [
+            a
+            for a in reversed(self._apuntes)
+            if (filtro.cuenta_id is None or a.cuenta_id == filtro.cuenta_id)
+            and (filtro.ruta is None or filtro.ruta.casefold() in a.ruta.casefold())
+            and (filtro.desde is None or a.instante >= filtro.desde)
+            and (filtro.hasta is None or a.instante < filtro.hasta)
+            and (not filtro.solo_hechos or a.hecho)
+        ]
 
     def listar(self, filtro: FiltroAuditoria, desde: int = 0, limite: int | None = None) -> tuple[ApunteAuditoria, ...]:
         """Ver RepositorioAuditoria.listar."""
@@ -863,8 +935,12 @@ class UnidadDeTrabajoEnMemoria:
 
     def _tiene_copia_libre(self, obra: Obra) -> bool:
         """True si alguna copia de la obra es prestable y no está prestada ni apartada."""
-        return any(e.prestable and self.prestamos.activo_de(e.codigo_barras) is None
-                   and self.avisos.de_ejemplar(e.codigo_barras) is None for e in self.ejemplares.de_obra(obra.id))
+        return any(
+            e.prestable
+            and self.prestamos.activo_de(e.codigo_barras) is None
+            and self.avisos.de_ejemplar(e.codigo_barras) is None
+            for e in self.ejemplares.de_obra(obra.id)
+        )
 
     def _repositorios(self) -> dict[str, _RepositorioEnMemoria]:
         """Los repositorios por nombre."""

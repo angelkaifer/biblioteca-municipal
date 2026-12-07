@@ -40,8 +40,7 @@ def ejecutar_con_conexion() -> None:
             conexion.exec_driver_sql("PRAGMA foreign_keys = OFF")
             conexion.commit()  # Cierra la transacción que SQLAlchemy abre sola con la primera sentencia.
         # render_as_batch: SQLite no sabe alterar columnas; Alembic recrea la tabla por él.
-        context.configure(connection=conexion, target_metadata=metadata, render_as_batch=True,
-                          compare_type=True)
+        context.configure(connection=conexion, target_metadata=metadata, render_as_batch=True, compare_type=True)
         with context.begin_transaction():
             context.run_migrations()
             if sqlite:

@@ -11,8 +11,14 @@ URL = "/api/v1"
 
 def test_entrar_y_ver_quien_soy(api):
     respuesta = api.cliente.get(f"{URL}/auth/yo", headers=api.ana)
-    assert respuesta.json() == {"id": 2, "email": "ana@ejemplo.es", "rol": "SOCIO", "socio_id": api.id_ana,
-                                "nombre": None, "debe_cambiar_contrasena": False}
+    assert respuesta.json() == {
+        "id": 2,
+        "email": "ana@ejemplo.es",
+        "rol": "SOCIO",
+        "socio_id": api.id_ana,
+        "nombre": None,
+        "debe_cambiar_contrasena": False,
+    }
 
 
 def test_token_con_formato_oauth2(api):

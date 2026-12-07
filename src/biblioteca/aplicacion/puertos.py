@@ -658,8 +658,15 @@ class RepositorioActividades(Protocol):
         """
         ...
 
-    def entre(self, desde: datetime | None = None, hasta: datetime | None = None, *, al_reves: bool = False,
-              saltar: int = 0, limite: int | None = None) -> tuple[Actividad, ...]:
+    def entre(
+        self,
+        desde: datetime | None = None,
+        hasta: datetime | None = None,
+        *,
+        al_reves: bool = False,
+        saltar: int = 0,
+        limite: int | None = None,
+    ) -> tuple[Actividad, ...]:
         """Actividades que empiezan en un intervalo, ordenadas por comienzo.
 
         Args:
@@ -930,8 +937,9 @@ class RepositorioNotificaciones(Protocol):
         """
         ...
 
-    def listar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
-               desde: int = 0, limite: int | None = None) -> tuple[Notificacion, ...]:
+    def listar(
+        self, estado: EstadoAviso | None = None, id_socio: int | None = None, desde: int = 0, limite: int | None = None
+    ) -> tuple[Notificacion, ...]:
         """Lista el registro, la más reciente primero.
 
         Args:
@@ -945,8 +953,9 @@ class RepositorioNotificaciones(Protocol):
         """
         ...
 
-    def contar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
-               creadas_desde: datetime | None = None) -> int:
+    def contar(
+        self, estado: EstadoAviso | None = None, id_socio: int | None = None, creadas_desde: datetime | None = None
+    ) -> int:
         """Cuenta notificaciones.
 
         Args:

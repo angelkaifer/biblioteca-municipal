@@ -57,8 +57,9 @@ def servidor(tmp_path_factory):
         escenario.cargar(motor, cifrador, CLAVE)
         # Emails en memoria: la API envía al momento el código de acceso y el correo de prueba.
         # «Rellenar desde ISBN» sin salir a internet: una fuente fija (ver escenario.ConsultaFija).
-        app = create_app(ajustes(), motor, canales={Canal.EMAIL: CanalEnMemoria(Canal.EMAIL)},
-                         consultas=(escenario.ConsultaFija(),))
+        app = create_app(
+            ajustes(), motor, canales={Canal.EMAIL: CanalEnMemoria(Canal.EMAIL)}, consultas=(escenario.ConsultaFija(),)
+        )
         app.state.cifrador = cifrador
         puerto = _puerto_libre()
         servidor_uv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto, log_level="warning"))

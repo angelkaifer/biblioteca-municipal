@@ -43,8 +43,9 @@ def salida_aviso(biblioteca: Biblioteca, aviso: AvisoReserva) -> AvisoSalida:
     return AvisoSalida.desde(aviso, biblioteca.impedimento_para_recoger(aviso))
 
 
-@prestamos.post("", response_model=PrestamoSalida, status_code=status.HTTP_201_CREATED,
-                responses=errores(401, 403, 404, 409, 422))
+@prestamos.post(
+    "", response_model=PrestamoSalida, status_code=status.HTTP_201_CREATED, responses=errores(401, 403, 404, 409, 422)
+)
 def prestar(datos: PrestamoCrear, biblioteca: Bib, _: Bibliotecario) -> PrestamoSalida:
     """Prestar una copia a un socio en el mostrador. La fecha es la de hoy en Madrid.
 
@@ -58,7 +59,8 @@ def prestar(datos: PrestamoCrear, biblioteca: Bib, _: Bibliotecario) -> Prestamo
 
 @prestamos.get("", response_model=PaginaSalida[PrestamoSalida], responses=errores(401, 403, 422))
 def listar_prestamos(
-    biblioteca: Bib, _: Bibliotecario,
+    biblioteca: Bib,
+    _: Bibliotecario,
     activos: bool = False,
     limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_POR_DEFECTO,
     desde: Annotated[int, Query(ge=0)] = 0,
@@ -81,8 +83,9 @@ def renovar(codigo: str, biblioteca: Bib, cuenta: CuentaActual) -> PrestamoSalid
 
 
 @prestamos.post("/{codigo}/devolver", response_model=PrestamoSalida, responses=errores(401, 403, 404, 409, 422))
-def devolver(codigo: str, biblioteca: Bib, _: Bibliotecario,
-             datos: Annotated[DevolucionCrear | None, Body()] = None) -> PrestamoSalida:
+def devolver(
+    codigo: str, biblioteca: Bib, _: Bibliotecario, datos: Annotated[DevolucionCrear | None, Body()] = None
+) -> PrestamoSalida:
     """Registrar la devolución. Si vuelve peor, indicar su estado (dañada = se cobra su reposición).
 
     Una devolución hecha sin conexión con el servidor llega después con su día real (``fecha``):
@@ -110,8 +113,9 @@ def _socio_de_la_peticion(biblioteca: Bib, cuenta: Cuenta, id_socio: int | None)
     return biblioteca.obtener_socio(id_socio)
 
 
-@reservas.post("", response_model=ReservaSalida, status_code=status.HTTP_201_CREATED,
-               responses=errores(401, 403, 404, 409, 422))
+@reservas.post(
+    "", response_model=ReservaSalida, status_code=status.HTTP_201_CREATED, responses=errores(401, 403, 404, 409, 422)
+)
 def reservar(datos: ReservaCrear, biblioteca: Bib, cuenta: CuentaActual) -> ReservaSalida:
     """Apuntarse a la lista de espera de una obra sin copias libres."""
     socio = _socio_de_la_peticion(biblioteca, cuenta, datos.socio_id)

@@ -114,8 +114,12 @@ def test_pago_parcial(esc):
 
 @pytest.mark.parametrize(
     ("importe", "concepto", "error"),
-    [(Decimal("9"), "Multas", ValueError), (Decimal("0"), "Multas", ValueError),
-     (2.5, "Multas", TypeError), (Decimal("1"), " ", ValueError)],
+    [
+        (Decimal("9"), "Multas", ValueError),
+        (Decimal("0"), "Multas", ValueError),
+        (2.5, "Multas", TypeError),
+        (Decimal("1"), " ", ValueError),
+    ],
 )
 def test_pago_invalido_no_deja_recibo_ni_cambia_la_deuda(esc, estado, importe, concepto, error):
     esc.ana.cargar_multa(Decimal("2.50"))

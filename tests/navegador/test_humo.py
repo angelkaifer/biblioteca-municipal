@@ -30,7 +30,9 @@ def test_el_personal_presta_y_devuelve_en_el_mostrador(pagina: Page, servidor: s
     capturar(pagina, "02-mostrador-prestar")
     pagina.get_by_role("button", name="Prestar").click()
     expect(pagina.get_by_text("Prestado a Ana García López")).to_be_visible()
-    expect(pagina.get_by_text("Devolver antes del 31/03/2026", exact=False)).to_be_visible()  # 10/03 + 21 días de plazo de un libro.
+    expect(
+        pagina.get_by_text("Devolver antes del 31/03/2026", exact=False)
+    ).to_be_visible()  # 10/03 + 21 días de plazo de un libro.
 
     pagina.get_by_role("button", name="Devolver", exact=True).click()
     expect(pagina.get_by_text("Devuelto")).to_be_visible()
@@ -181,7 +183,9 @@ def test_catalogar_rellenando_desde_el_isbn(pagina: Page, servidor: str):
     expect(pagina.get_by_text("Ninguna fuente tiene ese ISBN")).to_be_visible()
     buscar.fill(f"{ISBN_EN_FUENTE[:3]}-{ISBN_EN_FUENTE[3:]}")
     pagina.get_by_role("button", name="Buscar").click()
-    expect(pagina.get_by_text("Datos de Fuente de prueba: revísalos antes de catalogar. Falta: idioma.")).to_be_visible()
+    expect(
+        pagina.get_by_text("Datos de Fuente de prueba: revísalos antes de catalogar. Falta: idioma.")
+    ).to_be_visible()
     expect(pagina.get_by_label("Título", exact=True)).to_have_value("El camino")
     expect(pagina.get_by_label("ISBN", exact=True)).to_have_value(ISBN_EN_FUENTE)
     expect(pagina.get_by_label("Nombre de la persona")).to_have_value("Delibes, Miguel")

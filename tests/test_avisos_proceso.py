@@ -30,8 +30,16 @@ def test_texto_vacio_es_como_no_tenerlo():
 
 
 def test_smtp_y_push():
-    a = ajustes(correo="smtp", smtp_host="smtp.ejemplo.es", remitente="avisos@biblioteca.es", smtp_usuario="u",
-                smtp_clave="clave-muy-secreta", vapid_privada="privada", vapid_publica="publica", vapid_contacto="mailto:a@b.es")
+    a = ajustes(
+        correo="smtp",
+        smtp_host="smtp.ejemplo.es",
+        remitente="avisos@biblioteca.es",
+        smtp_usuario="u",
+        smtp_clave="clave-muy-secreta",
+        vapid_privada="privada",
+        vapid_publica="publica",
+        vapid_contacto="mailto:a@b.es",
+    )
     canales = crear_canales(a)
     assert isinstance(canales[Canal.EMAIL], CanalEmailSmtp) and isinstance(canales[Canal.PUSH], CanalPush)
     assert Canal.PUSH not in crear_canales(a, push=False)  # La API no envía push.
@@ -42,8 +50,9 @@ def test_consola():
     assert isinstance(crear_canales(ajustes(correo="consola"))[Canal.EMAIL], CanalConsola)
 
 
-@pytest.mark.parametrize("cambios", [{"correo": "smtp"}, {"vapid_privada": "x"}, {"url_publica": "ftp://x"},
-                                     {"correo": "carta"}])
+@pytest.mark.parametrize(
+    "cambios", [{"correo": "smtp"}, {"vapid_privada": "x"}, {"url_publica": "ftp://x"}, {"correo": "carta"}]
+)
 def test_configuracion_incompleta(cambios):
     with pytest.raises(ValidationError):
         ajustes(**cambios)
@@ -64,6 +73,7 @@ class ServicioFalso:
 
     def repartir(self, maximo):
         from biblioteca.aplicacion.avisos import Reparto
+
         self.repartos += 1
         return Reparto()
 
@@ -71,6 +81,7 @@ class ServicioFalso:
 def test_barre_cada_5_minutos_y_reparte_siempre():
     servicio, reloj = ServicioFalso(), [0.0]
     from contextlib import nullcontext
+
     t = Trabajador(lambda: nullcontext(servicio), por_tanda=30, reloj=lambda: reloj[0])
     for segundo in (0, 60, 120, 299, 300, 360):
         reloj[0] = segundo
@@ -105,6 +116,7 @@ def test_cerrojo():
 def test_cada_ronda_buena_toca_el_latido(tmp_path):
     latido, parar = tmp_path / "latido", threading.Event()
     from contextlib import nullcontext
+
     servicio = ServicioFalso()
     original = servicio.repartir
 

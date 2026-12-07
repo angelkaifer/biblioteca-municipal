@@ -39,8 +39,11 @@ class ContactoEsquema(Esquema):
     def desde(cls, contacto: Contacto) -> ContactoEsquema:
         """Esquema a partir del contacto del dominio."""
         d = contacto.direccion
-        direccion = None if d is None else DireccionEsquema(via=d.via, numero=d.numero, cp=d.cp,
-                                                             municipio=d.municipio, provincia=d.provincia)
+        direccion = (
+            None
+            if d is None
+            else DireccionEsquema(via=d.via, numero=d.numero, cp=d.cp, municipio=d.municipio, provincia=d.provincia)
+        )
         return cls(email=contacto.email, telefono=contacto.telefono, direccion=direccion)
 
 
@@ -69,8 +72,13 @@ class TutorEsquema(Esquema):
         if tutor is None:
             return None
         contacto = tutor.contacto
-        return cls(nombre=tutor.nombre, documento=tutor.documento.valor, relacion=tutor.relacion,
-                   email=contacto.email if contacto else None, telefono=contacto.telefono if contacto else None)
+        return cls(
+            nombre=tutor.nombre,
+            documento=tutor.documento.valor,
+            relacion=tutor.relacion,
+            email=contacto.email if contacto else None,
+            telefono=contacto.telefono if contacto else None,
+        )
 
 
 class SocioCrear(Esquema):
@@ -86,8 +94,9 @@ class SocioCrear(Esquema):
     def a_dominio(self) -> Socio:
         """Socio del dominio (valida documento, fechas...)."""
         tutor = None if self.tutor is None else self.tutor.a_dominio()
-        return Socio(self.nombre, self.apellidos, self.documento, self.fecha_nacimiento, self.contacto.a_dominio(),
-                     tutor=tutor)
+        return Socio(
+            self.nombre, self.apellidos, self.documento, self.fecha_nacimiento, self.contacto.a_dominio(), tutor=tutor
+        )
 
 
 class SocioCambios(Esquema):
@@ -153,14 +162,26 @@ class SocioSalida(Esquema):
             El esquema.
         """
         contacto = socio.contacto
-        return cls(id=socio.id, numero_carnet=socio.numero_carnet, nombre=socio.nombre, apellidos=socio.apellidos,
-                   documento=socio.documento.valor if socio.documento else None,
-                   fecha_nacimiento=socio.fecha_nacimiento, tipo=socio.tipo().name, estado=socio.estado.name,
-                   suspendido_hasta=socio.suspendido_hasta, fecha_alta=socio.fecha_alta,
-                   caducidad_carnet=socio.caducidad_carnet, multas_pendientes=socio.multas_pendientes,
-                   contacto=None if contacto is None else ContactoEsquema.desde(contacto),
-                   recordatorios=socio.recordatorios, tutor=TutorEsquema.desde(socio.tutor),
-                   necesita_tutor=socio.necesita_tutor(), baja_el=socio.baja_el, anonimizado_el=socio.anonimizado_el)
+        return cls(
+            id=socio.id,
+            numero_carnet=socio.numero_carnet,
+            nombre=socio.nombre,
+            apellidos=socio.apellidos,
+            documento=socio.documento.valor if socio.documento else None,
+            fecha_nacimiento=socio.fecha_nacimiento,
+            tipo=socio.tipo().name,
+            estado=socio.estado.name,
+            suspendido_hasta=socio.suspendido_hasta,
+            fecha_alta=socio.fecha_alta,
+            caducidad_carnet=socio.caducidad_carnet,
+            multas_pendientes=socio.multas_pendientes,
+            contacto=None if contacto is None else ContactoEsquema.desde(contacto),
+            recordatorios=socio.recordatorios,
+            tutor=TutorEsquema.desde(socio.tutor),
+            necesita_tutor=socio.necesita_tutor(),
+            baja_el=socio.baja_el,
+            anonimizado_el=socio.anonimizado_el,
+        )
 
 
 class SocioResumen(Esquema):
@@ -191,7 +212,9 @@ class CondicionesSalida(Esquema):
     dias_para_aceptar: int = Field(description="Días para aceptar una copia apartada, contando el día en que toca")
     dias_para_recoger: int = Field(description="Días para recogerla tras aceptarla (con los extra de su nivel)")
     motivo: str = Field(description="De dónde salen, p. ej. 'socio adulto, nivel Gran lector'")
-    nivel: str | None = Field(description="Nivel cuyos beneficios incluyen; vacío si no hay o están en pausa por un impedimento")
+    nivel: str | None = Field(
+        description="Nivel cuyos beneficios incluyen; vacío si no hay o están en pausa por un impedimento"
+    )
     plazos: dict[str, int] = Field(description="Días de préstamo por tipo de obra")
 
 

@@ -55,13 +55,27 @@ class AjustesPrivacidad(Editable):
         ValueError: Al asignar, si algún plazo está fuera de su margen o un texto es demasiado largo.
     """
 
-    CAMPOS_EDITABLES = frozenset({"meses_anonimizar_baja", "meses_historial", "anios_carnet_caducado",
-                                  "texto_informativo", "contacto_dpd", "meses_auditoria"})
+    CAMPOS_EDITABLES = frozenset(
+        {
+            "meses_anonimizar_baja",
+            "meses_historial",
+            "anios_carnet_caducado",
+            "texto_informativo",
+            "contacto_dpd",
+            "meses_auditoria",
+        }
+    )
 
-    def __init__(self, meses_anonimizar_baja: int = 12, meses_historial: int | None = 36,
-                 anios_carnet_caducado: int | None = None, texto_informativo: str | None = None,
-                 contacto_dpd: str | None = None, ultima_ejecucion: date | None = None,
-                 meses_auditoria: int = 24) -> None:
+    def __init__(
+        self,
+        meses_anonimizar_baja: int = 12,
+        meses_historial: int | None = 36,
+        anios_carnet_caducado: int | None = None,
+        texto_informativo: str | None = None,
+        contacto_dpd: str | None = None,
+        ultima_ejecucion: date | None = None,
+        meses_auditoria: int = 24,
+    ) -> None:
         self.meses_anonimizar_baja = meses_anonimizar_baja
         self.meses_historial = meses_historial
         self.anios_carnet_caducado = anios_carnet_caducado
@@ -82,8 +96,9 @@ class AjustesPrivacidad(Editable):
 
     @meses_anonimizar_baja.setter
     def meses_anonimizar_baja(self, valor: int) -> None:
-        self._meses_anonimizar_baja = validar_entero(valor, "Los meses para anonimizar tras la baja", minimo=0,
-                                                     maximo=MAX_MESES_ANONIMIZAR)
+        self._meses_anonimizar_baja = validar_entero(
+            valor, "Los meses para anonimizar tras la baja", minimo=0, maximo=MAX_MESES_ANONIMIZAR
+        )
 
     @property
     def meses_historial(self) -> int | None:
@@ -97,8 +112,9 @@ class AjustesPrivacidad(Editable):
 
     @meses_historial.setter
     def meses_historial(self, valor: int | None) -> None:
-        self._meses_historial = validar_opcional(valor, validar_entero, "Los meses de historial",
-                                                 minimo=MIN_MESES_HISTORIAL, maximo=MAX_MESES_HISTORIAL)
+        self._meses_historial = validar_opcional(
+            valor, validar_entero, "Los meses de historial", minimo=MIN_MESES_HISTORIAL, maximo=MAX_MESES_HISTORIAL
+        )
 
     @property
     def anios_carnet_caducado(self) -> int | None:
@@ -112,8 +128,9 @@ class AjustesPrivacidad(Editable):
 
     @anios_carnet_caducado.setter
     def anios_carnet_caducado(self, valor: int | None) -> None:
-        self._anios_carnet_caducado = validar_opcional(valor, validar_entero, "Los años con el carnet caducado",
-                                                       minimo=1, maximo=MAX_ANIOS_CADUCADO)
+        self._anios_carnet_caducado = validar_opcional(
+            valor, validar_entero, "Los años con el carnet caducado", minimo=1, maximo=MAX_ANIOS_CADUCADO
+        )
 
     @property
     def texto_informativo(self) -> str | None:
@@ -127,8 +144,9 @@ class AjustesPrivacidad(Editable):
 
     @texto_informativo.setter
     def texto_informativo(self, valor: str | None) -> None:
-        self._texto_informativo = validar_opcional(valor, validar_texto, "El texto informativo",
-                                                   limites.TEXTO_PRIVACIDAD)
+        self._texto_informativo = validar_opcional(
+            valor, validar_texto, "El texto informativo", limites.TEXTO_PRIVACIDAD
+        )
 
     @property
     def meses_auditoria(self) -> int:
@@ -142,8 +160,9 @@ class AjustesPrivacidad(Editable):
 
     @meses_auditoria.setter
     def meses_auditoria(self, valor: int) -> None:
-        self._meses_auditoria = validar_entero(valor, "Los meses del registro de auditoría",
-                                               minimo=MIN_MESES_AUDITORIA, maximo=MAX_MESES_AUDITORIA)
+        self._meses_auditoria = validar_entero(
+            valor, "Los meses del registro de auditoría", minimo=MIN_MESES_AUDITORIA, maximo=MAX_MESES_AUDITORIA
+        )
 
     @property
     def texto(self) -> str:

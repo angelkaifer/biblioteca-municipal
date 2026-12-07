@@ -26,6 +26,9 @@ def _importados(fichero: Path) -> set[str]:
 
 @pytest.mark.parametrize("capa", sorted(PROHIBIDOS))
 def test_cada_capa_solo_mira_hacia_dentro(capa):
-    malos = {f"{f.relative_to(PAQUETE)}: {sorted(_importados(f) & PROHIBIDOS[capa])}"
-             for f in (PAQUETE / capa).rglob("*.py") if _importados(f) & PROHIBIDOS[capa]}
+    malos = {
+        f"{f.relative_to(PAQUETE)}: {sorted(_importados(f) & PROHIBIDOS[capa])}"
+        for f in (PAQUETE / capa).rglob("*.py")
+        if _importados(f) & PROHIBIDOS[capa]
+    }
     assert not malos

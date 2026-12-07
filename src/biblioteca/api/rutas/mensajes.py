@@ -40,12 +40,15 @@ def _plantilla(avisos: Avisos, tipo: TipoAviso) -> PlantillaSalida:
 
 
 @router.get("", response_model=PaginaSalida[NotificacionSalida], responses=errores(401, 403, 422))
-def registro(avisos: Avisos, biblioteca: Bib, _: Bibliotecario,
-             estado: Annotated[nombres(EstadoAviso) | None, Query()] = None,  # type: ignore[valid-type]
-             socio: Annotated[int | None, Query(description="Id del socio")] = None,
-             desde: Annotated[int, Query(ge=0)] = 0,
-             limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_POR_DEFECTO,
-             ) -> PaginaSalida[NotificacionSalida]:
+def registro(
+    avisos: Avisos,
+    biblioteca: Bib,
+    _: Bibliotecario,
+    estado: Annotated[nombres(EstadoAviso) | None, Query()] = None,  # type: ignore[valid-type]
+    socio: Annotated[int | None, Query(description="Id del socio")] = None,
+    desde: Annotated[int, Query(ge=0)] = 0,
+    limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_POR_DEFECTO,
+) -> PaginaSalida[NotificacionSalida]:
     """Registro de avisos, el más reciente primero."""
     del_socio = biblioteca.obtener_socio(socio) if socio is not None else None
     pagina = avisos.mensajes(EstadoAviso[estado] if estado else None, del_socio, desde, limite)
@@ -84,8 +87,12 @@ def plantillas(avisos: Avisos, _: Bibliotecario) -> list[PlantillaSalida]:
 
 
 @router.patch("/plantillas/{tipo}", response_model=PlantillaSalida, responses=errores(401, 403, 422))
-def cambiar_plantilla(tipo: Tipo, datos: PlantillaCambio, avisos: Avisos,  # type: ignore[valid-type]
-                      _: Bibliotecario) -> PlantillaSalida:
+def cambiar_plantilla(
+    tipo: Tipo,
+    datos: PlantillaCambio,
+    avisos: Avisos,  # type: ignore[valid-type]
+    _: Bibliotecario,
+) -> PlantillaSalida:
     """Cambiar el texto de un tipo de aviso o desactivarlo."""
     avisos.cambiar_plantilla(TipoAviso[tipo], **datos.model_dump(exclude_unset=True))
     return _plantilla(avisos, TipoAviso[tipo])
@@ -99,14 +106,21 @@ def restaurar_plantilla(tipo: Tipo, avisos: Avisos, _: Bibliotecario) -> Plantil
 
 
 @router.post("/plantillas/{tipo}/vista-previa", response_model=MensajeSalida, responses=errores(401, 403, 422))
-def vista_previa(tipo: Tipo, datos: VistaPreviaEntrada, avisos: Avisos,  # type: ignore[valid-type]
-                 _: Bibliotecario) -> MensajeSalida:
+def vista_previa(
+    tipo: Tipo,
+    datos: VistaPreviaEntrada,
+    avisos: Avisos,  # type: ignore[valid-type]
+    _: Bibliotecario,
+) -> MensajeSalida:
     """Cómo quedaría un texto con datos de ejemplo, sin guardarlo."""
     return MensajeSalida.desde(avisos.vista_previa(TipoAviso[tipo], datos.asunto, datos.cuerpo, datos.texto_push))
 
 
-@router.post("/prueba", status_code=status.HTTP_204_NO_CONTENT, responses=errores(401, 403, 409, 422) | {
-    502: {"description": "El servidor de correo no lo aceptó"}})
+@router.post(
+    "/prueba",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=errores(401, 403, 409, 422) | {502: {"description": "El servidor de correo no lo aceptó"}},
+)
 def correo_de_prueba(datos: PruebaEntrada, avisos: Avisos, _: Bibliotecario) -> None:
     """Enviar un correo de prueba para comprobar la configuración del servidor de correo."""
     avisos.enviar_prueba(datos.para)
@@ -119,22 +133,27 @@ def clave_publica(request: Request, _: CuentaActual) -> ClavePublicaSalida:
     return ClavePublicaSalida(clave=request.app.state.ajustes.vapid_publica)
 
 
-@del_socio.get("/{id_socio}/mensajes", response_model=PaginaSalida[NotificacionSalida],
-               responses=errores(401, 403, 404, 422))
-def mensajes_del_socio(id_socio: int, avisos: Avisos, biblioteca: Bib, cuenta: CuentaActual,
-                       desde: Annotated[int, Query(ge=0)] = 0,
-                       limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_POR_DEFECTO,
-                       ) -> PaginaSalida[NotificacionSalida]:
+@del_socio.get(
+    "/{id_socio}/mensajes", response_model=PaginaSalida[NotificacionSalida], responses=errores(401, 403, 404, 422)
+)
+def mensajes_del_socio(
+    id_socio: int,
+    avisos: Avisos,
+    biblioteca: Bib,
+    cuenta: CuentaActual,
+    desde: Annotated[int, Query(ge=0)] = 0,
+    limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_POR_DEFECTO,
+) -> PaginaSalida[NotificacionSalida]:
     """Avisos enviados a un socio (el propio socio o el personal)."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
-    return PaginaSalida.desde_pagina(avisos.mensajes(socio=socio, desde=desde, limite=limite),
-                                     NotificacionSalida.desde)
+    return PaginaSalida.desde_pagina(avisos.mensajes(socio=socio, desde=desde, limite=limite), NotificacionSalida.desde)
 
 
 @del_socio.patch("/{id_socio}/recordatorios", response_model=SocioSalida, responses=errores(401, 403, 404, 422))
-def cambiar_recordatorios(id_socio: int, datos: RecordatoriosCambio, avisos: Avisos, biblioteca: Bib,
-                          cuenta: CuentaActual) -> SocioSalida:
+def cambiar_recordatorios(
+    id_socio: int, datos: RecordatoriosCambio, avisos: Avisos, biblioteca: Bib, cuenta: CuentaActual
+) -> SocioSalida:
     """Activar o quitar los recordatorios opcionales (vence pronto, recoger mañana)."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
@@ -149,21 +168,29 @@ def dispositivos(id_socio: int, avisos: Avisos, biblioteca: Bib, cuenta: CuentaA
     return [SuscripcionSalida.desde(s) for s in avisos.suscripciones(socio)]
 
 
-@del_socio.post("/{id_socio}/push", response_model=SuscripcionSalida, status_code=status.HTTP_201_CREATED,
-                 responses=errores(401, 403, 404, 422))
-def suscribir(id_socio: int, datos: SuscripcionCrear, avisos: Avisos, biblioteca: Bib,
-              cuenta: CuentaActual) -> SuscripcionSalida:
+@del_socio.post(
+    "/{id_socio}/push",
+    response_model=SuscripcionSalida,
+    status_code=status.HTTP_201_CREATED,
+    responses=errores(401, 403, 404, 422),
+)
+def suscribir(
+    id_socio: int, datos: SuscripcionCrear, avisos: Avisos, biblioteca: Bib, cuenta: CuentaActual
+) -> SuscripcionSalida:
     """Activar las notificaciones en este dispositivo (lo llama Mi biblioteca)."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
-    return SuscripcionSalida.desde(avisos.suscribir(socio, datos.endpoint, datos.keys.p256dh, datos.keys.auth,
-                                                    datos.dispositivo))
+    return SuscripcionSalida.desde(
+        avisos.suscribir(socio, datos.endpoint, datos.keys.p256dh, datos.keys.auth, datos.dispositivo)
+    )
 
 
-@del_socio.delete("/{id_socio}/push/{id_suscripcion}", status_code=status.HTTP_204_NO_CONTENT,
-                   responses=errores(401, 403, 404))
-def quitar_dispositivo(id_socio: int, id_suscripcion: int, avisos: Avisos, biblioteca: Bib,
-                       cuenta: CuentaActual) -> None:
+@del_socio.delete(
+    "/{id_socio}/push/{id_suscripcion}", status_code=status.HTTP_204_NO_CONTENT, responses=errores(401, 403, 404)
+)
+def quitar_dispositivo(
+    id_socio: int, id_suscripcion: int, avisos: Avisos, biblioteca: Bib, cuenta: CuentaActual
+) -> None:
     """Dejar de recibir notificaciones en un dispositivo."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)

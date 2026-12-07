@@ -118,8 +118,12 @@ def test_multas_y_abono():
 
 @pytest.mark.parametrize(
     ("importe", "error", "mensaje"),
-    [(Decimal("0"), ValueError, "mayor que 0"), (Decimal("9"), ValueError, "supera la deuda"),
-     (Decimal("-1"), ValueError, "menor que 0"), (1, TypeError, "Decimal")],
+    [
+        (Decimal("0"), ValueError, "mayor que 0"),
+        (Decimal("9"), ValueError, "supera la deuda"),
+        (Decimal("-1"), ValueError, "menor que 0"),
+        (1, TypeError, "Decimal"),
+    ],
 )
 def test_abono_invalido_no_cambia_la_deuda(importe, error, mensaje):
     socio = f.socio()

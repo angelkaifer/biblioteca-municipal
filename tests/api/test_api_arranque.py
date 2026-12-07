@@ -27,8 +27,10 @@ def test_el_fichero_env_se_lee_como_utf8(monkeypatch, tmp_path):
     for variable in ("BIBLIOTECA_NOMBRE", "BIBLIOTECA_MUNICIPIO"):
         monkeypatch.delenv(variable, raising=False)
     env = tmp_path / ".env"
-    env.write_bytes("BIBLIOTECA_JWT_SECRETO={}\nBIBLIOTECA_NOMBRE=Biblioteca Pública José Saramago\n"
-                    "BIBLIOTECA_MUNICIPIO=Mairena del Aljarafe\n".format("s" * 40).encode("utf-8"))
+    env.write_bytes(
+        "BIBLIOTECA_JWT_SECRETO={}\nBIBLIOTECA_NOMBRE=Biblioteca Pública José Saramago\n"
+        "BIBLIOTECA_MUNICIPIO=Mairena del Aljarafe\n".format("s" * 40).encode("utf-8")
+    )
     ajustes = Ajustes(_env_file=env)
     assert ajustes.nombre == "Biblioteca Pública José Saramago" and ajustes.municipio == "Mairena del Aljarafe"
     assert Ajustes.model_config["env_file_encoding"] == "utf-8"
@@ -109,21 +111,34 @@ def test_sembrar_demo_en_base_vacia_y_no_repetir(base, monkeypatch):
     resumen = sembrar_demo(base)
     # Préstamos abiertos: Quijote (Luis, con retraso), Cien años (Ana), El principito (Leo).
     # Alien vuelve con Eva en la cola, pero Eva debe dinero: se le aparta con aviso.
-    assert (resumen.secciones, resumen.obras, resumen.ejemplares, resumen.socios, resumen.prestamos_abiertos,
-            resumen.avisos, resumen.actividades, resumen.temporadas) == (8, 20, 30, 6, 3, 1, 5, 1)
+    assert (
+        resumen.secciones,
+        resumen.obras,
+        resumen.ejemplares,
+        resumen.socios,
+        resumen.prestamos_abiertos,
+        resumen.avisos,
+        resumen.actividades,
+        resumen.temporadas,
+    ) == (8, 20, 30, 6, 3, 1, 5, 1)
     motor = crear_motor(base)
     uow = UnidadDeTrabajoSql(motor)
     try:
         bib = Biblioteca("Biblioteca del barrio", "Madrid", uow=uow)
         assert [p.retraso() > 0 for p in bib.prestados_por_vencimiento()] == [True, False, False]
-        assert {s.nombre: s.multas_pendientes for s in bib.deudores()} == {"Eva": Decimal("7.50"), "Luis": Decimal("4.00")}
+        assert {s.nombre: s.multas_pendientes for s in bib.deudores()} == {
+            "Eva": Decimal("7.50"),
+            "Luis": Decimal("4.00"),
+        }
         assert uow.cuentas.por_email("ana@ejemplo.es") is None  # Sin cuentas ni contraseñas fijas.
         assert bib.obtener_ejemplar("BH-0001").ubicacion == "5 HAW bre"
         assert bib.obtener_seccion("5").nombre == "Ciencias"
         # La tertulia de hace una semana: Ana vino (+20) y la valoró (+5).
         ana = bib.buscar_socio_por_documento("12345678Z")
         assert [m.motivo.name for m in bib.movimientos_de(ana) if m.motivo.name != "RUTA"][-2:] == [
-            "ASISTENCIA", "VALORACION"]
+            "ASISTENCIA",
+            "VALORACION",
+        ]
         # La ruta del trimestre de hoy, con su ruta infantil y la general.
         temporada = uow.temporadas.en_curso(hoy())
         assert [r.nombre for r in temporada.rutas] == ["Ruta infantil", "Ruta general"]

@@ -54,8 +54,12 @@ def ics(actividad: Actividad, *, biblioteca: str, dominio: str, enlace: str, aho
     if actividad.cancelada:
         descripcion = f"CANCELADA: {actividad.motivo_cancelacion}\n\n{descripcion}".rstrip()
     lineas = [
-        "BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:-//{_texto(biblioteca)}//Actividades//ES", "CALSCALE:GREGORIAN",
-        "METHOD:PUBLISH", "BEGIN:VEVENT",
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        f"PRODID:-//{_texto(biblioteca)}//Actividades//ES",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "BEGIN:VEVENT",
         f"UID:actividad-{actividad.id}@{dominio}",
         f"DTSTAMP:{_instante(ahora)}",
         f"DTSTART:{_instante(actividad.inicio)}",
@@ -66,6 +70,7 @@ def ics(actividad: Actividad, *, biblioteca: str, dominio: str, enlace: str, aho
         f"CATEGORIES:{_texto(actividad.categoria)}",
         f"URL:{enlace}",
         f"STATUS:{'CANCELLED' if actividad.cancelada else 'CONFIRMED'}",
-        "END:VEVENT", "END:VCALENDAR",
+        "END:VEVENT",
+        "END:VCALENDAR",
     ]
     return "".join(trozo + "\r\n" for linea in lineas for trozo in _plegar(linea))

@@ -53,8 +53,12 @@ class PaginaSalida(Esquema, Generic[T]):
         Returns:
             La página de salida.
         """
-        return cls(elementos=[convertir(e) for e in pagina.elementos], total=pagina.total,
-                   desde=pagina.desde, limite=pagina.limite)
+        return cls(
+            elementos=[convertir(e) for e in pagina.elementos],
+            total=pagina.total,
+            desde=pagina.desde,
+            limite=pagina.limite,
+        )
 
 
 class Problema(Esquema):

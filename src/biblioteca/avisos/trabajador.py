@@ -49,9 +49,15 @@ class Trabajador:
         reloj: Segundos monótonos (inyectable en pruebas).
     """
 
-    def __init__(self, abrir: Callable[[], AbstractContextManager[ServicioAvisos]], *, por_tanda: int,
-                 cada_barrido: int = SEGUNDOS_BARRIDO, cada_reparto: int = SEGUNDOS_REPARTO,
-                 reloj: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        abrir: Callable[[], AbstractContextManager[ServicioAvisos]],
+        *,
+        por_tanda: int,
+        cada_barrido: int = SEGUNDOS_BARRIDO,
+        cada_reparto: int = SEGUNDOS_REPARTO,
+        reloj: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._abrir = abrir
         self._por_tanda = por_tanda
         self._cada_barrido = cada_barrido
@@ -83,8 +89,14 @@ class Trabajador:
         while not parar.is_set():
             try:
                 ronda = self.ronda()
-                if ronda.nuevas or any((ronda.reparto.enviadas, ronda.reparto.reintentar,
-                                        ronda.reparto.fallidas, ronda.reparto.descartadas)):
+                if ronda.nuevas or any(
+                    (
+                        ronda.reparto.enviadas,
+                        ronda.reparto.reintentar,
+                        ronda.reparto.fallidas,
+                        ronda.reparto.descartadas,
+                    )
+                ):
                     registro.info("Apuntados %s | %s", ronda.nuevas if ronda.nuevas is not None else "-", ronda.reparto)
                 if latido is not None:
                     latido.touch()

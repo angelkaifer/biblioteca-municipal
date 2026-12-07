@@ -42,8 +42,9 @@ def listar_secciones(
     return [SeccionSalida.desde(s, copias.get(s.codigo, 0)) for s in biblioteca.secciones(incluir_retiradas=True)]
 
 
-@router.post("", response_model=SeccionSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 409, 422))
+@router.post(
+    "", response_model=SeccionSalida, status_code=status.HTTP_201_CREATED, responses=errores(401, 403, 409, 422)
+)
 def crear_seccion(datos: SeccionCrear, biblioteca: Bib, _: Bibliotecario) -> SeccionSalida:
     """Dar de alta una sección. Un código que ya existe da 409."""
     seccion = datos.a_dominio()

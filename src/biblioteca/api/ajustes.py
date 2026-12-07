@@ -40,8 +40,9 @@ class AjustesBase(BaseSettings):
 
     # El .env se lee siempre como UTF-8: en Windows la codificación por defecto (cp1252) convertiría
     # "Pública" en "PÃºblica". Docker Compose también lo lee como UTF-8.
-    model_config = SettingsConfigDict(env_prefix="BIBLIOTECA_", env_file=".env", env_file_encoding="utf-8",
-                                      extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="BIBLIOTECA_", env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
 
     database_url: str = Field(URL_POR_DEFECTO, validation_alias=AliasChoices(VARIABLE_URL, "database_url"))
     nombre: str = Field("Biblioteca municipal", min_length=1)

@@ -79,8 +79,7 @@ def validar_texto(valor: Any, campo: str, maximo: int | None = None) -> str:
     return texto
 
 
-def validar_rango(valor: Numero, campo: str, minimo: Numero | None = None,
-                  maximo: Numero | None = None) -> Numero:
+def validar_rango(valor: Numero, campo: str, minimo: Numero | None = None, maximo: Numero | None = None) -> Numero:
     """Comprueba que un número está entre dos límites (ambos incluidos).
 
     Args:
@@ -104,8 +103,7 @@ def validar_rango(valor: Numero, campo: str, minimo: Numero | None = None,
     return valor
 
 
-def validar_entero(valor: Any, campo: str, minimo: int | None = None,
-                   maximo: int | None = None) -> int:
+def validar_entero(valor: Any, campo: str, minimo: int | None = None, maximo: int | None = None) -> int:
     """Comprueba que un valor es un ``int`` (no ``bool``) dentro de un rango.
 
     Args:
@@ -124,8 +122,7 @@ def validar_entero(valor: Any, campo: str, minimo: int | None = None,
     return validar_rango(validar_tipo(valor, int, campo), campo, minimo, maximo)
 
 
-def validar_decimal(valor: Any, campo: str, minimo: Decimal | None = None,
-                    maximo: Decimal | None = None) -> Decimal:
+def validar_decimal(valor: Any, campo: str, minimo: Decimal | None = None, maximo: Decimal | None = None) -> Decimal:
     """Comprueba que un valor es un ``Decimal`` dentro de un rango.
 
     Solo se admite ``Decimal``: aceptar ``float`` metería errores de redondeo en el dinero.

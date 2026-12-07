@@ -14,8 +14,11 @@ from .comunes import Esquema
 class SeccionCrear(Esquema):
     """Alta de una sección. El código no se puede cambiar después."""
 
-    codigo: str = Field(max_length=limites.CODIGO_SECCION, examples=["N"],
-                        description=f"De 1 a {limites.CODIGO_SECCION} letras sin tildes o cifras; se guarda en mayúsculas")
+    codigo: str = Field(
+        max_length=limites.CODIGO_SECCION,
+        examples=["N"],
+        description=f"De 1 a {limites.CODIGO_SECCION} letras sin tildes o cifras; se guarda en mayúsculas",
+    )
     nombre: str = Field(max_length=limites.NOMBRE_SECCION, examples=["Narrativa adultos"])
     planta: str = Field(max_length=limites.PLANTA, examples=["Baja"])
     lugar: str | None = Field(None, max_length=limites.LUGAR, examples=["Junto a la entrada"])
@@ -78,5 +81,6 @@ class SeccionSalida(SeccionResumen):
         Returns:
             El esquema.
         """
-        return cls(**SeccionResumen.desde(seccion).model_dump(), orden=seccion.orden, activa=seccion.activa,
-                   copias=copias)
+        return cls(
+            **SeccionResumen.desde(seccion).model_dump(), orden=seccion.orden, activa=seccion.activa, copias=copias
+        )

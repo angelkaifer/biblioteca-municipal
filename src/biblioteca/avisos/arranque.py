@@ -29,16 +29,20 @@ def crear_canales(ajustes: AjustesEnvio, *, push: bool = True) -> dict[Canal, Ca
         canales[Canal.EMAIL] = CanalConsola(Canal.EMAIL)
     elif ajustes.correo == "smtp":
         clave = ajustes.smtp_clave.get_secret_value() if ajustes.smtp_clave is not None else None
-        canales[Canal.EMAIL] = CanalEmailSmtp(ajustes.smtp_host, ajustes.smtp_puerto,
-                                              SeguridadSmtp(ajustes.smtp_seguridad), ajustes.remitente,
-                                              usuario=ajustes.smtp_usuario, clave=clave)
+        canales[Canal.EMAIL] = CanalEmailSmtp(
+            ajustes.smtp_host,
+            ajustes.smtp_puerto,
+            SeguridadSmtp(ajustes.smtp_seguridad),
+            ajustes.remitente,
+            usuario=ajustes.smtp_usuario,
+            clave=clave,
+        )
     if push and ajustes.vapid_privada is not None:
         canales[Canal.PUSH] = CanalPush(ajustes.vapid_privada.get_secret_value(), ajustes.vapid_contacto)
     return canales
 
 
-def crear_servicio(ajustes: AjustesEnvio, uow: UnidadDeTrabajo,
-                   canales: dict[Canal, CanalAviso]) -> ServicioAvisos:
+def crear_servicio(ajustes: AjustesEnvio, uow: UnidadDeTrabajo, canales: dict[Canal, CanalAviso]) -> ServicioAvisos:
     """Crea el servicio de avisos sobre una unidad de trabajo.
 
     Args:
@@ -52,7 +56,12 @@ def crear_servicio(ajustes: AjustesEnvio, uow: UnidadDeTrabajo,
     """
     biblioteca = Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow)
     privacidad = ServicioPrivacidad(uow, biblioteca)
-    return ServicioAvisos(uow, canales, nombre_biblioteca=ajustes.nombre, url_publica=ajustes.url_publica,
-                          liberar_caducados=biblioteca.liberar_avisos_caducados,
-                          plazos_privacidad=privacidad.aplicar_plazos,
-                          por_dar_de_baja=privacidad.socios_por_dar_de_baja)
+    return ServicioAvisos(
+        uow,
+        canales,
+        nombre_biblioteca=ajustes.nombre,
+        url_publica=ajustes.url_publica,
+        liberar_caducados=biblioteca.liberar_avisos_caducados,
+        plazos_privacidad=privacidad.aplicar_plazos,
+        por_dar_de_baja=privacidad.socios_por_dar_de_baja,
+    )

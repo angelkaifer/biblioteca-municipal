@@ -210,8 +210,11 @@ def test_fecha_sin_conexion_admitida(fecha, resultado):
 
 @pytest.mark.parametrize(
     ("fecha", "error", "mensaje"),
-    [(date(2026, 3, 11), ValueError, "futura"), (date(2026, 3, 2), ValueError, "últimos 7 días"),
-     ("2026-03-05", TypeError, "fecha")],
+    [
+        (date(2026, 3, 11), ValueError, "futura"),
+        (date(2026, 3, 2), ValueError, "últimos 7 días"),
+        ("2026-03-05", TypeError, "fecha"),
+    ],
 )
 def test_fecha_sin_conexion_rechazada(fecha, error, mensaje):
     with pytest.raises(error, match=mensaje):

@@ -246,8 +246,7 @@ class Prestamo:
         # Decisión: un préstamo vencido no se renueva; antes hay que devolverlo y pagar.
         if fecha > self._fecha_limite:
             raise ReglaIncumplida(
-                f"El préstamo de {self._ejemplar} venció el "
-                f"{self._fecha_limite:%d/%m/%Y} y ya no se puede renovar"
+                f"El préstamo de {self._ejemplar} venció el {self._fecha_limite:%d/%m/%Y} y ya no se puede renovar"
             )
 
     def renovar(self, fecha: date | None = None, permitidas: int = 1) -> date:

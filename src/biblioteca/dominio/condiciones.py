@@ -75,4 +75,6 @@ class PoliticaPorTipo:
     def condiciones(self, socio: Socio, fecha: date) -> Condiciones:
         """Ver PoliticaSocio.condiciones."""
         tipo = socio.tipo(fecha)
-        return Condiciones(limite_prestamos=tipo.limite_prestamos, renovaciones=1, motivo=f"socio {tipo.etiqueta.lower()}")
+        return Condiciones(
+            limite_prestamos=tipo.limite_prestamos, renovaciones=1, motivo=f"socio {tipo.etiqueta.lower()}"
+        )
