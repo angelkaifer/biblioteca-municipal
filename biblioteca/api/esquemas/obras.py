@@ -8,9 +8,11 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from ...dominio import limites
+from ...dominio.ejemplares import Ejemplar
 from ...dominio.idiomas import IDIOMAS
 from ...dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Obra, Revista, RolAutoria
 from .comunes import Dinero, Esquema, nombres
+from .secciones import SeccionResumen
 
 
 class ContribucionEsquema(Esquema):
@@ -120,6 +122,13 @@ class Disponibilidad(Esquema):
     total: int
 
 
+def _identidad(obra: Obra) -> dict[str, Any]:
+    """Lo que identifica una obra al buscarla: común a la ficha y a la copia local del quiosco."""
+    return {"id": obra.id, "tipo": obra.tipo.lower(), "titulo": obra.titulo, "subtitulo": obra.subtitulo,
+            "anio": obra.anio, "materias": sorted(obra.materias),
+            "contribuciones": [ContribucionEsquema(nombre=c.nombre, rol=c.rol.name) for c in obra.contribuciones]}
+
+
 class ObraSalida(Esquema):
     """Obra del catálogo con los datos de su tipo. No contiene datos de personas usuarias."""
 
@@ -158,10 +167,7 @@ class ObraSalida(Esquema):
             El esquema.
         """
         datos: dict[str, Any] = {
-            "id": obra.id, "tipo": obra.tipo.lower(), "titulo": obra.titulo, "subtitulo": obra.subtitulo,
-            "anio": obra.anio, "idioma": obra.idioma, "editorial": obra.editorial,
-            "contribuciones": [ContribucionEsquema(nombre=c.nombre, rol=c.rol.name) for c in obra.contribuciones],
-            "materias": sorted(obra.materias), "edad_minima": obra.edad_minima,
+            **_identidad(obra), "idioma": obra.idioma, "editorial": obra.editorial, "edad_minima": obra.edad_minima,
             "plazo_prestamo_dias": obra.plazo_prestamo, "multa_diaria": obra.multa_diaria,
             "disponibilidad": disponibilidad,
         }
@@ -203,3 +209,55 @@ class MateriaSalida(Esquema):
 
     materia: str
     obras: int
+
+
+class SitioLocal(Esquema):
+    """Dónde suele estar una obra: sección y tejuelo, sin decir si la copia está libre ahora."""
+
+    seccion: str = Field(description="Código de la sección (ver `secciones`)")
+    ubicacion: str = Field(description="Código de la sección y signatura, como en el tejuelo")
+    solo_sala: bool
+
+
+class ObraLocal(Esquema):
+    """Obra en la copia local del catálogo: lo justo para buscarla y encontrarla en la estantería."""
+
+    id: int
+    tipo: Literal["libro", "revista", "audiovisual"]
+    titulo: str
+    subtitulo: str | None
+    anio: int
+    contribuciones: list[ContribucionEsquema]
+    materias: list[str]
+    sitios: list[SitioLocal]
+
+
+class CatalogoLocal(Esquema):
+    """Catálogo completo para que el quiosco siga buscando sin conexión con el servidor.
+
+    No dice qué copias están prestadas (eso cambia a cada momento) ni nada de personas usuarias.
+    """
+
+    secciones: list[SeccionResumen]
+    obras: list[ObraLocal]
+
+    @classmethod
+    def desde(cls, catalogo: tuple[tuple[Obra, tuple[Ejemplar, ...]], ...]) -> CatalogoLocal:
+        """Construye la copia local.
+
+        Args:
+            catalogo: Cada obra con sus copias en el catálogo (ver ``Biblioteca.catalogo_con_copias``).
+
+        Returns:
+            El esquema, con un sitio por tejuelo distinto y solo las secciones que se usan.
+        """
+        secciones: dict[str, SeccionResumen] = {}
+        obras = []
+        for obra, copias in catalogo:
+            sitios: dict[str, SitioLocal] = {}
+            for c in copias:
+                secciones.setdefault(c.seccion.codigo, SeccionResumen.desde(c.seccion))
+                sitios.setdefault(c.ubicacion, SitioLocal(seccion=c.seccion.codigo, ubicacion=c.ubicacion,
+                                                          solo_sala=c.solo_sala))
+            obras.append(ObraLocal(**_identidad(obra), sitios=list(sitios.values())))
+        return cls(secciones=sorted(secciones.values(), key=lambda s: s.codigo), obras=obras)

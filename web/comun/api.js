@@ -30,6 +30,15 @@ export class ErrorApi extends Error {
 const CLAVE_CUENTA = "biblioteca.cuenta";
 
 /**
+ * ¿El error significa que no hay servidor (red caída, proxy sin API o base de datos parada)?
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function sinServidor(error) {
+  return error instanceof ErrorApi && [0, 502, 503, 504].includes(error.estado);
+}
+
+/**
  * Sesión del navegador, mientras la pestaña está abierta: el token y la última cuenta
  * leída (para seguir en el mostrador si se recarga sin conexión con el servidor).
  */

@@ -5,6 +5,7 @@ Con la variable BIBLIOTECA_CAPTURAS=carpeta se guardan capturas de cada pantalla
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -93,3 +94,39 @@ def test_se_abre_sin_servidor_si_el_navegador_la_guardo(pagina: Page, servidor: 
     expect(pagina.get_by_text("Sin conexión con el servidor")).to_be_visible()
     expect(pagina.get_by_role("navigation", name="Secciones").get_by_text("Sin conexión")).to_be_visible()
     pagina.context.set_offline(False)
+
+
+def test_el_quiosco_sigue_buscando_en_su_copia_del_catalogo(pagina: Page, servidor: str):
+    pagina.set_viewport_size({"width": 1080, "height": 1300})
+    pagina.goto(f"{servidor}/quiosco/")
+    expect(pagina.get_by_role("heading", name="¿Qué buscas?")).to_be_visible()
+    # Espera a que el quiosco haya guardado el catálogo y la aplicación.
+    pagina.wait_for_function("""async () => {
+        await navigator.serviceWorker.ready;
+        const bd = await new Promise((ok) => { const p = indexedDB.open("biblioteca-quiosco", 1); p.onsuccess = () => ok(p.result); });
+        const guardado = await new Promise((ok) => {
+            const p = bd.transaction("catalogo").objectStore("catalogo").get("actual"); p.onsuccess = () => ok(p.result); });
+        const cache = await caches.open("biblioteca-quiosco-v1");
+        return Boolean(guardado) && (await cache.keys()).some((r) => r.url.endsWith("/catalogo-local.js"));
+    }""")
+    cortar_servidor(pagina)
+
+    pagina.get_by_label("Qué buscas").fill("QUIJOTE mancha")  # Palabras sueltas, en mayúsculas.
+    pagina.get_by_role("button", name="Buscar").click()
+    expect(pagina.get_by_text("Sin conexión con el catálogo en línea.")).to_be_visible()
+    expect(pagina.get_by_text("1 resultado")).to_be_visible()
+    expect(pagina.get_by_text("Pregunta si está libre")).to_be_visible()  # No sabe qué está prestado.
+    capturar(pagina, "65-quiosco-sin-conexion")
+
+    pagina.get_by_text("Don Quijote de la Mancha").click()
+    expect(pagina.get_by_text("Normalmente está en:")).to_be_visible()
+    expect(pagina.get_by_text("N CER qui")).to_be_visible()
+    expect(pagina.locator(".relacionadas").filter(has_text="Más sobre Clásicos")).to_be_visible()
+    capturar(pagina, "66-quiosco-ficha-sin-conexion")
+
+    # Aunque se reinicie el navegador del quiosco sin red, la aplicación y el catálogo siguen ahí.
+    pagina.context.set_offline(True)
+    pagina.goto(f"{servidor}/quiosco/#/buscar?texto=principito")
+    expect(pagina.get_by_role("button", name=re.compile("El principito"))).to_be_visible()
+    pagina.context.set_offline(False)
+    pagina.context.unroute(API)

@@ -1,6 +1,9 @@
 """Catálogo: consulta pública (quiosco, web) y gestión del personal."""
 
+import pytest
+
 from apoyo import problema
+from biblioteca.api.cache import CacheTemporal
 
 URL = "/api/v1"
 LIBRO = {"tipo": "libro", "titulo": "La Regenta", "anio": 1885, "isbn": "978-84-206-3301-5", "paginas": 900,
@@ -208,3 +211,49 @@ def test_dinero_con_mas_de_dos_decimales(api):
     nueva = {"codigo_barras": "X-1", "obra_id": api.id_quijote, "seccion": "N", "signatura": "A",
              "valor_reposicion": "1.234"}
     problema(api.cliente.post(f"{URL}/ejemplares", json=nueva, headers=api.marta), 422, "DATO_INVALIDO")
+
+
+# --- copia local del quiosco ---
+def test_catalogo_completo_para_el_quiosco_sin_prestamos_ni_personas(api):
+    api.cliente.post(f"{URL}/prestamos", json={"socio_id": api.id_ana, "codigo_barras": "QJ-0001"}, headers=api.marta)
+    respuesta = api.cliente.get(f"{URL}/catalogo")
+    assert respuesta.status_code == 200 and respuesta.headers["etag"].startswith('"')
+    cuerpo = respuesta.json()
+    assert cuerpo["secciones"] == [{"codigo": "DVD", "nombre": "Cine", "planta": "1", "lugar": None},
+                                   {"codigo": "N", "nombre": "Narrativa", "planta": "Baja", "lugar": None}]
+    quijote, revista, alien = cuerpo["obras"]
+    # Dos copias en el mismo tejuelo = un solo sitio; la revista no tiene copias.
+    assert quijote["sitios"] == [{"seccion": "N", "ubicacion": "N CER qui", "solo_sala": False}]
+    assert quijote["contribuciones"] == [{"nombre": "Miguel de Cervantes", "rol": "AUTOR"}]
+    assert revista["sitios"] == [] and alien["tipo"] == "audiovisual"
+    texto = respuesta.text
+    assert "Ana" not in texto and "PRESTADO" not in texto and "disponib" not in texto
+
+
+def test_catalogo_completo_con_etag_y_304(api):
+    api.app.state.cache_catalogo = CacheTemporal(0)  # Se recalcula en cada petición.
+    etag = api.cliente.get(f"{URL}/catalogo").headers["etag"]
+    sin_cambios = api.cliente.get(f"{URL}/catalogo", headers={"If-None-Match": etag})
+    assert sin_cambios.status_code == 304 and sin_cambios.content == b"" and sin_cambios.headers["etag"] == etag
+    api.cliente.post(f"{URL}/ejemplares/AL-0001/baja", headers=api.marta)  # Cambia: sin el sitio de Alien.
+    nueva = api.cliente.get(f"{URL}/catalogo", headers={"If-None-Match": etag})
+    assert nueva.status_code == 200 and nueva.headers["etag"] != etag and nueva.json()["obras"][2]["sitios"] == []
+
+
+def test_cache_temporal_calcula_como_mucho_una_vez_por_periodo():
+    reloj = [100.0]
+    calculos = []
+    cache = CacheTemporal(300, reloj=lambda: reloj[0])
+
+    def calcular():
+        calculos.append(reloj[0])
+        return "{}"
+
+    assert cache.obtener(calcular) == cache.obtener(calcular)
+    reloj[0] = 399.9
+    cache.obtener(calcular)
+    reloj[0] = 400.0  # 300 s después del primero: se recalcula.
+    cache.obtener(calcular)
+    assert calculos == [100.0, 400.0]
+    with pytest.raises(ValueError, match="negativos"):
+        CacheTemporal(-1)

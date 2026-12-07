@@ -61,3 +61,6 @@ html.letra-grande .cabecera #letra { background: light-dark(#fff, #0f1220); colo
 .aviso-inactividad button { justify-content: center; text-align: center; }
 .actividad { display: grid; gap: 0.35rem; align-content: start; }
 .actividad .titulo { font-size: 1.15rem; }
+
+/* Sin conexión: se busca en la copia local del catálogo */
+.aviso-conexion { max-width: 70rem; margin: 1rem auto 0; width: calc(100% - 2 * clamp(1rem, 4vw, 3rem)); border-radius: 14px; }

@@ -269,6 +269,18 @@ class Biblioteca:
         """Materias del catálogo con cuántas obras tiene cada una, por orden alfabético."""
         return self._uow.obras.materias()
 
+    def catalogo_con_copias(self) -> tuple[tuple[Obra, tuple[Ejemplar, ...]], ...]:
+        """Todo el catálogo con sus copias, sin las de baja (copia local del quiosco).
+
+        Returns:
+            Cada obra, por orden de alta, con sus copias en el catálogo.
+        """
+        copias: dict[int, list[Ejemplar]] = {}
+        for ejemplar in self._uow.ejemplares.todos():
+            if not ejemplar.de_baja:
+                copias.setdefault(ejemplar.obra.id, []).append(ejemplar)
+        return tuple((obra, tuple(copias.get(obra.id, ()))) for obra in self._uow.obras.todas())
+
     def modificar_obra(self, obra: Obra, **cambios: Any) -> Obra:
         """Corrige datos de una obra (ver CAMPOS_EDITABLES de su clase).
 
