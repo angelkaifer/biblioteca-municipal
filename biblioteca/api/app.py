@@ -11,7 +11,7 @@ documentación interactiva en /docs. Antes hay que tener la base de datos al dí
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -19,20 +19,36 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine
 
 from ..aplicacion.avisos import CanalAviso
+from ..aplicacion.importacion import ConsultaIsbn
 from ..avisos.arranque import crear_canales
 from ..dominio.notificaciones import Canal
+from ..infraestructura.importacion.en_linea import consultas_configuradas
 from ..infraestructura.sql import crear_motor
 from .ajustes import Ajustes
 from .dependencias import PREFIJO
 from .errores import registrar_manejadores
 from .limitador import LimitadorIntentos, LimitadorPeticiones
-from .rutas import auth, ejemplares, informes, mensajes, obras, operacion, secciones, socios
+from .rutas import (
+    actividades,
+    auth,
+    ejemplares,
+    fidelidad,
+    importacion,
+    informes,
+    mensajes,
+    obras,
+    operacion,
+    secciones,
+    socios,
+    temporadas,
+)
 from .seguridad import CifradorArgon2
 from .web import montar_web
 
 
 def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
-               canales: Mapping[Canal, CanalAviso] | None = None) -> FastAPI:
+               canales: Mapping[Canal, CanalAviso] | None = None,
+               consultas: Sequence[ConsultaIsbn] | None = None) -> FastAPI:
     """Crea la aplicación con sus rutas, manejadores de error y objetos compartidos.
 
     Args:
@@ -41,6 +57,7 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
             (y se cierra al apagar la aplicación).
         canales: Canales de envío inmediato (código de acceso, correo de prueba). Por defecto,
             el email que digan los ajustes.
+        consultas: Fuentes de «Rellenar desde ISBN». Por defecto, las de BIBLIOTECA_FUENTES_ISBN.
 
     Returns:
         La aplicación.
@@ -68,6 +85,8 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
     app.state.motor = motor
     app.state.cifrador = CifradorArgon2()
     app.state.canales = dict(canales) if canales is not None else crear_canales(ajustes, push=False)
+    app.state.consultas_isbn = (tuple(consultas) if consultas is not None else tuple(
+        consultas_configuradas(ajustes.fuentes_isbn, ajustes.contacto_fuentes, ajustes.tiempo_fuentes)))
     app.state.limitador = LimitadorPeticiones(ajustes.limite_publico_por_minuto)
     app.state.intentos_cuenta = LimitadorIntentos(ajustes.intentos_por_cuenta)
     app.state.intentos_ip = LimitadorIntentos(ajustes.intentos_por_ip)
@@ -79,7 +98,8 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
     registrar_manejadores(app)
     for router in (auth.router, obras.router, obras.materias, obras.vocabularios, secciones.router, ejemplares.router, socios.router,
                    operacion.prestamos, operacion.reservas, operacion.avisos, mensajes.router, mensajes.push, mensajes.del_socio,
-                   informes.informes, informes.salud):
+                   informes.informes, informes.salud, fidelidad.router, actividades.router, actividades.del_socio,
+                   temporadas.router, temporadas.del_socio, importacion.router):
         app.include_router(router, prefix=PREFIJO)
     montar_web(app)
     return app

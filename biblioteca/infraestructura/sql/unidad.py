@@ -17,12 +17,14 @@ from sqlalchemy import Connection, Engine
 
 from ...dominio.entidad import EntidadConId
 from .repositorios import (
+    RepositorioActividadesSql,
     RepositorioAvisosSql,
     RepositorioCodigosAccesoSql,
     RepositorioConfigAvisosSql,
     RepositorioCuentasSql,
     RepositorioEjemplaresSql,
     RepositorioEsperasSql,
+    RepositorioFidelidadSql,
     RepositorioNotificacionesSql,
     RepositorioObrasSql,
     RepositorioPagosSql,
@@ -30,6 +32,7 @@ from .repositorios import (
     RepositorioSeccionesSql,
     RepositorioSociosSql,
     RepositorioSuscripcionesPushSql,
+    RepositorioTemporadasSql,
     _RepositorioSql,
 )
 
@@ -58,6 +61,9 @@ class UnidadDeTrabajoSql:
         self.esperas = RepositorioEsperasSql(self)
         self.avisos = RepositorioAvisosSql(self)
         self.pagos = RepositorioPagosSql(self)
+        self.fidelidad = RepositorioFidelidadSql(self)
+        self.actividades = RepositorioActividadesSql(self)
+        self.temporadas = RepositorioTemporadasSql(self)
         self.cuentas = RepositorioCuentasSql(self)
         self.codigos_acceso = RepositorioCodigosAccesoSql(self)
         self.notificaciones = RepositorioNotificacionesSql(self)
@@ -65,7 +71,7 @@ class UnidadDeTrabajoSql:
         self.config_avisos = RepositorioConfigAvisosSql(self)
         self._por_tipo: dict[str, _RepositorioSql] = {
             r.TIPO: r for r in (self.obras, self.secciones, self.ejemplares, self.socios, self.prestamos, self.avisos,
-                                self.pagos, self.cuentas, self.codigos_acceso, self.notificaciones,
+                                self.pagos, self.fidelidad, self.actividades, self.temporadas, self.cuentas, self.codigos_acceso, self.notificaciones,
                                 self.suscripciones_push, self.config_avisos)
         }
 
@@ -152,6 +158,18 @@ class UnidadDeTrabajoSql:
         if nuevo:
             self._nuevos.append((tipo, clave))
         return objeto
+
+    def clave_de(self, tipo: str, objeto: Any) -> Hashable | None:
+        """Clave en la base de datos de un objeto cargado (para objetos sin id propio, como un préstamo).
+
+        Args:
+            tipo: Tipo de objeto.
+            objeto: El objeto.
+
+        Returns:
+            Su clave, o None si no está en el mapa.
+        """
+        return next((clave for (t, clave), o in self._objetos.items() if t == tipo and o is objeto), None)
 
     def olvidar(self, tipo: str, clave: Hashable) -> None:
         """Quita un objeto del mapa (se ha borrado su fila).

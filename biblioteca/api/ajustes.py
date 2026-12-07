@@ -14,6 +14,20 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ..infraestructura.sql.conexion import URL_POR_DEFECTO, VARIABLE_URL
 
 
+def vacio_a_none(valor: object) -> object:
+    """Texto vacío o en blanco -> None.
+
+    Compose pasa las variables no definidas como texto vacío: equivale a no tenerlas.
+
+    Args:
+        valor: Valor leído del entorno.
+
+    Returns:
+        None si es texto en blanco; si no, el mismo valor.
+    """
+    return None if isinstance(valor, str) and not valor.strip() else valor
+
+
 class AjustesBase(BaseSettings):
     """Ajustes que comparten la API y los comandos de administración (sin secretos).
 
@@ -62,8 +76,7 @@ class AjustesEnvio(AjustesBase):
     @field_validator("smtp_usuario", "smtp_clave", "vapid_publica", "vapid_privada", "vapid_contacto", mode="before")
     @classmethod
     def _vacio_es_none(cls, valor: object) -> object:
-        # Compose pasa las variables no definidas como texto vacío: equivale a no tenerlas.
-        return None if isinstance(valor, str) and not valor.strip() else valor
+        return vacio_a_none(valor)
 
     @model_validator(mode="after")
     def _completos(self) -> AjustesEnvio:
@@ -91,6 +104,16 @@ class Ajustes(AjustesEnvio):
     intentos_por_ip: int = Field(20, ge=0)
     # Orígenes web que pueden llamar a la API desde el navegador (CORS), separados por comas.
     origenes_cors: str = ""
+    # Fuentes para «Rellenar desde ISBN», en orden de preferencia (bne, openlibrary). Vacío = ninguna.
+    fuentes_isbn: str = "bne,openlibrary"
+    # Email o web de la biblioteca que viaja en el User-Agent de esas consultas (Open Library lo pide).
+    contacto_fuentes: str | None = None
+    tiempo_fuentes: float = Field(8.0, gt=0, le=30)  # Segundos máximos por consulta.
+
+    @field_validator("contacto_fuentes", mode="before")
+    @classmethod
+    def _contacto_vacio(cls, valor: object) -> object:
+        return vacio_a_none(valor)
 
     @property
     def lista_origenes_cors(self) -> list[str]:

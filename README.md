@@ -29,7 +29,10 @@ bibliotecaMunicipal/
 │   │   ├── entidad.py            # EntidadConId (id del repositorio) y Editable (edición atómica)
 │   │   ├── errores.py            # NoEncontrado, ReglaIncumplida, Duplicado (subclases de ValueError)
 │   │   ├── cuentas.py            # Cuenta de acceso (email, hash, rol, versión de sesión), Rol y CodigoAcceso
-│   │   ├── condiciones.py        # Condiciones del socio y PoliticaSocio (hoy, PoliticaPorTipo)
+│   │   ├── condiciones.py        # Condiciones del socio, PoliticaSocio y PoliticaPorTipo
+│   │   ├── fidelidad.py          # Plan de fidelidad: niveles, puntos, puntuación y PoliticaFidelidad
+│   │   ├── actividades.py        # Actividad, Inscripcion (plaza, espera, baja, asistencia) y Valoracion
+│   │   ├── temporadas.py         # Temporada, Ruta, Reto (TipoReto), PremioRuta, avance de los retos y Sello
 │   │   ├── limites.py            # Longitudes máximas de los textos (dominio y tablas)
 │   │   ├── identificadores.py    # Isbn, Issn, Ean, Documento (DNI/NIE) con dígito de control
 │   │   ├── contacto.py           # Direccion y Contacto (objetos de valor)
@@ -43,10 +46,13 @@ bibliotecaMunicipal/
 │   │   ├── notificaciones.py     # Avisos al socio: Notificacion, PlantillaAviso, AjustesAvisos, SuscripcionPush
 │   │   └── historico.py          # Historico: inmutable, iterable, ordenable por retraso
 │   ├── aplicacion/               # Casos de uso. Depende del dominio y de los contratos
-│   │   ├── puertos.py            # Contratos (Protocol): 13 repositorios y UnidadDeTrabajo
+│   │   ├── puertos.py            # Contratos (Protocol): 16 repositorios y UnidadDeTrabajo
 │   │   ├── servicio.py           # Biblioteca: reglas de negocio sobre el almacén que recibe
 │   │   ├── cuentas.py            # ServicioCuentas: alta, autenticación, contraseñas, códigos de acceso (Cifrador inyectado)
 │   │   ├── avisos.py             # ServicioAvisos: barrido, reparto con reintentos, código por email, plantillas (CanalAviso)
+│   │   ├── actividades.py        # ServicioActividades: programación, inscripciones, asistencia con puntos, valoraciones
+│   │   ├── temporadas.py         # ServicioTemporadas y revisar_ruta (premios y sello al cumplir retos, en la misma transacción)
+│   │   ├── comprobaciones.py     # Comprobaciones comunes de los servicios (socio registrado)
 │   │   ├── paginacion.py         # Pagina y límites (máx. 100 por página)
 │   │   ├── datos_demo.py         # Datos de ejemplo con fechas relativas a hoy (solo en base vacía, sin cuentas)
 │   │   └── informes.py           # Informes como funciones puras: datos ordenados y texto
@@ -54,9 +60,9 @@ bibliotecaMunicipal/
 │   │   ├── memoria.py            # UnidadDeTrabajoEnMemoria (pruebas rápidas)
 │   │   ├── canales.py            # Envío de avisos: SMTP, Web Push (VAPID), consola y memoria
 │   │   └── sql/                  # Base de datos con SQLAlchemy 2.0 (Core)
-│   │       ├── tablas.py         # Las 19 tablas: claves, CHECK e índices
+│   │       ├── tablas.py         # Las 26 tablas: claves, CHECK e índices
 │   │       ├── traductores.py    # Fila <-> objeto del dominio (dinero en céntimos)
-│   │       ├── repositorios.py   # Los 13 repositorios sobre SQL (con paginación LIMIT/OFFSET)
+│   │       ├── repositorios.py   # Los 15 repositorios sobre SQL (con paginación LIMIT/OFFSET)
 │   │       ├── unidad.py         # UnidadDeTrabajoSql: transacción + mapa de identidad
 │   │       ├── cerrojo.py        # Cerrojo entre procesos (advisory lock de Postgres)
 │   │       └── conexion.py       # crear_motor() y DATABASE_URL
@@ -125,14 +131,39 @@ Audiovisual 3 días y 1,00 €/día (15 €). Tipos de socio por edad: Infantil 
 
 - **Prestar** una copia: el ejemplar debe ser prestable (no de baja, no solo sala, no dañado), no estar prestado ni
   apartado; el socio no puede estar de baja ni suspendido, ni tener el carnet caducado ni multas, ni superar el límite
-  de su tipo, ni tener ya otra copia de la misma obra, y debe tener la edad mínima del audiovisual.
+  de sus condiciones (tipo + nivel), ni tener ya otra copia de la misma obra, y debe tener la edad mínima del audiovisual.
 - **Multa** = tarifa diaria del tipo × días de retraso, con **tope en el valor de reposición del ejemplar**.
   Si vuelve **dañado** se cobra su valor de reposición y la copia queda fuera de préstamo.
-- **Renovar** una sola vez: suma otro plazo al límite. No si está vencido, si alguien espera la obra o si el socio
-  tiene algún impedimento.
+- **Renovar**: suma otro plazo al límite. Una vez, o más si su nivel lo da (hasta 5). No si está vencido, si alguien
+  espera la obra o si el socio tiene algún impedimento.
 - **Lista de espera por obra**: solo si no hay copias libres. La primera copia que quede libre (devuelta o nueva)
-  pasa al primero de la cola: si puede llevársela, se le presta; si no, se le aparta con un `AvisoReserva`
-  de 3 días para que lo resuelva y acepte, o renuncie. Al renunciar o caducar pasa al siguiente.
+  se aparta para el primero de la cola con un `AvisoReserva`; **nunca se presta sola**. Tiene 3 días para aceptarla
+  (contando el día en que le toca; desde Mi biblioteca o en el mostrador) y, tras aceptar, 3 más para recogerla. El
+  préstamo empieza cuando el mostrador se la entrega. Si renuncia o deja pasar un plazo, pasa al siguiente. Los dos
+  plazos son datos de la biblioteca (`PATCH /avisos/plazos`).
+- **Plan de fidelidad**: todos los socios participan
+  desde el alta, gratis y sin trámites. Puntuación = **antigüedad** (25 por año completo, hasta 20 años; nunca se
+  pierde) + **uso** de los últimos 12 meses (10 por devolver a tiempo y sin cargo, 5 por recoger una reserva; como
+  mucho 100 por semana). Niveles de fábrica: Lector 0, Lector habitual 150 (+1 préstamo, +1 renovación, +2 días para
+  recoger), Gran lector 400 (+2/+2/+4) y Lector de honor 700 (+3/+2/+4); un sello cada 5 años. Los puntos se apuntan
+  solos en la misma operación (nadie los apunta a mano); la puntuación se calcula, no se guarda. Los beneficios solo
+  suman y quedan en pausa con multas, suspensión o carnet caducado. Todo es configurable (`PATCH /fidelidad`).
+- **Actividades** (clubs de lectura, talleres, cuentacuentos...; categorías libres de cada biblioteca): gratis y sin
+  prioridad para nadie. Con aforo, quien llega sin sitio entra en la **lista de espera** y, si alguien se da de baja
+  (hasta que empieza) o se amplía el aforo, la plaza pasa al primero que esperaba. La inscripción se cierra N horas
+  antes (2 por defecto). El personal marca la **asistencia** (también de quien viene sin apuntarse, si queda sitio):
+  suma los puntos de la actividad (20 por defecto); desmarcarla apunta una **anulación** en negativo. Solo quien
+  vino **valora** (1 a 5 estrellas y un comentario que solo lee el personal), hasta 30 días después: 5 puntos. La
+  media se publica a partir de 3 valoraciones. No venir con plaza cuenta como **inasistencia**, sin sanción.
+- **Temporadas** (ruta de retos trimestral): cada temporada tiene una o varias **rutas** por tramo de edad (el socio
+  sigue la primera que encaje con su edad el primer día) con 1 a 12 **retos** de un catálogo cerrado que el programa
+  comprueba solo: tema nuevo (no llevado el año anterior), tipo de obra, sección, obra anterior a un año, asistencias,
+  valoraciones y devoluciones a tiempo (a cero si alguna llega tarde). El **recorrido** da premios al cumplir cierto
+  número de retos (de fábrica: 1 sello «Primer paso», 2 cartón, 3 +20 puntos, 4 marcapáginas, 5 +30) y completar la
+  ruta da el **sello de temporada** (se queda para siempre), el certificado imprimible y 50 puntos. Los puntos de la
+  ruta no cuentan para el tope semanal. Se revisa al prestar, devolver, marcar asistencia y valorar; cada casilla se
+  apunta una sola vez y lo ganado no se quita. El avance se calcula; solo se guardan sellos y puntos. Empezada una
+  temporada, solo cambian el nombre y el fin.
 - **Pagos**: `biblioteca.pagar_multa(socio, importe, fecha, concepto)` cobra y guarda el recibo.
 
 ## Ejecutar
@@ -143,7 +174,7 @@ python -m venv .venv                              # solo la primera vez
 python -m pip install -r requirements-dev.txt     # dependencias + pytest + httpx
 python main.py                                    # demo de consola sobre una base SQLite temporal
 python main.py demo.db                            # demo guardando la base en demo.db
-python -m pytest -q                               # 621 pruebas (reglas en memoria; la API, sobre SQLite)
+python -m pytest -q                               # 678 pruebas (reglas en memoria; la API, sobre SQLite)
 python -m pytest -q --almacen sqlite              # las mismas pruebas con las reglas sobre SQLite
 # Sobre Postgres: cada prueba trabaja en un esquema propio que se borra al terminar.
 # BIBLIOTECA_PRUEBAS_POSTGRES=postgresql+psycopg://USUARIO:CLAVE@localhost:5432/biblioteca_pruebas
@@ -177,6 +208,28 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > existentes; aun así, copia antes el `.db` (o `pg_dump`). `alembic downgrade 0004` la deshace y **borra el
 > registro de avisos, los textos personalizados y los dispositivos suscritos**.
 
+> La migración **0006** añade `prestamos.desde_lista` (préstamos que vienen de un turno de la lista de espera).
+> `alembic downgrade 0005` la deshace.
+
+> La migración **0007** cambia el turno de la lista de espera: añade `avisos.aceptado_el` y la tabla
+> `ajustes_reservas` (plazos), quita `avisos.motivo` y cambia los tipos de aviso (fuera «Préstamo desde la lista
+> de espera», con sus envíos registrados; entran el recordatorio del día 2 y el último aviso). Los avisos y
+> préstamos que ya hubiera se conservan. **Copia antes la base** (`.db` o `pg_dump`). `alembic downgrade 0006`
+> la deshace, pero se pierde qué avisos estaban aceptados y los plazos personalizados.
+
+> La migración **0008** añade el plan de fidelidad: `ajustes_fidelidad`, `niveles_fidelidad` y `movimientos_puntos`
+> (rellenada con el histórico: 10 puntos por cada devolución a tiempo y sin cargo y 5 por cada recogida de la lista
+> de espera), y cambia `prestamos.renovado` (sí/no) por `prestamos.renovaciones` (0 a 5). **Copia antes la base**.
+> `alembic downgrade 0007` la deshace y borra los apuntes de puntos y las reglas personalizadas.
+
+> La migración **0009** añade `actividades`, `inscripciones`, `valoraciones`, `movimientos_puntos.inscripcion_id`
+> (con el motivo nuevo ANULACION, el único negativo), `ajustes_fidelidad.puntos_valoracion` y cinco tipos de aviso.
+> **Copia antes la base**. `alembic downgrade 0008` la deshace y borra actividades y sus puntos.
+
+> La migración **0010** añade `temporadas`, `rutas_temporada`, `retos`, `premios_ruta`, `sellos_temporada` y
+> `movimientos_puntos.temporada_id` + `casilla` (motivo nuevo RUTA). **Copia antes la base**. `alembic downgrade 0009`
+> la deshace y borra temporadas, sellos y puntos de la ruta.
+
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
 
@@ -200,7 +253,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 # 2. Esquema al día y primer bibliotecario (pide la contraseña sin mostrarla; no hay ninguna por defecto)
 alembic upgrade head
 python -m biblioteca.api crear-bibliotecario --email marta@biblioteca.es
-python -m biblioteca.api sembrar-demo         # opcional: secciones, obras, socios, un retraso, multas y un aviso de ejemplo
+python -m biblioteca.api sembrar-demo         # opcional: secciones, obras, socios, un retraso, multas, un aviso, actividades y la ruta del trimestre
 # 3. Arrancar en local y abrir http://127.0.0.1:8000/ (interfaz) o /docs (API)
 uvicorn biblioteca.api.app:create_app --factory --reload
 ```
@@ -209,8 +262,9 @@ uvicorn biblioteca.api.app:create_app --factory --reload
 - **Sesión**: `POST /api/v1/auth/token` (formulario `username`=email, `password`) devuelve un JWT de 30 min.
   Se envía como `Authorization: Bearer …`. Contraseñas solo como hash argon2.
 - **Roles**: el **bibliotecario** gestiona todo; el **socio** ve y gestiona solo lo suyo (ficha, préstamos, avisos,
-  recibos, renovar, reservar, renunciar, su email y teléfono). Pedir lo de otro da 403. Entregar una copia
-  apartada (`POST /avisos/{codigo}/aceptar`) es solo del personal: el préstamo empieza en el mostrador.
+  recibos, renovar, reservar, aceptar o renunciar a su copia apartada, su email y teléfono). Pedir lo de otro da
+  403. Aceptar (`POST /avisos/{codigo}/aceptar`) no es un préstamo: el préstamo empieza cuando el personal se la
+  entrega en el mostrador (`POST /prestamos`).
 - **Cuentas de socio sin contraseñas puestas por el personal**: `POST /socios/{id}/codigo-acceso` (personal) da un
   código de un solo uso (`XXXX-XXXX`, 72 h, se guarda solo su hash y anula los anteriores). El socio lo usa en
   `POST /auth/activar` con su carnet y una contraseña nueva: crea la cuenta o, si olvidó la contraseña, la cambia.
@@ -230,6 +284,16 @@ uvicorn biblioteca.api.app:create_app --factory --reload
   `POST /secciones`, `PATCH /secciones/{codigo}` y `POST /secciones/{codigo}/retirar|reactivar`. Las copias
   se dan de alta con `seccion` (código) y `signatura`.
   Límite de consultas por IP y minuto (`BIBLIOTECA_LIMITE_PUBLICO_POR_MINUTO`).
+- **Actividades**: `GET /actividades` (próximas, o `?pasadas=true`), `/actividades/{id}` y
+  `/actividades/{id}/calendario.ics` son públicos (quiosco, web; nunca dicen quién va). El personal programa
+  (`POST`, `PATCH`, `/duplicar`, `/cancelar`), ve la lista (`/inscripciones`), marca `PUT /asistencia/{socio}`, lee
+  `/valoraciones` y el balance `/resumen`. El socio (o el personal por él) se apunta
+  (`POST /actividades/{id}/inscripciones`), se da de baja (`DELETE .../inscripciones/{socio}`), valora
+  (`POST /actividades/{id}/valoraciones`) y ve las suyas en `GET /socios/{id}/actividades`. Las horas sin zona se
+  entienden en hora de Madrid.
+- **Temporadas**: `GET /temporadas/actual` es público (rutas con la frase de cada reto, premios). El personal usa
+  `GET/POST /temporadas`, `GET/PATCH /temporadas/{id}` y el vocabulario `GET /temporadas/tipos-reto`. El socio ve su
+  progreso, el sello de la temporada y todos sus sellos en `GET /socios/{id}/temporada`.
 - **Errores** en formato Problem Details con `codigo` estable: 404 `NO_ENCONTRADO`, 409 `REGLA_INCUMPLIDA` /
   `DUPLICADO` / `CONFLICTO`, 422 `DATO_INVALIDO`, 401, 403, 429, 500 (el detalle técnico solo va al log).
 - **Fechas**: el cliente nunca envía la fecha de una operación; "hoy" es el del servidor en Madrid.
@@ -239,6 +303,47 @@ uvicorn biblioteca.api.app:create_app --factory --reload
 > cámbialo: invalida todas las sesiones). Sirve la API detrás de HTTPS. No uses `--reload` y no la ejecutes como
 > root. El límite de peticiones es por proceso: con varios procesos o detrás de un proxy, ponlo también en el proxy
 > y arranca uvicorn con `--proxy-headers --forwarded-allow-ips=<IP del proxy>` para ver la IP real del cliente.
+
+## Importar el catálogo
+
+Dos maneras de no teclear fichas:
+
+- **Rellenar desde ISBN** (pantalla Catalogar): busca el libro en la Biblioteca Nacional (SRU) y en Open Library,
+  rellena el formulario y el personal lo revisa antes de pulsar «Catalogar». No guarda nada por sí solo.
+  Fuentes y orden en `BIBLIOTECA_FUENTES_ISBN` (vacío = ninguna); `BIBLIOTECA_CONTACTO_FUENTES` pone el email
+  o la web de la biblioteca en el User-Agent. API: `GET /api/v1/catalogo/isbn/{isbn}` (solo personal;
+  404 si nadie lo tiene, 503 `FUENTE_NO_DISPONIBLE` si no responde ninguna).
+- **Importar un fichero MARC 21** (MARCXML o ISO 2709 en UTF-8, también `.gz`) desde la consola. Por defecto
+  **simula**: valida todo, cuenta lo que pasaría y no guarda nada.
+
+```bash
+# 1. Simular (no cambia la base). El perfil dice dónde vienen las copias; sin perfil, solo fichas.
+python -m biblioteca.api importar BN_MON_07_22_MARCXML.xml --perfil docs/importacion/perfil-bne.json --prefijo bne: --rechazos rechazos.csv
+# 2. Revisa el informe y rechazos.csv. Haz una COPIA DE SEGURIDAD de la base y entonces:
+python -m biblioteca.api importar BN_MON_07_22_MARCXML.xml --perfil docs/importacion/perfil-bne.json --aplicar
+# Con Docker (el contenedor no ve tus carpetas: monta la del fichero en solo lectura):
+docker compose run --rm -v "$PWD/datos:/datos:ro" api python -m biblioteca.api importar /datos/catalogo.xml
+```
+
+> **Cuidado**: `--aplicar` da de alta obras y copias de verdad. No borra ni cambia nada de lo que ya hay, pero
+> deshacer una importación grande es trabajo: copia antes la base (`cp biblioteca.db biblioteca.db.bak`, o el
+> `pg_dump` de la sección Docker) y simula siempre primero.
+
+- **Reglas**: solo libros (revistas y vídeo se rechazan con su motivo). Un registro sin ISBN, año, páginas o con
+  un idioma que el catálogo no tiene **se rechaza** (no se inventan datos); el informe los cuenta por motivo.
+  Los ISBN-10 se convierten a 13. Un ISBN que ya está no se repite: solo se añaden sus copias nuevas. Volver a
+  importar el mismo fichero no duplica nada. Se guarda por lotes (`--lote 200`): si falla a mitad, lo anterior queda.
+- **Perfil** (JSON, ver `docs/importacion/`): campo MARC de las copias (p. ej. `949`) y sus subcampos (código,
+  signatura, ubicación, biblioteca), qué bibliotecas de origen interesan y a qué **sección nuestra** va cada
+  ubicación de origen. Las secciones tienen que existir antes. Sin signatura válida se propone la habitual
+  (`CER qui`).
+- **Catálogos abiertos para probar**:
+  - *Bibliografía Española. Monografías* (BNE, CC BY 4.0: cita la fuente y la fecha, no alteres el contenido):
+    `https://www.bne.es/media/datosgob/bibliografia/monografias/BN_MON_07_22_MARCXML.xml` (también `.mrc`).
+    Solo fichas: úsalo con `perfil-bne.json`.
+  - *Bibliotecas Públicas de Madrid. Catálogo de libros* (datos.madrid.es, mensual, MARC XML con ejemplares):
+    `catalogoAAAAMMDD.gz`. Revisa sus condiciones de uso y mira en el fichero en qué campo vienen las copias antes
+    de adaptar `perfil-red-con-copias.json`.
 
 ## Docker
 
@@ -322,17 +427,21 @@ con la API (como lo haría una app de móvil).
   `F2` vuelve al código y `Esc` limpia), **Catálogo** (buscar, catalogar por tipo, copias con sección y signatura
   propuesta, lista de espera, bajas),
   **Secciones** (código del tejuelo, nombre, planta, lugar y orden; una mudanza se edita una vez y la ven todas
-  sus copias; solo se retira una sección vacía), **Socios** (alta, ficha con préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos** e
+  sus copias; solo se retira una sección vacía), **Socios** (alta, ficha con nivel, préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos**, **Actividades** (programar, duplicar, cancelar con aviso, lista para imprimir,
+  apuntar o dar de baja, asistencia «Vino / No vino» y quien viene sin apuntarse, valoraciones y balance por
+  categoría), **Fidelidad** (puntos, topes y niveles), **Temporadas** (rutas con sus retos y el recorrido de premios) e
   **Informes** del día. Las bajas piden escribir el código o el carnet para confirmar.
 - **Portal del socio** (`/mi/`, cuenta de socio): pensado
   para el móvil, con pestañas abajo. El socio **activa su cuenta con el código** que le dan en el mostrador (o
   recupera así la contraseña). **Inicio** con lo urgente primero (copias apartadas, préstamos con «Renovar» o el
-  motivo por el que no se puede, multa pendiente y sus condiciones), **Préstamos** e **Historial** (de 20 en 20),
+  motivo por el que no se puede, multa pendiente, **Tu nivel**, la **ruta de la temporada** y sus condiciones; «Tu ruta» muestra los retos, el recorrido, los sellos de temporada y el certificado para imprimir; «Tus puntos y cómo funciona» lleva al desglose, sellos, apuntes y
+  niveles), **Préstamos** e **Historial** (de 20 en 20),
   **Reservas** (copias para recoger con «Ya no la quiero» y listas de espera con su puesto), **Buscar** (ficha con
-  dónde está y «Avísame cuando esté libre»), **Multas y recibos** y **Mi cuenta** (email y teléfono, contraseña,
+  dónde está y «Avísame cuando esté libre»), **Actividades** (las suyas, con «Darme de baja», «Añadir a mi calendario» y «Valorar»;
+  y la programación con «Apuntarme» o «Apuntarme a la lista de espera»), **Multas y recibos** y **Mi cuenta** (email y teléfono, contraseña,
   salir). El personal que entra en `/mi/` va a `/app/`, y un socio en `/app/` recibe un enlace a su portal.
 - **Quiosco** (`/quiosco/`, sin cuenta): una sola caja busca a la vez en título, autor y tema, con filtros Todo /
-  Libros / Revistas / Películas y «Solo disponibles» (también sin texto). El inicio muestra temas y **novedades**;
+  Libros / Revistas / Películas y «Solo disponibles» (también sin texto). El inicio muestra temas, **próximas actividades** y **novedades**;
   la ficha da la sección con su planta y lugar y el **tejuelo en grande**, y «Más de este autor» / «Más sobre este tema». Nunca dice quién tiene una
   copia. Botón **«A+ Letra más grande»** (letra un 25 % mayor; pasa a «Letra normal»). A los 50 s sin tocarlo pregunta «¿Sigues ahí?» y a los 60 s
   vuelve al inicio y quita la letra grande. En el PC de

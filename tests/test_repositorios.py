@@ -93,7 +93,7 @@ def test_solo_disponibles_sigue_la_situacion_de_las_copias(uow, datos):
     with uow:  # Revista: su única copia, prestada. Quijote: una prestada y otra apartada.
         uow.prestamos.agregar(Prestamo(muy1, ana, date(2026, 3, 1)))
         uow.prestamos.agregar(Prestamo(qj1, luis, date(2026, 3, 1)))
-        uow.avisos.agregar(AvisoReserva(qj2, ana, date(2026, 3, 2), "Prueba"))
+        uow.avisos.agregar(AvisoReserva(qj2, ana, date(2026, 3, 2), dias_para_aceptar=3))
     assert uow.obras.filtrar(solo_libres) == () and uow.obras.contar_filtradas(solo_libres) == 0
     with uow:
         uow.avisos.quitar("QJ-2")
@@ -172,8 +172,8 @@ def test_cola_en_orden_de_llegada(uow, datos):
 # ===================== Avisos =====================
 def test_avisos_por_copia_y_por_socio(uow, datos):
     _, _, qj1, qj2, _, ana, luis = datos
-    a1 = AvisoReserva(qj1, ana, date(2026, 1, 1), "Tiene multas")
-    a2 = AvisoReserva(qj2, luis, date(2026, 1, 1), "Carnet caducado")
+    a1 = AvisoReserva(qj1, ana, date(2026, 1, 1), dias_para_aceptar=3)
+    a2 = AvisoReserva(qj2, luis, date(2026, 1, 1), dias_para_aceptar=3)
     with uow:
         uow.avisos.agregar(a1)
         uow.avisos.agregar(a2)
@@ -183,6 +183,48 @@ def test_avisos_por_copia_y_por_socio(uow, datos):
         uow.avisos.quitar("QJ-1")
     assert uow.avisos.de_ejemplar("QJ-1") is None
     assert uow.avisos.todos() == (a2,)
+
+
+def test_aceptar_un_aviso_lo_sustituye(uow, datos):
+    _, _, qj1, _, _, ana, _ = datos
+    aviso = AvisoReserva(qj1, ana, date(2026, 1, 1), dias_para_aceptar=3)
+    with uow:
+        uow.avisos.agregar(aviso)
+    aceptado = aviso.aceptar(date(2026, 1, 2), 3)
+    with uow:
+        uow.avisos.quitar("QJ-1")
+        uow.avisos.agregar(aceptado)
+    assert uow.avisos.de_ejemplar("QJ-1") is aceptado
+    assert (aceptado.aceptado_el, aceptado.fecha_limite) == (date(2026, 1, 2), date(2026, 1, 5))
+
+
+def test_aviso_aceptado_y_plazos_releidos(uow, datos):
+    if isinstance(uow, UnidadDeTrabajoEnMemoria):
+        pytest.skip("Solo tiene sentido releer en un almacén SQL")
+    _, _, qj1, _, _, ana, _ = datos
+    aceptado = AvisoReserva(qj1, ana, date(2026, 1, 1), dias_para_aceptar=3).aceptar(date(2026, 1, 3), 4)
+    with uow:
+        uow.avisos.agregar(aceptado)
+        uow.avisos.ajustes().editar(dias_para_aceptar=5)
+    otra = f.UnidadDeTrabajoSql(uow._motor)
+    try:
+        leido = otra.avisos.de_ejemplar("QJ-1")
+        assert (leido.fecha, leido.aceptado_el, leido.fecha_limite) == (date(2026, 1, 1), date(2026, 1, 3),
+                                                                        date(2026, 1, 7))
+        assert (otra.avisos.ajustes().dias_para_aceptar, otra.avisos.ajustes().dias_para_recoger) == (5, 3)
+    finally:
+        otra.cerrar()
+
+
+def test_plazos_de_la_lista_de_espera(uow):
+    ajustes = uow.avisos.ajustes()
+    assert (ajustes.dias_para_aceptar, ajustes.dias_para_recoger) == (3, 3)
+    with uow:
+        uow.avisos.ajustes().editar(dias_para_aceptar=2)
+    assert uow.avisos.ajustes().dias_para_aceptar == 2
+    with uow:
+        uow.avisos.ajustes().editar(dias_para_recoger=7)  # Ya guardados: se actualizan.
+    assert (uow.avisos.ajustes().dias_para_aceptar, uow.avisos.ajustes().dias_para_recoger) == (2, 7)
 
 
 # ===================== Pagos =====================
@@ -420,4 +462,18 @@ def test_prestamos_devueltos_desde(uow, datos):
         antiguo.cerrar(date(2026, 11, 30))
         reciente.cerrar(date(2026, 12, 2))
     assert uow.prestamos.devueltos_desde(date(2026, 12, 1)) == (reciente,)
+    assert not antiguo.desde_lista
     assert uow.prestamos.devueltos_desde(date(2026, 11, 30)) == (antiguo, reciente)
+
+
+def test_prestamo_desde_la_lista_releido(uow, datos):
+    if isinstance(uow, UnidadDeTrabajoEnMemoria):
+        pytest.skip("Solo tiene sentido releer en un almacén SQL")
+    _, _, qj1, _, _, ana, _ = datos
+    with uow:
+        uow.prestamos.agregar(Prestamo(qj1, ana, date(2026, 12, 1), desde_lista=True))
+    otra = f.UnidadDeTrabajoSql(uow._motor)
+    try:
+        assert otra.prestamos.activo_de("QJ-1").desde_lista
+    finally:
+        otra.cerrar()

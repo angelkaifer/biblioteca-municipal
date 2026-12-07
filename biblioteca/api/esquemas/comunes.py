@@ -75,6 +75,7 @@ ERRORES = {
     409: {"model": Problema, "description": "Una regla de negocio lo impide"},
     422: {"model": Problema, "description": "Datos no válidos"},
     429: {"model": Problema, "description": "Demasiadas peticiones o intentos; ver Retry-After"},
+    503: {"model": Problema, "description": "Una fuente externa no responde"},
 }
 
 

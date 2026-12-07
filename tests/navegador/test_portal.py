@@ -52,6 +52,12 @@ def test_el_mostrador_da_un_codigo_y_el_socio_activa_su_cuenta_en_el_movil(pagin
     expect(movil.get_by_text("null", exact=True)).to_have_count(0)  # Los huecos opcionales no dejan texto.
     capturar(movil, "32-portal-inicio")
 
+    # Le tocó el 08/03 y hoy (10/03) es su último día para aceptar Alien; debe dinero para llevársela.
+    expect(movil.get_by_text("Hoy es el último día para aceptarla")).to_be_visible()
+    expect(movil.get_by_text("Para llevártela tendrás que resolver esto")).to_be_visible()
+    movil.get_by_role("button", name="Aceptar", exact=True).click()
+    expect(movil.get_by_text("Aceptada: recógela antes del final del 13/03/2026")).to_be_visible()
+    expect(movil.get_by_text("La aceptaste. Te la guardamos en el mostrador hasta el")).to_be_visible()
     movil.get_by_role("button", name="Ya no la quiero").click()
     movil.get_by_role("button", name="Sí, ya no la quiero").click()
     expect(movil.get_by_text("Has renunciado a la copia apartada")).to_be_visible()

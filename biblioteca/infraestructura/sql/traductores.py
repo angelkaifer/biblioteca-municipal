@@ -10,9 +10,11 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Mapping
 
+from ...dominio.actividades import Actividad, EstadoActividad, EstadoInscripcion, Inscripcion, Valoracion
 from ...dominio.contacto import Contacto, Direccion
 from ...dominio.cuentas import CodigoAcceso, Cuenta, Rol
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
+from ...dominio.fidelidad import AjustesFidelidad, Beneficios, MotivoPuntos, MovimientoPuntos, NivelFidelidad
 from ...dominio.notificaciones import (
     AjustesAvisos,
     Canal,
@@ -25,9 +27,10 @@ from ...dominio.notificaciones import (
 from ...dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Obra, Revista, RolAutoria
 from ...dominio.pagos import Pago
 from ...dominio.prestamos import Prestamo
-from ...dominio.reservas import AvisoReserva
+from ...dominio.reservas import AjustesReservas, AvisoReserva
 from ...dominio.secciones import Seccion
 from ...dominio.socios import EstadoSocio, Socio
+from ...dominio.temporadas import PremioRuta, Reto, Ruta, Sello, Temporada, TipoReto
 from ...dominio.utilidades import redondear
 
 Fila = dict[str, Any]
@@ -257,7 +260,7 @@ def fila_prestamo(prestamo: Prestamo) -> Fila:
     return {
         "codigo_barras": prestamo.ejemplar.codigo_barras, "socio_id": prestamo.socio.id,
         "fecha_salida": prestamo.fecha_salida, "plazo_dias": prestamo.plazo, "fecha_limite": prestamo.fecha_limite,
-        "renovado": prestamo.renovado, "fecha_devolucion": prestamo.fecha_devolucion,
+        "renovaciones": prestamo.renovaciones, "desde_lista": prestamo.desde_lista, "fecha_devolucion": prestamo.fecha_devolucion,
         "multa_cent": None if prestamo.multa is None else a_centimos(prestamo.multa),
         "estado_al_devolver": None if prestamo.estado_al_devolver is None else prestamo.estado_al_devolver.name,
     }
@@ -277,9 +280,9 @@ def prestamo_desde(fila: Mapping[str, Any], ejemplar: Ejemplar, socio: Socio) ->
     estado = fila["estado_al_devolver"]
     return Prestamo.restaurar(
         ejemplar, socio, fila["fecha_salida"], plazo=fila["plazo_dias"], fecha_limite=fila["fecha_limite"],
-        renovado=bool(fila["renovado"]), fecha_devolucion=fila["fecha_devolucion"],
+        renovaciones=fila["renovaciones"], fecha_devolucion=fila["fecha_devolucion"],
         multa=None if fila["multa_cent"] is None else a_euros(fila["multa_cent"]),
-        estado_al_devolver=None if estado is None else EstadoFisico[estado],
+        estado_al_devolver=None if estado is None else EstadoFisico[estado], desde_lista=bool(fila["desde_lista"]),
     )
 
 
@@ -293,7 +296,7 @@ def fila_aviso(aviso: AvisoReserva) -> Fila:
         La fila.
     """
     return {"codigo_barras": aviso.ejemplar.codigo_barras, "socio_id": aviso.socio.id, "fecha": aviso.fecha,
-            "fecha_limite": aviso.fecha_limite, "motivo": aviso.motivo}
+            "fecha_limite": aviso.fecha_limite, "aceptado_el": aviso.aceptado_el}
 
 
 def aviso_desde(fila: Mapping[str, Any], ejemplar: Ejemplar, socio: Socio) -> AvisoReserva:
@@ -307,7 +310,202 @@ def aviso_desde(fila: Mapping[str, Any], ejemplar: Ejemplar, socio: Socio) -> Av
     Returns:
         El aviso.
     """
-    return AvisoReserva.restaurar(ejemplar, socio, fila["fecha"], fila["motivo"], fecha_limite=fila["fecha_limite"])
+    return AvisoReserva.restaurar(ejemplar, socio, fila["fecha"], fecha_limite=fila["fecha_limite"],
+                                  aceptado_el=fila["aceptado_el"])
+
+
+def fila_ajustes_reservas(ajustes: AjustesReservas) -> Fila:
+    """Fila (única, id 1) de ajustes_reservas.
+
+    Args:
+        ajustes: Plazos de la lista de espera.
+
+    Returns:
+        La fila.
+    """
+    return {"id": 1, "dias_para_aceptar": ajustes.dias_para_aceptar, "dias_para_recoger": ajustes.dias_para_recoger}
+
+
+def ajustes_reservas_desde(fila: Mapping[str, Any]) -> AjustesReservas:
+    """Reconstruye los plazos de la lista de espera.
+
+    Args:
+        fila: Fila de ajustes_reservas.
+
+    Returns:
+        Los plazos.
+    """
+    return AjustesReservas(fila["dias_para_aceptar"], fila["dias_para_recoger"])
+
+
+# Campos de ajustes_fidelidad (todos menos el id y los niveles, que van en su tabla).
+CAMPOS_FIDELIDAD = ("puntos_por_anio", "tope_anios", "puntos_devolucion", "puntos_reserva", "puntos_valoracion",
+                    "tope_semanal", "meses_uso", "anios_por_sello")
+
+
+def filas_ajustes_fidelidad(ajustes: AjustesFidelidad) -> dict[str, Any]:
+    """Fila (única, id 1) de ajustes_fidelidad y filas de niveles_fidelidad (sin id).
+
+    Args:
+        ajustes: Reglas del plan de fidelidad.
+
+    Returns:
+        ``{"ajustes": fila, "niveles": [filas...]}``.
+    """
+    return {
+        "ajustes": {"id": 1, **{campo: getattr(ajustes, campo) for campo in CAMPOS_FIDELIDAD}},
+        "niveles": [{"nombre": n.nombre, "desde": n.desde, "prestamos_extra": n.beneficios.prestamos_extra,
+                     "renovaciones_extra": n.beneficios.renovaciones_extra,
+                     "dias_extra_recoger": n.beneficios.dias_extra_recoger} for n in ajustes.niveles],
+    }
+
+
+def ajustes_fidelidad_desde(fila: Mapping[str, Any], niveles: list[Mapping[str, Any]]) -> AjustesFidelidad:
+    """Reconstruye las reglas del plan de fidelidad.
+
+    Args:
+        fila: Fila de ajustes_fidelidad.
+        niveles: Filas de niveles_fidelidad.
+
+    Returns:
+        Las reglas.
+    """
+    return AjustesFidelidad(
+        **{campo: fila[campo] for campo in CAMPOS_FIDELIDAD},
+        niveles=[NivelFidelidad(n["nombre"], n["desde"], Beneficios(n["prestamos_extra"], n["renovaciones_extra"],
+                                                                     n["dias_extra_recoger"])) for n in niveles],
+    )
+
+
+def fila_movimiento(movimiento: MovimientoPuntos, id_prestamo: int | None) -> Fila:
+    """Fila de movimientos_puntos (sin el id).
+
+    Args:
+        movimiento: Apunte de puntos.
+        id_prestamo: Id de la fila del préstamo que lo originó, o None.
+
+    Returns:
+        La fila.
+    """
+    inscripcion, temporada = movimiento.inscripcion, movimiento.temporada
+    return {"socio_id": movimiento.socio.id, "prestamo_id": id_prestamo,
+            "inscripcion_id": None if inscripcion is None else inscripcion.id,
+            "temporada_id": None if temporada is None else temporada.id, "casilla": movimiento.casilla,
+            "fecha": movimiento.fecha, "motivo": movimiento.motivo.name, "puntos": movimiento.puntos}
+
+
+def movimiento_desde(fila: Mapping[str, Any], socio: Socio, prestamo: Prestamo | None,
+                     inscripcion: Inscripcion | None = None, temporada: Temporada | None = None) -> MovimientoPuntos:
+    """Reconstruye un apunte de puntos.
+
+    Args:
+        fila: Fila de movimientos_puntos.
+        socio: Su socio, ya cargado.
+        prestamo: Su préstamo, ya cargado, o None.
+        inscripcion: Su inscripción, ya cargada, o None.
+        temporada: Su temporada (premio de la ruta), ya cargada, o None.
+
+    Returns:
+        El apunte.
+    """
+    return MovimientoPuntos(socio, fila["fecha"], MotivoPuntos[fila["motivo"]], fila["puntos"], prestamo, inscripcion,
+                            temporada=temporada, casilla=fila["casilla"])
+
+
+# Campos de actividades que pasan tal cual entre fila y constructor.
+CAMPOS_ACTIVIDAD = ("titulo", "categoria", "lugar", "descripcion", "publico", "edad_minima", "accesibilidad",
+                    "aforo", "con_inscripcion", "horas_cierre", "puntos_asistencia")
+
+
+def fila_actividad(actividad: Actividad) -> Fila:
+    """Fila de actividades (sin el id).
+
+    Args:
+        actividad: Actividad.
+
+    Returns:
+        La fila.
+    """
+    return {**{campo: getattr(actividad, campo) for campo in CAMPOS_ACTIVIDAD}, "inicio": actividad.inicio,
+            "fin": actividad.fin, "estado": actividad.estado.name, "motivo_cancelacion": actividad.motivo_cancelacion,
+            "cancelada_el": actividad.cancelada_el}
+
+
+def actividad_desde(fila: Mapping[str, Any]) -> Actividad:
+    """Reconstruye una actividad.
+
+    Args:
+        fila: Fila de actividades.
+
+    Returns:
+        La actividad, con su id.
+    """
+    actividad = Actividad.restaurar(
+        **{campo: fila[campo] for campo in CAMPOS_ACTIVIDAD}, inicio=_utc(fila["inicio"]), fin=_utc(fila["fin"]),
+        estado=EstadoActividad[fila["estado"]], motivo_cancelacion=fila["motivo_cancelacion"],
+        cancelada_el=_utc(fila["cancelada_el"]))
+    actividad.asignar_id(fila["id"])
+    return actividad
+
+
+def fila_inscripcion(inscripcion: Inscripcion) -> Fila:
+    """Fila de inscripciones (sin el id).
+
+    Args:
+        inscripcion: Inscripción.
+
+    Returns:
+        La fila.
+    """
+    return {"actividad_id": inscripcion.actividad.id, "socio_id": inscripcion.socio.id, "creada": inscripcion.creada,
+            "estado": inscripcion.estado.name, "plaza_desde": inscripcion.plaza_desde,
+            "desde_espera": inscripcion.desde_espera, "baja_el": inscripcion.baja_el, "asistio": inscripcion.asistio}
+
+
+def inscripcion_desde(fila: Mapping[str, Any], actividad: Actividad, socio: Socio) -> Inscripcion:
+    """Reconstruye una inscripción.
+
+    Args:
+        fila: Fila de inscripciones.
+        actividad: Su actividad, ya cargada.
+        socio: Su socio, ya cargado.
+
+    Returns:
+        La inscripción, con su id.
+    """
+    asistio = fila["asistio"]
+    inscripcion = Inscripcion.restaurar(
+        actividad, socio, _utc(fila["creada"]), estado=EstadoInscripcion[fila["estado"]],
+        plaza_desde=_utc(fila["plaza_desde"]), desde_espera=bool(fila["desde_espera"]), baja_el=_utc(fila["baja_el"]),
+        asistio=None if asistio is None else bool(asistio))
+    inscripcion.asignar_id(fila["id"])
+    return inscripcion
+
+
+def fila_valoracion(valoracion: Valoracion) -> Fila:
+    """Fila de valoraciones.
+
+    Args:
+        valoracion: Valoración.
+
+    Returns:
+        La fila.
+    """
+    return {"inscripcion_id": valoracion.inscripcion.id, "estrellas": valoracion.estrellas,
+            "comentario": valoracion.comentario, "fecha": valoracion.fecha}
+
+
+def valoracion_desde(fila: Mapping[str, Any], inscripcion: Inscripcion) -> Valoracion:
+    """Reconstruye una valoración.
+
+    Args:
+        fila: Fila de valoraciones.
+        inscripcion: Su inscripción, ya cargada.
+
+    Returns:
+        La valoración.
+    """
+    return Valoracion(inscripcion, fila["estrellas"], fila["comentario"], fila["fecha"])
 
 
 def fila_pago(pago: Pago) -> Fila:
@@ -522,3 +720,59 @@ def suscripcion_desde(fila: Mapping[str, Any], socio: Socio) -> SuscripcionPush:
                                   _utc(fila["creada"]))
     suscripcion.asignar_id(fila["id"])
     return suscripcion
+
+
+# ===================== Temporadas =====================
+def filas_temporada(temporada: Temporada) -> dict[str, Any]:
+    """Fila de temporadas y filas de sus rutas (con sus retos) y premios, sin ids.
+
+    Args:
+        temporada: Temporada.
+
+    Returns:
+        ``{"temporada": fila, "rutas": [{..., "retos": [filas]}], "premios": [filas]}``.
+    """
+    return {
+        "temporada": {"nombre": temporada.nombre, "inicio": temporada.inicio, "fin": temporada.fin,
+                      "puntos_final": temporada.puntos_final},
+        "rutas": [{"orden": orden, "nombre": r.nombre, "edad_minima": r.edad_minima, "edad_maxima": r.edad_maxima,
+                   "retos": [{"orden": n, "titulo": x.titulo, "tipo": x.tipo.name, "parametro": x.parametro,
+                              "cantidad": x.cantidad} for n, x in enumerate(r.retos, start=1)]}
+                  for orden, r in enumerate(temporada.rutas, start=1)],
+        "premios": [{"retos": p.retos, "descripcion": p.descripcion, "puntos": p.puntos} for p in temporada.premios],
+    }
+
+
+def temporada_desde(fila: Mapping[str, Any], rutas: list[Mapping[str, Any]],
+                    retos: Mapping[int, list[Mapping[str, Any]]], premios: list[Mapping[str, Any]]) -> Temporada:
+    """Reconstruye una temporada con sus rutas, retos y premios.
+
+    Args:
+        fila: Fila de temporadas.
+        rutas: Sus filas de rutas_temporada, en orden.
+        retos: Filas de retos de cada ruta (por id de ruta), en orden.
+        premios: Sus filas de premios_ruta.
+
+    Returns:
+        La temporada, con id.
+    """
+    temporada = Temporada(
+        fila["nombre"], fila["inicio"], fila["fin"],
+        [Ruta(r["nombre"], tuple(Reto(x["titulo"], TipoReto[x["tipo"]], x["cantidad"], x["parametro"])
+                                 for x in retos.get(r["id"], [])), r["edad_minima"], r["edad_maxima"]) for r in rutas],
+        premios=[PremioRuta(p["retos"], p["descripcion"], p["puntos"]) for p in premios],
+        puntos_final=fila["puntos_final"])
+    temporada.asignar_id(fila["id"])
+    return temporada
+
+
+def fila_sello(sello: Sello) -> Fila:
+    """Fila de sellos_temporada.
+
+    Args:
+        sello: Sello.
+
+    Returns:
+        La fila.
+    """
+    return {"socio_id": sello.socio.id, "temporada_id": sello.temporada.id, "fecha": sello.fecha}

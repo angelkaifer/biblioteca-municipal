@@ -1,4 +1,4 @@
-"""Esquema de la base de datos: 19 tablas (SQLAlchemy Core).
+"""Esquema de la base de datos: 31 tablas (SQLAlchemy Core).
 
 Es la referencia de las migraciones de Alembic. Las longitudes salen de dominio.limites y
 los valores permitidos de los Enum del dominio, así esquema y dominio no se contradicen.
@@ -29,15 +29,19 @@ from sqlalchemy import (
     String,
     Table,
     UniqueConstraint,
+    false,
     true,
 )
 
 from ...dominio import limites
+from ...dominio.actividades import EstadoActividad, EstadoInscripcion
 from ...dominio.cuentas import Rol
 from ...dominio.ejemplares import EstadoFisico
+from ...dominio.fidelidad import MAX_NOMBRE_NIVEL, MotivoPuntos
 from ...dominio.notificaciones import Canal, EstadoAviso, Notificacion, TipoAviso
-from ...dominio.obras import FormatoAudiovisual, RolAutoria
+from ...dominio.obras import TIPOS_OBRA, FormatoAudiovisual, RolAutoria
 from ...dominio.socios import EstadoSocio
+from ...dominio.temporadas import TipoReto
 
 # Nombres fijos para restricciones e índices: Alembic los necesita para poder cambiarlos.
 metadata = MetaData(naming_convention={
@@ -48,7 +52,6 @@ metadata = MetaData(naming_convention={
     "pk": "pk_%(table_name)s",
 })
 
-TIPOS_OBRA = ("libro", "revista", "audiovisual")
 EDADES = (0, 7, 12, 16, 18)
 
 
@@ -225,11 +228,14 @@ prestamos = Table(
     Column("fecha_salida", Date, nullable=False),
     Column("plazo_dias", Integer, nullable=False),
     Column("fecha_limite", Date, nullable=False),
-    Column("renovado", Boolean(create_constraint=True, name="renovado"), nullable=False),
+    Column("renovaciones", Integer, nullable=False, server_default="0"),
+    # Recogida de una copia apartada por un turno de la lista de espera (para informes).
+    Column("desde_lista", Boolean(create_constraint=True, name="desde_lista"), nullable=False, server_default=false()),
     Column("fecha_devolucion", Date),
     Column("multa_cent", Integer),
     Column("estado_al_devolver", String(12)),
     CheckConstraint("plazo_dias > 0", name="plazo"),
+    CheckConstraint("renovaciones BETWEEN 0 AND 5", name="renovaciones"),
     CheckConstraint("fecha_limite >= fecha_salida", name="fecha_limite"),
     CheckConstraint("fecha_devolucion IS NULL OR fecha_devolucion >= fecha_salida", name="fecha_devolucion"),
     CheckConstraint("multa_cent IS NULL OR multa_cent >= 0", name="multa"),
@@ -266,8 +272,199 @@ avisos = Table(
     Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
     Column("fecha", Date, nullable=False),
     Column("fecha_limite", Date, nullable=False),
-    Column("motivo", String(limites.MOTIVO), nullable=False),
+    Column("aceptado_el", Date),  # NULL = aún por decidir.
     CheckConstraint("fecha_limite >= fecha", name="fecha_limite"),
+    CheckConstraint("aceptado_el IS NULL OR (aceptado_el >= fecha AND aceptado_el <= fecha_limite)", name="aceptado_el"),
+)
+
+ajustes_reservas = Table(
+    # Una sola fila (id = 1) con los plazos de la lista de espera.
+    "ajustes_reservas", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=False),
+    Column("dias_para_aceptar", Integer, nullable=False),
+    Column("dias_para_recoger", Integer, nullable=False),
+    CheckConstraint("id = 1", name="una_fila"),
+    CheckConstraint("dias_para_aceptar BETWEEN 1 AND 14", name="dias_para_aceptar"),
+    CheckConstraint("dias_para_recoger BETWEEN 1 AND 14", name="dias_para_recoger"),
+)
+
+# ===================== Plan de fidelidad =====================
+ajustes_fidelidad = Table(
+    # Una sola fila (id = 1) con los puntos y topes; los niveles van en su propia tabla.
+    "ajustes_fidelidad", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=False),
+    Column("puntos_por_anio", Integer, nullable=False),
+    Column("tope_anios", Integer, nullable=False),
+    Column("puntos_devolucion", Integer, nullable=False),
+    Column("puntos_reserva", Integer, nullable=False),
+    Column("puntos_valoracion", Integer, nullable=False, server_default="5"),
+    Column("tope_semanal", Integer, nullable=False),
+    Column("meses_uso", Integer, nullable=False),
+    Column("anios_por_sello", Integer, nullable=False),
+    CheckConstraint("id = 1", name="una_fila"),
+    CheckConstraint("puntos_por_anio BETWEEN 0 AND 100", name="puntos_por_anio"),
+    CheckConstraint("tope_anios BETWEEN 0 AND 50", name="tope_anios"),
+    CheckConstraint("puntos_devolucion BETWEEN 0 AND 100", name="puntos_devolucion"),
+    CheckConstraint("puntos_reserva BETWEEN 0 AND 100", name="puntos_reserva"),
+    CheckConstraint("puntos_valoracion BETWEEN 0 AND 100", name="puntos_valoracion"),
+    CheckConstraint("tope_semanal BETWEEN 1 AND 1000", name="tope_semanal"),
+    CheckConstraint("meses_uso BETWEEN 1 AND 36", name="meses_uso"),
+    CheckConstraint("anios_por_sello BETWEEN 1 AND 25", name="anios_por_sello"),
+)
+
+niveles_fidelidad = Table(
+    # Se reescriben enteros al cambiarlos: no hay nada que apunte a un nivel (se calcula).
+    "niveles_fidelidad", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("nombre", String(MAX_NOMBRE_NIVEL), nullable=False, unique=True),
+    Column("desde", Integer, nullable=False, unique=True),
+    Column("prestamos_extra", Integer, nullable=False),
+    Column("renovaciones_extra", Integer, nullable=False),
+    Column("dias_extra_recoger", Integer, nullable=False),
+    CheckConstraint("desde >= 0", name="desde"),
+    CheckConstraint("prestamos_extra BETWEEN 0 AND 5", name="prestamos_extra"),
+    CheckConstraint("renovaciones_extra BETWEEN 0 AND 4", name="renovaciones_extra"),
+    CheckConstraint("dias_extra_recoger BETWEEN 0 AND 7", name="dias_extra_recoger"),
+)
+
+movimientos_puntos = Table(
+    # Apuntes inmutables: solo se insertan. Un préstamo da como mucho un apunte por motivo.
+    "movimientos_puntos", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False),
+    Column("prestamo_id", Integer, ForeignKey("prestamos.id")),
+    Column("inscripcion_id", Integer, ForeignKey("inscripciones.id")),
+    Column("temporada_id", Integer, ForeignKey("temporadas.id")),
+    Column("casilla", Integer),  # Retos cumplidos del premio de la ruta.
+    Column("fecha", Date, nullable=False),
+    Column("motivo", String(12), nullable=False),
+    Column("puntos", Integer, nullable=False),
+    # Positivos, salvo la anulación de una asistencia, que va en negativo.
+    CheckConstraint("(motivo = 'ANULACION' AND puntos < 0) OR (motivo <> 'ANULACION' AND puntos > 0)", name="puntos"),
+    CheckConstraint(_valores("motivo", MotivoPuntos), name="motivo"),
+    CheckConstraint("(prestamo_id IS NULL OR inscripcion_id IS NULL) AND "
+                    "(temporada_id IS NULL OR (prestamo_id IS NULL AND inscripcion_id IS NULL))", name="un_origen"),
+    CheckConstraint("(motivo = 'RUTA') = (temporada_id IS NOT NULL AND casilla IS NOT NULL)", name="ruta"),
+    UniqueConstraint("prestamo_id", "motivo"),
+    UniqueConstraint("socio_id", "temporada_id", "casilla"),  # Cada premio de la ruta, una vez.
+)
+Index("ix_movimientos_puntos_socio_fecha", movimientos_puntos.c.socio_id, movimientos_puntos.c.fecha)
+
+# ===================== Actividades =====================
+actividades = Table(
+    "actividades", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("titulo", String(limites.TITULO_ACTIVIDAD), nullable=False),
+    Column("categoria", String(limites.CATEGORIA_ACTIVIDAD), nullable=False),
+    Column("inicio", DateTime(timezone=True), nullable=False, index=True),
+    Column("fin", DateTime(timezone=True), nullable=False),
+    Column("lugar", String(limites.LUGAR), nullable=False),
+    Column("descripcion", String(limites.DESCRIPCION_ACTIVIDAD)),
+    Column("publico", String(limites.PUBLICO_ACTIVIDAD), nullable=False),
+    Column("edad_minima", Integer, nullable=False),
+    Column("accesibilidad", String(limites.ACCESIBILIDAD)),
+    Column("aforo", Integer),
+    Column("con_inscripcion", Boolean(create_constraint=True, name="con_inscripcion"), nullable=False),
+    Column("horas_cierre", Integer, nullable=False),
+    Column("puntos_asistencia", Integer, nullable=False),
+    Column("estado", String(10), nullable=False),
+    Column("motivo_cancelacion", String(limites.MOTIVO_CANCELACION)),
+    Column("cancelada_el", DateTime(timezone=True)),
+    CheckConstraint("fin > inicio", name="horario"),
+    CheckConstraint("edad_minima BETWEEN 0 AND 99", name="edad_minima"),
+    CheckConstraint("aforo IS NULL OR aforo BETWEEN 1 AND 10000", name="aforo"),
+    CheckConstraint("horas_cierre BETWEEN 0 AND 72", name="horas_cierre"),
+    CheckConstraint("puntos_asistencia BETWEEN 0 AND 100", name="puntos_asistencia"),
+    CheckConstraint(_valores("estado", EstadoActividad), name="estado"),
+    CheckConstraint(
+        "(estado = 'CANCELADA' AND motivo_cancelacion IS NOT NULL AND cancelada_el IS NOT NULL) OR "
+        "(estado <> 'CANCELADA' AND motivo_cancelacion IS NULL AND cancelada_el IS NULL)", name="cancelacion"),
+)
+
+inscripciones = Table(
+    # Una fila por socio y actividad: si se da de baja y vuelve, se reutiliza (entra al final).
+    "inscripciones", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("actividad_id", Integer, ForeignKey("actividades.id"), nullable=False),
+    Column("socio_id", Integer, ForeignKey("socios.id"), nullable=False, index=True),
+    Column("creada", DateTime(timezone=True), nullable=False),
+    Column("estado", String(10), nullable=False),
+    Column("plaza_desde", DateTime(timezone=True)),
+    Column("desde_espera", Boolean(create_constraint=True, name="desde_espera"), nullable=False),
+    Column("baja_el", DateTime(timezone=True)),
+    Column("asistio", Boolean(create_constraint=True, name="asistio")),
+    CheckConstraint(_valores("estado", EstadoInscripcion), name="estado"),
+    CheckConstraint("(estado = 'INSCRITO') = (plaza_desde IS NOT NULL)", name="plaza"),
+    CheckConstraint("asistio IS NULL OR estado = 'INSCRITO'", name="asistencia_con_plaza"),
+    UniqueConstraint("actividad_id", "socio_id"),
+)
+
+valoraciones = Table(
+    "valoraciones", metadata,
+    Column("inscripcion_id", Integer, ForeignKey("inscripciones.id"), primary_key=True),
+    Column("estrellas", Integer, nullable=False),
+    Column("comentario", String(limites.COMENTARIO_VALORACION)),
+    Column("fecha", Date, nullable=False),
+    CheckConstraint("estrellas BETWEEN 1 AND 5", name="estrellas"),
+)
+
+# ===================== Temporadas =====================
+temporadas = Table(
+    "temporadas", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("nombre", String(limites.NOMBRE_TEMPORADA), nullable=False),
+    Column("inicio", Date, nullable=False),
+    Column("fin", Date, nullable=False),
+    Column("puntos_final", Integer, nullable=False),
+    CheckConstraint("fin >= inicio", name="fechas"),
+    CheckConstraint("puntos_final BETWEEN 0 AND 200", name="puntos_final"),
+)
+
+rutas_temporada = Table(
+    "rutas_temporada", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("temporada_id", Integer, ForeignKey("temporadas.id"), nullable=False),
+    Column("orden", Integer, nullable=False),
+    Column("nombre", String(limites.NOMBRE_RUTA), nullable=False),
+    Column("edad_minima", Integer, nullable=False),
+    Column("edad_maxima", Integer),
+    CheckConstraint("edad_minima BETWEEN 0 AND 120", name="edad_minima"),
+    CheckConstraint("edad_maxima IS NULL OR edad_maxima BETWEEN edad_minima AND 120", name="edad_maxima"),
+    UniqueConstraint("temporada_id", "orden"),
+)
+
+retos = Table(
+    "retos", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ruta_id", Integer, ForeignKey("rutas_temporada.id"), nullable=False),
+    Column("orden", Integer, nullable=False),
+    Column("titulo", String(limites.TITULO_RETO), nullable=False),
+    Column("tipo", String(22), nullable=False),
+    Column("parametro", String(limites.PARAMETRO_RETO)),
+    Column("cantidad", Integer, nullable=False),
+    CheckConstraint(_valores("tipo", TipoReto), name="tipo"),
+    CheckConstraint("cantidad BETWEEN 1 AND 50", name="cantidad"),
+    UniqueConstraint("ruta_id", "orden"),
+)
+
+premios_ruta = Table(
+    "premios_ruta", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("temporada_id", Integer, ForeignKey("temporadas.id"), nullable=False),
+    Column("retos", Integer, nullable=False),
+    Column("descripcion", String(limites.DESCRIPCION_PREMIO), nullable=False),
+    Column("puntos", Integer, nullable=False),
+    CheckConstraint("retos BETWEEN 1 AND 12", name="retos"),
+    CheckConstraint("puntos BETWEEN 0 AND 100", name="puntos"),
+    UniqueConstraint("temporada_id", "retos"),
+)
+
+sellos_temporada = Table(
+    # Inmutables: un sello por socio y temporada completada. Los de años se calculan con la fecha de alta.
+    "sellos_temporada", metadata,
+    Column("socio_id", Integer, ForeignKey("socios.id"), primary_key=True),
+    Column("temporada_id", Integer, ForeignKey("temporadas.id"), primary_key=True),
+    Column("fecha", Date, nullable=False),
 )
 
 # ===================== Acceso =====================

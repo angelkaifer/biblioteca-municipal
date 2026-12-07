@@ -18,7 +18,7 @@ def test_prestar_con_fechas_del_servidor(api):
     # Hoy 10/03/2026 + 21 días de plazo de un libro = 31/03/2026.
     assert respuesta.json() == {
         "codigo_barras": "QJ-0001", "obra_id": api.id_quijote, "titulo": "Don Quijote de la Mancha",
-        "socio_id": api.id_ana, "fecha_salida": "2026-03-10", "fecha_limite": "2026-03-31", "renovado": False,
+        "socio_id": api.id_ana, "fecha_salida": "2026-03-10", "fecha_limite": "2026-03-31", "renovaciones": 0, "desde_lista": False,
         "fecha_devolucion": None, "estado_al_devolver": None, "cargo": None, "motivo_no_renovar": None,
     }
 
@@ -46,7 +46,7 @@ def test_renovar_solo_lo_propio(api):
     problema(api.cliente.post(f"{URL}/prestamos/QJ-0001/renovar", headers=api.luis), 403, "PROHIBIDO")
     problema(api.cliente.post(f"{URL}/prestamos/QJ-0002/renovar", headers=api.luis), 403, "PROHIBIDO")
     renovado = api.cliente.post(f"{URL}/prestamos/QJ-0001/renovar", headers=api.ana).json()
-    assert renovado["renovado"] is True and renovado["fecha_limite"] == "2026-04-21"  # 31/03 + 21 días.
+    assert renovado["renovaciones"] == 1 and renovado["fecha_limite"] == "2026-04-21"  # 31/03 + 21 días.
     assert "ya se renovó" in problema(api.cliente.post(f"{URL}/prestamos/QJ-0001/renovar", headers=api.ana),
                                       409, "REGLA_INCUMPLIDA")["detail"]
 
@@ -73,7 +73,7 @@ def test_listado_de_prestamos_activos(api, monkeypatch):
     assert propios.json() == []
 
 
-def test_reserva_y_aviso_entregado_en_el_mostrador(api, monkeypatch):
+def test_turno_aceptado_desde_casa_y_recogido_en_el_mostrador(api):
     prestar(api, api.id_ana, "QJ-0001")
     prestar(api, api.id_eva, "QJ-0002")
     reserva = api.cliente.post(f"{URL}/reservas", json={"obra_id": api.id_quijote}, headers=api.luis)
@@ -81,20 +81,51 @@ def test_reserva_y_aviso_entregado_en_el_mostrador(api, monkeypatch):
                                                               "posicion": 1}
     cola = api.cliente.get(f"{URL}/obras/{api.id_quijote}/lista-espera", headers=api.marta).json()
     assert cola == [{"id": api.id_luis, "nombre_completo": "Luis Martín Ruiz"}]
-    # Luis está suspendido cuando vuelve la copia: no pierde el turno, se le aparta con aviso.
+    # Luis está suspendido hasta mañana cuando vuelve la copia: le toca igual y se le aparta.
     hasta = (HOY + timedelta(days=1)).isoformat()
     api.cliente.post(f"{URL}/socios/{api.id_luis}/suspension", json={"hasta": hasta}, headers=api.marta)
     api.cliente.post(f"{URL}/prestamos/QJ-0001/devolver", headers=api.marta)
-    avisos = api.cliente.get(f"{URL}/socios/{api.id_luis}/avisos", headers=api.luis).json()
-    assert [a["codigo_barras"] for a in avisos] == ["QJ-0001"] and avisos[0]["fecha_limite"] == "2026-03-13"
+    (aviso,) = api.cliente.get(f"{URL}/socios/{api.id_luis}/avisos", headers=api.luis).json()
+    # A mano: le toca el 10/03; 3 días contando ese -> hasta el 12/03.
+    assert (aviso["codigo_barras"], aviso["estado"], aviso["fecha_limite"], aviso["dias_restantes"]) == (
+        "QJ-0001", "POR_DECIDIR", "2026-03-12", 3)
+    assert "suspendido" in aviso["impedimento"]
     publico = api.cliente.get(f"{URL}/obras/{api.id_quijote}/ejemplares").json()
     assert publico[0]["situacion"] == "APARTADO" and "Luis" not in str(publico)  # Sin decir para quién.
-    # Aceptar es entregar la copia: solo en el mostrador, ni siquiera el propio socio desde casa.
-    problema(api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.luis), 403, "PROHIBIDO")
-    problema(api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.marta), 409, "REGLA_INCUMPLIDA")
+    # Aceptar lo hace el propio socio desde casa (no otro socio) y no es un préstamo.
+    problema(api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.ana), 403, "PROHIBIDO")
+    aceptado = api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.luis)
+    assert aceptado.status_code == 200
+    assert (aceptado.json()["estado"], aceptado.json()["aceptado_el"], aceptado.json()["fecha_limite"]) == (
+        "ACEPTADO", "2026-03-10", "2026-03-13")  # 3 días más para recogerla.
+    problema(api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.luis), 409, "REGLA_INCUMPLIDA")
+    assert api.cliente.get(f"{URL}/socios/{api.id_luis}/prestamos", headers=api.luis).json() == []
+    # Recoger es prestar en el mostrador: otro socio no puede; Luis, cuando no esté suspendido.
+    datos = {"socio_id": api.id_luis, "codigo_barras": "QJ-0001"}
+    problema(api.cliente.post(f"{URL}/prestamos", json={"socio_id": api.id_ana, "codigo_barras": "QJ-0001"},
+                              headers=api.marta), 409, "REGLA_INCUMPLIDA")
+    problema(api.cliente.post(f"{URL}/prestamos", json=datos, headers=api.marta), 409, "REGLA_INCUMPLIDA")
     api.cliente.delete(f"{URL}/socios/{api.id_luis}/suspension", headers=api.marta)
-    aceptado = api.cliente.post(f"{URL}/avisos/QJ-0001/aceptar", headers=api.marta)
-    assert aceptado.status_code == 201 and aceptado.json()["socio_id"] == api.id_luis
+    recogido = api.cliente.post(f"{URL}/prestamos", json=datos, headers=api.marta)
+    assert recogido.status_code == 201
+    assert (recogido.json()["socio_id"], recogido.json()["desde_lista"], recogido.json()["fecha_limite"]) == (
+        api.id_luis, True, "2026-03-31")  # Sale hoy, 10/03 + 21 días.
+    assert api.cliente.get(f"{URL}/avisos", headers=api.marta).json() == []
+
+
+def test_plazos_de_la_lista_de_espera(api):
+    assert api.cliente.get(f"{URL}/avisos/plazos", headers=api.ana).json() == {"dias_para_aceptar": 3,
+                                                                               "dias_para_recoger": 3}
+    problema(api.cliente.get(f"{URL}/avisos/plazos"), 401, "NO_AUTENTICADO")
+    problema(api.cliente.patch(f"{URL}/avisos/plazos", json={"dias_para_aceptar": 5}, headers=api.ana),
+             403, "PROHIBIDO")
+    cambiados = api.cliente.patch(f"{URL}/avisos/plazos", json={"dias_para_aceptar": 5}, headers=api.marta)
+    assert cambiados.json() == {"dias_para_aceptar": 5, "dias_para_recoger": 3}
+    problema(api.cliente.patch(f"{URL}/avisos/plazos", json={"dias_para_recoger": 15}, headers=api.marta),
+             422, "DATO_INVALIDO")
+    problema(api.cliente.patch(f"{URL}/avisos/plazos", json={}, headers=api.marta), 422, "DATO_INVALIDO")
+    condiciones = api.cliente.get(f"{URL}/socios/{api.id_ana}/condiciones", headers=api.ana).json()
+    assert condiciones["dias_para_aceptar"] == 5
 
 
 def test_renunciar_y_cancelar_reserva(api):

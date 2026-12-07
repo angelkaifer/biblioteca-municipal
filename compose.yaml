@@ -38,6 +38,10 @@ x-entorno-app: &entorno-app
   BIBLIOTECA_INTENTOS_POR_CUENTA: ${BIBLIOTECA_INTENTOS_POR_CUENTA:-5}
   BIBLIOTECA_INTENTOS_POR_IP: ${BIBLIOTECA_INTENTOS_POR_IP:-20}
   BIBLIOTECA_ORIGENES_CORS: ${BIBLIOTECA_ORIGENES_CORS:-}
+  # «Rellenar desde ISBN»: sin definir = bne,openlibrary; definida y vacía = ninguna (sin salir a internet).
+  BIBLIOTECA_FUENTES_ISBN: ${BIBLIOTECA_FUENTES_ISBN-bne,openlibrary}
+  BIBLIOTECA_CONTACTO_FUENTES: ${BIBLIOTECA_CONTACTO_FUENTES:-}
+  BIBLIOTECA_TIEMPO_FUENTES: ${BIBLIOTECA_TIEMPO_FUENTES:-8}
 
 x-endurecido: &endurecido
   # Sin capacidades de Linux, sin escalar privilegios y con el sistema de ficheros de solo lectura.
