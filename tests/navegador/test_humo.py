@@ -9,6 +9,7 @@ import re
 
 from playwright.sync_api import Page, expect
 
+from escenario import ISBN_EN_FUENTE
 from pasos import capturar, entrar
 
 
@@ -152,7 +153,7 @@ def test_catalogar_con_idioma_de_la_lista_y_autoria_por_filas(pagina: Page, serv
     pagina.get_by_role("button", name="+ Añadir persona").click()
     pagina.get_by_label("Nombre de la persona").nth(1).fill("Ana Pérez")
     pagina.get_by_label("Papel").nth(1).select_option("TRADUCTOR")
-    pagina.get_by_label("ISBN").fill("978-84-9759-220-8")
+    pagina.get_by_label("ISBN", exact=True).fill("978-84-9759-220-8")
     pagina.get_by_role("spinbutton", name="Año").fill("1862")
     pagina.get_by_label("Páginas").fill("1500")
     capturar(pagina, "15-catalogar")
@@ -169,6 +170,27 @@ def test_catalogar_con_idioma_de_la_lista_y_autoria_por_filas(pagina: Page, serv
     capturar(pagina, "16-anadir-copia")
     dialogo.get_by_role("button", name="Guardar").click()
     expect(pagina.get_by_role("cell", name="N HUG mis Narrativa adultos")).to_be_visible()
+
+
+def test_catalogar_rellenando_desde_el_isbn(pagina: Page, servidor: str):
+    entrar(pagina, servidor)
+    pagina.goto(f"{servidor}/app/#/catalogo/nueva")
+    buscar = pagina.get_by_label("ISBN a buscar")
+    buscar.fill("978-0-00-000000-2")
+    buscar.press("Enter")  # Enter busca; no envía el formulario.
+    expect(pagina.get_by_text("Ninguna fuente tiene ese ISBN")).to_be_visible()
+    buscar.fill(f"{ISBN_EN_FUENTE[:3]}-{ISBN_EN_FUENTE[3:]}")
+    pagina.get_by_role("button", name="Buscar").click()
+    expect(pagina.get_by_text("Datos de Fuente de prueba: revísalos antes de catalogar. Falta: idioma.")).to_be_visible()
+    expect(pagina.get_by_label("Título", exact=True)).to_have_value("El camino")
+    expect(pagina.get_by_label("ISBN", exact=True)).to_have_value(ISBN_EN_FUENTE)
+    expect(pagina.get_by_label("Nombre de la persona")).to_have_value("Delibes, Miguel")
+    expect(pagina.get_by_label("Materias separadas por comas")).to_have_value("Novela, Infancia")
+    expect(pagina.get_by_label("Páginas")).to_have_value("240")
+    capturar(pagina, "55-catalogar-desde-isbn")
+    pagina.get_by_role("button", name="Catalogar").click()
+    expect(pagina.get_by_role("heading", name="El camino")).to_be_visible()
+    expect(pagina.get_by_text("Delibes, Miguel")).to_be_visible()
 
 
 def test_secciones_se_crean_se_mudan_y_no_se_retiran_con_copias(pagina: Page, servidor: str):
