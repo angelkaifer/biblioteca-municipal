@@ -27,6 +27,9 @@ from .validaciones import (
     validar_tipo,
 )
 
+# Tipos de obra del catálogo, como los nombra la base de datos y la API (Obra.tipo en minúsculas).
+TIPOS_OBRA = ("libro", "revista", "audiovisual")
+
 
 class RolAutoria(Enum):
     """Papel de una persona en una obra."""
@@ -328,10 +331,12 @@ class Libro(Obra):
         """El ISBN."""
         return self._isbn
 
+    PLAZO_PRESTAMO = 21  # Días; constante de clase para mostrarla sin tener una obra.
+
     @property
     def plazo_prestamo(self) -> int:
         """21 días."""
-        return 21
+        return self.PLAZO_PRESTAMO
 
     @property
     def multa_diaria(self) -> Decimal:
@@ -414,10 +419,12 @@ class Revista(Obra):
         """Tipo, ISSN y número: cada número de la revista es una obra distinta."""
         return (self.tipo, self._issn, self._numero)
 
+    PLAZO_PRESTAMO = 7  # Días; constante de clase para mostrarla sin tener una obra.
+
     @property
     def plazo_prestamo(self) -> int:
         """7 días."""
-        return 7
+        return self.PLAZO_PRESTAMO
 
     @property
     def multa_diaria(self) -> Decimal:
@@ -534,10 +541,12 @@ class Audiovisual(Obra):
         """El EAN."""
         return self._ean
 
+    PLAZO_PRESTAMO = 3  # Días; constante de clase para mostrarla sin tener una obra.
+
     @property
     def plazo_prestamo(self) -> int:
         """3 días."""
-        return 3
+        return self.PLAZO_PRESTAMO
 
     @property
     def multa_diaria(self) -> Decimal:

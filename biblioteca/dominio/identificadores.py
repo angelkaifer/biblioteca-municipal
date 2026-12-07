@@ -81,6 +81,31 @@ class Isbn:
         return self.valor
 
 
+def isbn_de(valor: Any) -> Isbn:
+    """ISBN-13 a partir de un ISBN-13 o de un ISBN-10 (los libros anteriores a 2007 lo traen así).
+
+    Args:
+        valor: ISBN de 10 o 13 caracteres, con o sin guiones ni espacios.
+
+    Returns:
+        El Isbn (siempre de 13: el de 10 se convierte con el prefijo 978).
+
+    Raises:
+        TypeError: Si `valor` no es texto.
+        ValueError: Si no es un ISBN válido.
+    """
+    codigo = _normalizar(valor, "El ISBN")
+    if len(codigo) != 10:
+        return Isbn(codigo)
+    if not re.fullmatch(r"\d{9}[\dX]", codigo):
+        raise ValueError(f"El ISBN-10 tiene 9 cifras y un control (cifra o X): {codigo}")
+    suma = sum((10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(codigo))
+    if suma % 11:
+        raise ValueError(f"El dígito de control del ISBN-10 no es correcto: {codigo}")
+    doce = "978" + codigo[:9]
+    return Isbn(doce + str(_control_ean13(doce)))
+
+
 @dataclass(frozen=True, slots=True)
 class Issn:
     """ISSN de una publicación periódica: 7 dígitos + control (0-9 o X), módulo 11.

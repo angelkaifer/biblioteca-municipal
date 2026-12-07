@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from pydantic import Field, SecretStr
+from pydantic import Field
 
 from ...dominio import limites
 from ...dominio.contacto import Contacto, Direccion
@@ -45,18 +45,13 @@ class ContactoEsquema(Esquema):
 
 
 class SocioCrear(Esquema):
-    """Inscripción de un socio y, si se da contraseña, su cuenta de acceso."""
+    """Inscripción de un socio. Su acceso al portal se da después con un código de acceso."""
 
     nombre: str = Field(max_length=limites.NOMBRE)
     apellidos: str = Field(max_length=limites.APELLIDOS)
     documento: str = Field(examples=["12345678Z"])
     fecha_nacimiento: date
     contacto: ContactoEsquema
-    contrasena_inicial: SecretStr | None = Field(
-        None, min_length=limites.CONTRASENA_MINIMA, max_length=limites.CONTRASENA_MAXIMA,
-        description="Si se indica, se crea su cuenta para consultar y renovar desde casa")
-    email_acceso: str | None = Field(None, max_length=limites.EMAIL,
-                                     description="Email de la cuenta. Por defecto, el de contacto")
 
     def a_dominio(self) -> Socio:
         """Socio del dominio (valida documento, fechas...)."""
@@ -96,13 +91,13 @@ class SocioSalida(Esquema):
     documento: str
     fecha_nacimiento: date
     tipo: nombres(TipoSocio)  # type: ignore[valid-type]
-    limite_prestamos: int
     estado: nombres(EstadoSocio)  # type: ignore[valid-type]
     suspendido_hasta: date | None
     fecha_alta: date
     caducidad_carnet: date
     multas_pendientes: Dinero
     contacto: ContactoEsquema
+    recordatorios: bool = Field(description="Si quiere los recordatorios opcionales (vence pronto, recoger mañana)")
 
     @classmethod
     def desde(cls, socio: Socio) -> SocioSalida:
@@ -117,10 +112,10 @@ class SocioSalida(Esquema):
         tipo = socio.tipo()
         return cls(id=socio.id, numero_carnet=socio.numero_carnet, nombre=socio.nombre, apellidos=socio.apellidos,
                    documento=socio.documento.valor, fecha_nacimiento=socio.fecha_nacimiento, tipo=tipo.name,
-                   limite_prestamos=tipo.limite_prestamos, estado=socio.estado.name,
+                   estado=socio.estado.name,
                    suspendido_hasta=socio.suspendido_hasta, fecha_alta=socio.fecha_alta,
                    caducidad_carnet=socio.caducidad_carnet, multas_pendientes=socio.multas_pendientes,
-                   contacto=ContactoEsquema.desde(socio.contacto))
+                   contacto=ContactoEsquema.desde(socio.contacto), recordatorios=socio.recordatorios)
 
 
 class SocioResumen(Esquema):
@@ -133,3 +128,33 @@ class SocioResumen(Esquema):
     def desde(cls, socio: Socio) -> SocioResumen:
         """Resumen de un socio."""
         return cls(id=socio.id, nombre_completo=socio.nombre_completo)
+
+
+class ContactoCambio(Esquema):
+    """Lo que el socio puede corregir por sí mismo: email y teléfono (la dirección, en el mostrador)."""
+
+    email: str = Field(max_length=limites.EMAIL)
+    telefono: str | None = Field(None, max_length=20, description="9 cifras; vacío o null para quitarlo")
+
+
+class CondicionesSalida(Esquema):
+    """Condiciones de préstamo del socio hoy, con los beneficios de su nivel (ver /socios/{id}/fidelidad)."""
+
+    limite_prestamos: int
+    prestamos_abiertos: int
+    renovaciones: int = Field(description="Renovaciones permitidas por préstamo")
+    dias_para_aceptar: int = Field(description="Días para aceptar una copia apartada, contando el día en que toca")
+    dias_para_recoger: int = Field(description="Días para recogerla tras aceptarla (con los extra de su nivel)")
+    motivo: str = Field(description="De dónde salen, p. ej. 'socio adulto, nivel Gran lector'")
+    nivel: str | None = Field(description="Nivel cuyos beneficios incluyen; vacío si no hay o están en pausa por un impedimento")
+    plazos: dict[str, int] = Field(description="Días de préstamo por tipo de obra")
+
+
+class ReservaDeSocioSalida(Esquema):
+    """Una lista de espera del socio, con su puesto."""
+
+    obra_id: int
+    titulo: str
+    tipo: str
+    posicion: int
+    en_cola: int

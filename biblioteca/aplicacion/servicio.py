@@ -10,30 +10,48 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from enum import Enum
 from typing import Any, Callable, TypeVar
 
-from ..dominio.contacto import Direccion
+from ..dominio.condiciones import Condiciones, PoliticaPorTipo, PoliticaSocio
+from ..dominio.contacto import Contacto, Direccion
 from ..dominio.ejemplares import Ejemplar, EstadoFisico
 from ..dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
+from ..dominio.fidelidad import AjustesFidelidad, MotivoPuntos, MovimientoPuntos, PoliticaFidelidad, Puntuacion
 from ..dominio.historico import Historico
 from ..dominio.identificadores import Documento
-from ..dominio.obras import Obra
+from ..dominio.obras import TIPOS_OBRA, Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
-from ..dominio.reservas import AvisoReserva
+from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
 from ..dominio.socios import EstadoSocio, Socio
 from ..dominio.utilidades import fecha_o_hoy
 from ..dominio.validaciones import validar_fecha, validar_opcional, validar_texto, validar_tipo
 from . import informes
 from .paginacion import LIMITE_POR_DEFECTO, Pagina, validar_pagina
-from .puertos import TIPOS_OBRA, CampoBusqueda, FiltroObras, UnidadDeTrabajo
+from .puertos import CampoBusqueda, FiltroObras, UnidadDeTrabajo
+from .temporadas import revisar_ruta
 
 T = TypeVar("T")
+
+
+@dataclass(frozen=True, slots=True)
+class ReservaDeSocio:
+    """Una lista de espera en la que está un socio, vista desde el socio.
+
+    Args:
+        obra: Obra que espera.
+        posicion: Su puesto en la cola (1 = el siguiente).
+        en_cola: Cuántos socios esperan esa obra en total.
+    """
+
+    obra: Obra
+    posicion: int
+    en_cola: int
 
 
 class SituacionEjemplar(Enum):
@@ -56,6 +74,9 @@ class Biblioteca:
         direccion: Dirección postal. Opcional.
         uow: Almacén de datos (unidad de trabajo). Quien crea la Biblioteca decide cuál:
             en memoria, SQLite, Postgres...
+        politica: Quién decide las condiciones de cada socio (límite de préstamos y
+            renovaciones). Por defecto, las de su tipo de socio más los beneficios de su
+            nivel en el plan de fidelidad.
 
     Raises:
         TypeError: Si algún argumento no es del tipo esperado.
@@ -63,12 +84,15 @@ class Biblioteca:
     """
 
     def __init__(self, nombre: str, municipio: str, direccion: Direccion | None = None, *,
-                 uow: UnidadDeTrabajo) -> None:
+                 uow: UnidadDeTrabajo, politica: PoliticaSocio | None = None) -> None:
         self.nombre = nombre
         self.municipio = municipio
         self.direccion = direccion
         # Se recibe, no se crea: así la aplicación no depende de ningún almacén concreto.
         self._uow = validar_tipo(uow, UnidadDeTrabajo, "La unidad de trabajo")
+        # Igual con las condiciones: el plan de fidelidad envuelve la política de siempre, sin tocar las reglas.
+        self._politica = validar_tipo(politica or PoliticaFidelidad(PoliticaPorTipo(), self._puntuacion),
+                                      PoliticaSocio, "La política")
 
     # --- datos de la biblioteca ---
     @property
@@ -830,6 +854,67 @@ class Biblioteca:
         """Préstamos abiertos."""
         return self._uow.prestamos.activos()
 
+    def condiciones(self, socio: Socio, fecha: date | None = None) -> Condiciones:
+        """Condiciones del socio ese día, según la política de la biblioteca.
+
+        Args:
+            socio: Socio registrado.
+            fecha: Día de la consulta. Por defecto, hoy en Madrid.
+
+        Returns:
+            Límite de préstamos y renovaciones.
+
+        Raises:
+            TypeError: Si el socio no es un Socio.
+            NoEncontrado: Si no está registrado.
+        """
+        self._comprobar_socio(socio)
+        return self._politica.condiciones(socio, fecha_o_hoy(fecha))
+
+    def reservas_de(self, socio: Socio) -> tuple[ReservaDeSocio, ...]:
+        """Listas de espera en las que está un socio, con su puesto en cada una.
+
+        Args:
+            socio: Socio registrado.
+
+        Returns:
+            Una entrada por obra, por título.
+
+        Raises:
+            TypeError: Si el socio no es un Socio.
+            NoEncontrado: Si no está registrado.
+        """
+        self._comprobar_socio(socio)
+        reservas = []
+        for id_obra in self._uow.esperas.obras_de(socio.id):
+            cola = self._uow.esperas.en_cola(id_obra)
+            puesto = next(i for i, s in enumerate(cola, 1) if s.id == socio.id)
+            reservas.append(ReservaDeSocio(self._uow.obras.obtener(id_obra), puesto, len(cola)))
+        return tuple(sorted(reservas, key=lambda r: r.obra.titulo.casefold()))
+
+    def cambiar_contacto(self, socio: Socio, email: str, telefono: str | None) -> Socio:
+        """Cambia el email y el teléfono del socio; la dirección se conserva.
+
+        Lo que el socio puede corregir por sí mismo. Nombre, documento, nacimiento y dirección
+        se comprueban con el documento en el mostrador (ver modificar_socio).
+
+        Args:
+            socio: Socio registrado.
+            email: Email de contacto.
+            telefono: Teléfono, o None para quitarlo.
+
+        Returns:
+            El socio modificado.
+
+        Raises:
+            TypeError: Si algún valor no es del tipo esperado.
+            NoEncontrado: Si el socio no está registrado.
+            ValueError: Si el email o el teléfono no son válidos, o no cambia nada.
+        """
+        self._comprobar_socio(socio)
+        nuevo = Contacto(email, telefono, socio.contacto.direccion)
+        return self.modificar_socio(socio, contacto=nuevo)
+
     def prestamos_activos_de(self, socio: Socio) -> tuple[Prestamo, ...]:
         """Lista los préstamos abiertos de un socio.
 
@@ -850,12 +935,12 @@ class Biblioteca:
         motivo = socio.motivo_para_no_prestar(fecha)  # baja, suspensión, carnet, multas
         if motivo is not None:
             return motivo
-        tipo = socio.tipo(fecha)
+        condiciones = self._politica.condiciones(socio, fecha)
         activos = self.prestamos_activos_de(socio)
-        if len(activos) >= tipo.limite_prestamos:
+        if len(activos) >= condiciones.limite_prestamos:
             return (
-                f"{socio.nombre_completo} ya tiene {tipo.limite_prestamos} préstamos activos "
-                f"(límite de socio {tipo.etiqueta.lower()})"
+                f"{socio.nombre_completo} ya tiene {condiciones.limite_prestamos} préstamos activos "
+                f"(límite de {condiciones.motivo})"
             )
         if any(p.obra is obra for p in activos):
             return f"{socio.nombre_completo} ya tiene una copia de '{obra.titulo}'"
@@ -874,14 +959,17 @@ class Biblioteca:
         if motivo is not None:
             raise ReglaIncumplida(motivo)
 
-    def _registrar_prestamo(self, socio: Socio, ejemplar: Ejemplar, fecha: date) -> Prestamo:
+    def _registrar_prestamo(self, socio: Socio, ejemplar: Ejemplar, fecha: date, desde_lista: bool = False) -> Prestamo:
         """Único punto que modifica el estado al prestar (ya validado)."""
-        prestamo = Prestamo(ejemplar, socio, fecha)
+        prestamo = Prestamo(ejemplar, socio, fecha, desde_lista=desde_lista)
         self._uow.prestamos.agregar(prestamo)
         return prestamo
 
     def prestar(self, socio: Socio, ejemplar: Ejemplar, fecha: date | None = None) -> Prestamo:
         """Presta una copia concreta. Todas las reglas se comprueban antes de modificar nada.
+
+        Si la copia está apartada para este socio (le llegó el turno de la lista de espera),
+        es la recogida: se cierra el aviso y el préstamo empieza hoy.
 
         Args:
             socio: Socio registrado.
@@ -894,8 +982,9 @@ class Biblioteca:
         Raises:
             TypeError: Si algún argumento no es del tipo esperado.
             ValueError: Si el socio o la copia no son de esta biblioteca, la copia no es
-                prestable, ya está prestada o apartada, o el socio no puede llevársela
-                (baja, suspensión, carnet, multas, límite, ya tiene esa obra o edad).
+                prestable, ya está prestada, está apartada para otro socio o se le pasó
+                el plazo, o el socio no puede llevársela (baja, suspensión, carnet, multas,
+                límite, ya tiene esa obra o edad).
         """
         fecha = fecha_o_hoy(fecha)
         self._comprobar_socio(socio)
@@ -904,18 +993,27 @@ class Biblioteca:
         if self._uow.prestamos.activo_de(ejemplar.codigo_barras) is not None:
             raise ReglaIncumplida(f"{ejemplar} ya está prestado: usa reservar()")
         aviso = self._uow.avisos.de_ejemplar(ejemplar.codigo_barras)
-        if aviso is not None:
+        if aviso is not None and aviso.socio is not socio:
             raise ReglaIncumplida(
                 f"{ejemplar} está apartado para {aviso.socio.nombre_completo} "
                 f"hasta el {aviso.fecha_limite:%d/%m/%Y}"
             )
+        if aviso is not None and aviso.caducado(fecha):
+            raise ReglaIncumplida(f"El plazo de {ejemplar} para {socio.nombre_completo} acabó el {aviso.fecha_limite:%d/%m/%Y}")
         self._exigir(self._motivo_para_no_prestar(socio, ejemplar.obra, fecha))
         with self._uow:
-            return self._registrar_prestamo(socio, ejemplar, fecha)
+            if aviso is not None:
+                # Se la lleva quien la tenía apartada: aceptada y recogida a la vez si aún no había aceptado.
+                self._uow.avisos.quitar(ejemplar.codigo_barras)
+            prestamo = self._registrar_prestamo(socio, ejemplar, fecha, desde_lista=aviso is not None)
+            if aviso is not None:
+                self._sumar_puntos(MotivoPuntos.RESERVA, prestamo, fecha)
+            revisar_ruta(self._uow, socio, fecha)
+            return prestamo
 
-    # --- renovar una sola vez ---
+    # --- renovar (cuántas veces lo deciden las condiciones del socio) ---
     def renovar(self, ejemplar: Ejemplar, fecha: date | None = None) -> Prestamo:
-        """Suma otro plazo al préstamo abierto de esa copia. Solo una vez por préstamo.
+        """Suma otro plazo al préstamo abierto de esa copia, si le quedan renovaciones.
 
         Args:
             ejemplar: Copia prestada.
@@ -927,21 +1025,44 @@ class Biblioteca:
         Raises:
             TypeError: Si algún argumento no es del tipo esperado.
             ValueError: Si la copia no está prestada, su obra tiene lista de espera, el
-                socio tiene impedimentos o el préstamo ya se renovó o ha vencido.
+                socio tiene impedimentos o el préstamo agotó sus renovaciones o ha vencido.
         """
         fecha = fecha_o_hoy(fecha)
         self._comprobar_ejemplar(ejemplar)
         prestamo = self._uow.prestamos.activo_de(ejemplar.codigo_barras)
         if prestamo is None:
             raise ReglaIncumplida(f"{ejemplar} no está prestado")
-        # Decisión: si alguien espera la obra, renovar le quitaría el turno.
-        if self._uow.esperas.en_cola(ejemplar.obra.id):
-            raise ReglaIncumplida(f"'{ejemplar.obra.titulo}' tiene socios en lista de espera")
-        # Mismas reglas del socio que al pedir (baja, suspensión, carnet, multas).
-        self._exigir(prestamo.socio.motivo_para_no_prestar(fecha))
+        self._exigir(self.motivo_para_no_renovar(prestamo, fecha))
+        permitidas = self._politica.condiciones(prestamo.socio, fecha).renovaciones
         with self._uow:
-            prestamo.renovar(fecha)  # Valida (cerrado, ya renovado, vencido) antes de modificar.
+            prestamo.renovar(fecha, permitidas)  # Valida (cerrado, agotadas, vencido) antes de modificar.
         return prestamo
+
+    def motivo_para_no_renovar(self, prestamo: Prestamo, fecha: date | None = None) -> str | None:
+        """Por qué no se puede renovar un préstamo ahora (para explicarlo antes de intentarlo).
+
+        Args:
+            prestamo: Préstamo.
+            fecha: Día de la consulta. Por defecto, hoy en Madrid.
+
+        Returns:
+            El motivo, o None si se puede renovar.
+
+        Raises:
+            TypeError: Si el préstamo no es un Prestamo.
+        """
+        validar_tipo(prestamo, Prestamo, "El préstamo")
+        fecha = fecha_o_hoy(fecha)
+        try:
+            # cerrado, sin renovaciones o agotadas, vencido
+            prestamo.validar_renovacion(fecha, self._politica.condiciones(prestamo.socio, fecha).renovaciones)
+        except ValueError as error:
+            return str(error)
+        # Decisión: si alguien espera la obra, renovar le quitaría el turno.
+        if self._uow.esperas.en_cola(prestamo.ejemplar.obra.id):
+            return f"'{prestamo.ejemplar.obra.titulo}' tiene socios en lista de espera"
+        # Mismas reglas del socio que al pedir (baja, suspensión, carnet, multas).
+        return prestamo.socio.motivo_para_no_prestar(fecha)
 
     # --- lista de espera por obra, con aviso ---
     def reservar(self, socio: Socio, obra: Obra, fecha: date | None = None) -> int:
@@ -1071,10 +1192,11 @@ class Biblioteca:
             raise ReglaIncumplida("La decisión no puede ser anterior al aviso")
         return aviso
 
-    def aceptar_reserva(self, socio: Socio, ejemplar: Ejemplar, fecha: date | None = None) -> Prestamo:
-        """Acepta un aviso: el socio ya puede llevarse la copia apartada.
+    def aceptar_reserva(self, socio: Socio, ejemplar: Ejemplar, fecha: date | None = None) -> AvisoReserva:
+        """El socio dice que quiere la copia apartada: se le guarda para que la recoja.
 
-        Si aún tiene impedimentos, el aviso sigue en pie hasta su fecha límite.
+        No es un préstamo: el préstamo empieza cuando el mostrador se la entrega (``prestar``).
+        Puede aceptar aunque tenga algún impedimento; tendrá que resolverlo para recogerla.
 
         Args:
             socio: Socio con el aviso.
@@ -1082,24 +1204,61 @@ class Biblioteca:
             fecha: Día de la decisión. Por defecto, hoy en Madrid.
 
         Returns:
-            El préstamo creado.
+            El aviso aceptado, con la fecha límite para recogerla.
 
         Raises:
             TypeError: Si algún argumento no es del tipo esperado.
             ValueError: Si no hay aviso para ese socio y copia, la fecha es anterior al
-                aviso, el aviso ha caducado o el socio sigue sin poder llevársela.
+                aviso, ya lo aceptó o se le pasó el plazo.
         """
         fecha = fecha_o_hoy(fecha)
         aviso = self._aviso_de(socio, ejemplar, fecha)
-        if aviso.caducado(fecha):
-            raise ReglaIncumplida(f"El aviso de {ejemplar} caducó el {aviso.fecha_limite:%d/%m/%Y}")
-        motivo = self._motivo_para_no_prestar(socio, ejemplar.obra, fecha)
-        if motivo is not None:
-            # El aviso sigue en pie: aún puede resolverlo dentro del plazo.
-            raise ReglaIncumplida(f"{motivo}. Resuélvelo antes de aceptar")
+        # Su nivel puede darle días extra para recogerla (si no tiene impedimentos).
+        dias = self.plazos_reserva.dias_para_recoger + self._politica.condiciones(socio, fecha).dias_extra_recoger
+        aceptado = aviso.aceptar(fecha, dias)  # Valida antes de tocar nada.
         with self._uow:
             self._uow.avisos.quitar(ejemplar.codigo_barras)
-            return self._registrar_prestamo(socio, ejemplar, fecha)
+            self._uow.avisos.agregar(aceptado)
+        return aceptado
+
+    def impedimento_para_recoger(self, aviso: AvisoReserva, fecha: date | None = None) -> str | None:
+        """Por qué el socio no podría llevarse hoy la copia apartada (multas, límite...).
+
+        Args:
+            aviso: Aviso pendiente.
+            fecha: Día de la consulta. Por defecto, hoy en Madrid.
+
+        Returns:
+            El motivo, o None si puede recogerla.
+
+        Raises:
+            TypeError: Si `aviso` no es un AvisoReserva o la fecha no es una fecha.
+        """
+        validar_tipo(aviso, AvisoReserva, "El aviso")
+        return self._motivo_para_no_prestar(aviso.socio, aviso.ejemplar.obra, fecha_o_hoy(fecha))
+
+    @property
+    def plazos_reserva(self) -> AjustesReservas:
+        """Días para aceptar y para recoger una copia apartada (datos de la biblioteca)."""
+        return self._uow.avisos.ajustes()
+
+    def cambiar_plazos_reserva(self, **cambios: int) -> AjustesReservas:
+        """Cambia los plazos de la lista de espera. Los avisos ya dados conservan los suyos.
+
+        Args:
+            **cambios: ``dias_para_aceptar`` y/o ``dias_para_recoger``.
+
+        Returns:
+            Los plazos nuevos.
+
+        Raises:
+            TypeError: Si algún valor no es un entero.
+            ValueError: Si no hay cambios, algún campo no existe o un plazo no está entre 1 y 14.
+        """
+        with self._uow:
+            ajustes = self._uow.avisos.ajustes()
+            ajustes.editar(**cambios)
+        return ajustes
 
     def renunciar_reserva(self, socio: Socio, ejemplar: Ejemplar, fecha: date | None = None) -> None:
         """El socio renuncia al aviso: la copia pasa al siguiente de la cola.
@@ -1143,19 +1302,16 @@ class Biblioteca:
         return caducados
 
     def _ofrecer_al_siguiente(self, ejemplar: Ejemplar, fecha: date) -> None:
-        """Da la copia libre al primero de la cola de su obra.
+        """Aparta la copia libre para el primero de la cola de su obra. Sin cola, queda disponible.
 
-        Decisión: si puede llevársela, se le presta directamente. Si no, no pierde el turno:
-        se le aparta la copia con un aviso para que decida. Sin cola, queda disponible.
+        Decisión: nunca se presta sola. El socio puede no enterarse a tiempo y el plazo del
+        préstamo correría con el libro en la estantería: se le aparta y decide en sus días.
         """
         socio = self._uow.esperas.sacar_primero(ejemplar.obra.id)
         if socio is None:
             return
-        motivo = self._motivo_para_no_prestar(socio, ejemplar.obra, fecha)
-        if motivo is None:
-            self._registrar_prestamo(socio, ejemplar, fecha)
-        else:
-            self._uow.avisos.agregar(AvisoReserva(ejemplar, socio, fecha, motivo))
+        dias = self._uow.avisos.ajustes().dias_para_aceptar
+        self._uow.avisos.agregar(AvisoReserva(ejemplar, socio, fecha, dias_para_aceptar=dias))
 
     # --- devoluciones ---
     def devolver(self, ejemplar: Ejemplar, fecha: date | None = None,
@@ -1189,9 +1345,84 @@ class Biblioteca:
             ejemplar.estado_fisico = prestamo.estado_al_devolver
             if cargo > 0:
                 prestamo.socio.cargar_multa(cargo)
+            elif prestamo.retraso() == 0:
+                self._sumar_puntos(MotivoPuntos.DEVOLUCION, prestamo, fecha)
             if ejemplar.prestable:
                 self._ofrecer_al_siguiente(ejemplar, fecha)
+            revisar_ruta(self._uow, prestamo.socio, fecha)
         return prestamo
+
+    # --- plan de fidelidad ---
+    def _sumar_puntos(self, motivo: MotivoPuntos, prestamo: Prestamo, fecha: date) -> None:
+        """Apunta los puntos de uso de un préstamo, dentro de la transacción que los produce."""
+        puntos = self._uow.fidelidad.ajustes().puntos_por(motivo)
+        if puntos > 0:  # 0 = la biblioteca no da puntos por ese motivo.
+            self._uow.fidelidad.agregar(MovimientoPuntos(prestamo.socio, fecha, motivo, puntos, prestamo))
+
+    def _puntuacion(self, socio: Socio, fecha: date) -> Puntuacion:
+        """Puntuación sin comprobaciones (la usa la política de condiciones)."""
+        ajustes = self._uow.fidelidad.ajustes()
+        return ajustes.puntuacion(socio, self._uow.fidelidad.de_socio(socio.id, ajustes.inicio_uso(fecha)), fecha)
+
+    def puntuacion(self, socio: Socio, fecha: date | None = None) -> Puntuacion:
+        """Puntuación y nivel del socio en el plan de fidelidad: antigüedad más uso reciente.
+
+        Args:
+            socio: Socio registrado.
+            fecha: Día del cálculo. Por defecto, hoy en Madrid.
+
+        Returns:
+            Su puntuación, nivel, siguiente nivel y sellos por años.
+
+        Raises:
+            TypeError: Si el socio no es un Socio.
+            NoEncontrado: Si no está registrado.
+        """
+        self._comprobar_socio(socio)
+        return self._puntuacion(socio, fecha_o_hoy(fecha))
+
+    def movimientos_de(self, socio: Socio, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
+        """Apuntes de puntos de uso del socio.
+
+        Args:
+            socio: Socio registrado.
+            desde: Solo los de ese día en adelante. None = todos.
+
+        Returns:
+            Sus apuntes, del más antiguo al más reciente.
+
+        Raises:
+            TypeError: Si el socio no es un Socio o `desde` no es una fecha.
+            NoEncontrado: Si no está registrado.
+        """
+        self._comprobar_socio(socio)
+        desde = validar_opcional(desde, validar_fecha, "La fecha")
+        return self._uow.fidelidad.de_socio(socio.id, desde)
+
+    @property
+    def ajustes_fidelidad(self) -> AjustesFidelidad:
+        """Reglas del plan de fidelidad: puntos, topes y niveles (datos de la biblioteca)."""
+        return self._uow.fidelidad.ajustes()
+
+    def cambiar_fidelidad(self, **cambios: Any) -> AjustesFidelidad:
+        """Cambia las reglas del plan de fidelidad. Se aplican al momento a todos los socios.
+
+        Los apuntes ya hechos conservan sus puntos; las nuevas cantidades valen para los siguientes.
+
+        Args:
+            **cambios: Cualquier campo de ``AjustesFidelidad.CAMPOS_EDITABLES``.
+
+        Returns:
+            Las reglas nuevas.
+
+        Raises:
+            TypeError: Si algún valor no es del tipo esperado.
+            ValueError: Si no hay cambios, algún campo no existe o algún valor no es válido.
+        """
+        with self._uow:
+            ajustes = self._uow.fidelidad.ajustes()
+            ajustes.editar(**cambios)
+        return ajustes
 
     @property
     def historico(self) -> Historico:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import Field, SecretStr
@@ -39,3 +40,29 @@ class CambioContrasena(Esquema):
 
     actual: SecretStr
     nueva: SecretStr = Field(min_length=limites.CONTRASENA_MINIMA, max_length=limites.CONTRASENA_MAXIMA)
+
+
+class Activacion(Esquema):
+    """Activar la cuenta (o recuperar la contraseña) con el código de acceso del mostrador."""
+
+    numero_carnet: str = Field(min_length=1, max_length=12, examples=["000001"])
+    codigo: SecretStr = Field(min_length=8, max_length=20, description="Código entregado en el mostrador")
+    contrasena: SecretStr = Field(min_length=limites.CONTRASENA_MINIMA, max_length=limites.CONTRASENA_MAXIMA)
+    email: str | None = Field(None, max_length=limites.EMAIL,
+                              description="Email de acceso. Por defecto, el de la cuenta o el de contacto")
+
+
+class CodigoAccesoSalida(Esquema):
+    """Código de acceso recién creado. Solo se muestra esta vez: entrégalo al socio."""
+
+    codigo: str = Field(examples=["K7M2-Q9XD"])
+    caduca: datetime
+    numero_carnet: str
+    email_enviado: bool = Field(False, description="Si además se envió al email del socio")
+    error_email: str | None = Field(None, description="Por qué no se pudo enviar el email (el código vale igual)")
+
+
+class CodigoAccesoEntrada(Esquema):
+    """Opciones al crear un código de acceso."""
+
+    enviar_email: bool = Field(False, description="Enviarlo también al email del socio")

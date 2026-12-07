@@ -16,6 +16,9 @@ from .socios import Socio
 from .utilidades import fecha_o_hoy, formatear_euros
 from .validaciones import validar_decimal, validar_entero, validar_fecha, validar_opcional, validar_tipo
 
+# Renovaciones que puede llegar a tener un préstamo (la de siempre más las de un nivel de fidelidad).
+MAX_RENOVACIONES = 5
+
 
 class Prestamo:
     """Une ejemplar y socio con sus fechas. Una vez cerrado no cambia.
@@ -26,12 +29,14 @@ class Prestamo:
         ejemplar: Copia que se presta.
         socio: Socio que se la lleva.
         fecha_salida: Día del préstamo; None para hoy en Madrid.
+        desde_lista: True si es la recogida de una copia apartada al llegarle el turno de la
+            lista de espera (para informes).
 
     Raises:
         TypeError: Si algún argumento no es del tipo esperado.
     """
 
-    def __init__(self, ejemplar: Ejemplar, socio: Socio, fecha_salida: date) -> None:
+    def __init__(self, ejemplar: Ejemplar, socio: Socio, fecha_salida: date, *, desde_lista: bool = False) -> None:
         self._ejemplar = validar_tipo(ejemplar, Ejemplar, "El ejemplar")
         self._socio = validar_tipo(socio, Socio, "El socio")
         self._fecha_salida = fecha_o_hoy(fecha_salida)
@@ -41,7 +46,8 @@ class Prestamo:
         self._fecha_devolucion: date | None = None
         self._multa: Decimal | None = None
         self._estado_al_devolver: EstadoFisico | None = None
-        self._renovado = False  # Solo se permite una renovación.
+        self._renovaciones = 0  # Cuántas permite lo deciden las condiciones del socio.
+        self._desde_lista = validar_tipo(desde_lista, bool, "Desde la lista")
 
     @classmethod
     def restaurar(
@@ -52,10 +58,11 @@ class Prestamo:
         *,
         plazo: int,
         fecha_limite: date,
-        renovado: bool,
+        renovaciones: int,
         fecha_devolucion: date | None,
         multa: Decimal | None,
         estado_al_devolver: EstadoFisico | None,
+        desde_lista: bool = False,
     ) -> Prestamo:
         """Reconstruye un préstamo guardado, con su estado tal como quedó.
 
@@ -68,10 +75,11 @@ class Prestamo:
             fecha_salida: Día del préstamo.
             plazo: Días de plazo fijados al prestar.
             fecha_limite: Fecha límite vigente (incluida la renovación).
-            renovado: Si ya se renovó.
+            renovaciones: Veces que se ha renovado.
             fecha_devolucion: Día de devolución, o None si sigue abierto.
             multa: Cargo fijado al cerrar, o None si sigue abierto.
             estado_al_devolver: Estado al devolver, o None si sigue abierto.
+            desde_lista: Si vino de un turno de la lista de espera.
 
         Returns:
             El préstamo reconstruido.
@@ -79,14 +87,14 @@ class Prestamo:
         Raises:
             TypeError: Si algún dato no es del tipo esperado.
             ValueError: Si los datos no son coherentes (fechas anteriores a la salida,
-                cargo negativo o datos de cierre incompletos).
+                renovaciones fuera de 0..5, cargo negativo o datos de cierre incompletos).
         """
-        prestamo = cls(ejemplar, socio, fecha_salida)
+        prestamo = cls(ejemplar, socio, fecha_salida, desde_lista=desde_lista)
         plazo = validar_entero(plazo, "El plazo", minimo=1)
         fecha_limite = validar_fecha(fecha_limite, "La fecha límite")
         if fecha_limite < prestamo._fecha_salida:
             raise ValueError("La fecha límite no puede ser anterior a la salida")
-        renovado = validar_tipo(renovado, bool, "Renovado")
+        renovaciones = validar_entero(renovaciones, "Las renovaciones", minimo=0, maximo=MAX_RENOVACIONES)
         cierre = (fecha_devolucion, multa, estado_al_devolver)
         if any(dato is None for dato in cierre) and any(dato is not None for dato in cierre):
             raise ValueError("Un préstamo cerrado necesita fecha de devolución, cargo y estado")
@@ -98,11 +106,16 @@ class Prestamo:
             estado_al_devolver = validar_tipo(estado_al_devolver, EstadoFisico, "El estado al devolver")
         prestamo._plazo = plazo
         prestamo._fecha_limite = fecha_limite
-        prestamo._renovado = renovado
+        prestamo._renovaciones = renovaciones
         prestamo._fecha_devolucion = fecha_devolucion
         prestamo._multa = multa
         prestamo._estado_al_devolver = estado_al_devolver
         return prestamo
+
+    @property
+    def desde_lista(self) -> bool:
+        """True si es la recogida de una copia apartada por un turno de la lista de espera."""
+        return self._desde_lista
 
     @property
     def plazo(self) -> int:
@@ -155,9 +168,9 @@ class Prestamo:
         return self._fecha_devolucion is None
 
     @property
-    def renovado(self) -> bool:
-        """True si ya se usó la única renovación permitida."""
-        return self._renovado
+    def renovaciones(self) -> int:
+        """Veces que se ha renovado (0 si nunca)."""
+        return self._renovaciones
 
     def dias_retraso(self, fecha: date) -> int:
         """Calcula los días de retraso respecto a la fecha límite.
@@ -194,19 +207,25 @@ class Prestamo:
         if fecha < self._fecha_salida:
             raise ValueError(f"La {operacion} no puede ser anterior a la salida")
 
-    def validar_renovacion(self, fecha: date) -> None:
+    def validar_renovacion(self, fecha: date, permitidas: int) -> None:
         """Comprueba, sin modificar nada, que el préstamo se puede renovar en esa fecha.
 
         Args:
             fecha: Día de la renovación.
+            permitidas: Renovaciones que permiten las condiciones del socio (0 a 5).
 
         Raises:
-            ValueError: Si está cerrado, ya se renovó, ha vencido o `fecha` es anterior
-                a la salida.
+            TypeError: Si `permitidas` no es un entero.
+            ValueError: Si está cerrado, ya agotó sus renovaciones, ha vencido o `fecha` es
+                anterior a la salida.
         """
+        permitidas = validar_entero(permitidas, "Las renovaciones permitidas", minimo=0, maximo=MAX_RENOVACIONES)
         self._validar_operacion(fecha, "renovación")
-        if self._renovado:
-            raise ReglaIncumplida(f"El préstamo de {self._ejemplar} ya se renovó una vez")
+        if permitidas == 0:
+            raise ReglaIncumplida(f"Las condiciones de {self._socio.nombre_completo} no permiten renovar")
+        if self._renovaciones >= permitidas:
+            veces = "una vez" if self._renovaciones == 1 else f"{self._renovaciones} veces"
+            raise ReglaIncumplida(f"El préstamo de {self._ejemplar} ya se renovó {veces}, el máximo permitido")
         # Decisión: un préstamo vencido no se renueva; antes hay que devolverlo y pagar.
         if fecha > self._fecha_limite:
             raise ReglaIncumplida(
@@ -214,11 +233,12 @@ class Prestamo:
                 f"{self._fecha_limite:%d/%m/%Y} y ya no se puede renovar"
             )
 
-    def renovar(self, fecha: date | None = None) -> date:
-        """Suma otro plazo a la fecha límite. Solo se permite una vez.
+    def renovar(self, fecha: date | None = None, permitidas: int = 1) -> date:
+        """Suma otro plazo a la fecha límite, si le quedan renovaciones.
 
         Args:
             fecha: Día de la renovación. Por defecto, hoy en Madrid.
+            permitidas: Renovaciones que permiten las condiciones del socio. Por defecto, 1.
 
         Returns:
             La nueva fecha límite.
@@ -228,10 +248,10 @@ class Prestamo:
             ValueError: Si no se puede renovar (ver `validar_renovacion`).
         """
         fecha = fecha_o_hoy(fecha)
-        self.validar_renovacion(fecha)
+        self.validar_renovacion(fecha, permitidas)
         # Se suma al límite, no a la fecha de renovación: renovar pronto no hace perder días.
         self._fecha_limite += timedelta(days=self._plazo)
-        self._renovado = True
+        self._renovaciones += 1
         return self._fecha_limite
 
     def validar_cierre(self, fecha_devolucion: date, estado: EstadoFisico | None = None) -> None:
@@ -288,8 +308,8 @@ class Prestamo:
             f"{self._ejemplar} -> {self._socio.nombre_completo} | "
             f"salida {self._fecha_salida:%d/%m/%Y}, límite {self._fecha_limite:%d/%m/%Y}"
         )
-        if self._renovado:
-            texto += " (renovado)"
+        if self._renovaciones:
+            texto += " (renovado)" if self._renovaciones == 1 else f" (renovado {self._renovaciones} veces)"
         if self._fecha_devolucion is not None and self._multa is not None:
             texto += f", devuelto {self._fecha_devolucion:%d/%m/%Y}, cargo {formatear_euros(self._multa)}"
             if self._estado_al_devolver is EstadoFisico.DANADO:
