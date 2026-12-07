@@ -13,6 +13,10 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
 WORKDIR /build
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
+# El paquete (con su interfaz web y sus migraciones) se instala aparte: cambiar código no repite las dependencias.
+COPY README.md ./
+COPY src/ src/
+RUN uv sync --locked --no-dev --no-editable
 
 # --- Etapa 2: ejecución ---
 FROM python:3.13-slim
@@ -24,11 +28,8 @@ RUN groupadd --system --gid 10001 biblioteca \
  && useradd --system --uid 10001 --gid biblioteca --no-create-home --shell /usr/sbin/nologin biblioteca
 WORKDIR /app
 COPY --from=dependencias /opt/venv /opt/venv
-# El código es de root y de solo lectura para el usuario de la aplicación.
+# El código (paquete instalado en /opt/venv) es de root y de solo lectura para el usuario de la aplicación.
 COPY alembic.ini ./
-COPY migraciones/ migraciones/
-COPY biblioteca/ biblioteca/
-COPY web/ web/
 USER biblioteca
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

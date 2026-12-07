@@ -58,7 +58,11 @@ dev = [
 navegador = ["playwright>=1.50"]
 
 [tool.setuptools.packages.find]
-include = ["biblioteca*"]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# Interfaz web y migraciones viajan dentro del paquete: funciona igual instalado que desde el código.
+biblioteca = ["web/**/*", "migraciones/script.py.mako"]
 
 [tool.uv]
 default-groups = ["dev"]
@@ -77,4 +81,5 @@ known-first-party = ["biblioteca", "fabricas", "apoyo", "escenario", "pasos"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 addopts = "-ra"

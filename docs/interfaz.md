@@ -3,7 +3,7 @@
 
 Con la API arrancada, http://127.0.0.1:8000/ abre la vista del personal, `/mi/` el portal del socio y
 `/quiosco/` el catálogo público.
-No hay que instalar Node ni compilar: son ficheros fijos de `web/` que sirve la propia FastAPI y que solo hablan
+No hay que instalar Node ni compilar: son ficheros fijos de `src/biblioteca/web/` que sirve la propia FastAPI y que solo hablan
 con la API (como lo haría una app de móvil).
 
 - **Personal** (`/app/`, cuenta de bibliotecario o administrador): **Mostrador** guiado por el código escaneado (prestar con carnet

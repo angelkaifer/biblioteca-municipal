@@ -1,15 +1,14 @@
-"""Permite importar el paquete biblioteca y las fábricas, y define el escenario común de pruebas."""
+"""Escenario común de pruebas y opción --almacen.
 
-import sys
-from pathlib import Path
+El paquete se prueba instalado (``uv sync`` lo instala en modo editable desde ``src/``); las ayudas
+de ``tests/`` (fabricas, apoyo...) se importan gracias a ``pythonpath`` en pyproject.toml.
+"""
+
 from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # fabricas.py
-
-import fabricas as f  # noqa: E402
+import fabricas as f
 
 
 def pytest_addoption(parser):
