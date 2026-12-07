@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Muestra hecha a mano para las pruebas del importador (MARC 21). -->
+<marc:collection xmlns:marc="http://www.loc.gov/MARC21/slim">
+  <marc:record>
+    <marc:leader>00000nam a2200000 i 4500</marc:leader>
+    <marc:controlfield tag="001">rec1</marc:controlfield>
+    <marc:controlfield tag="008">150101s2015    sp                  spa d</marc:controlfield>
+    <marc:datafield tag="020" ind1=" " ind2=" "><marc:subfield code="a">978-84-376-0494-7 (rústica)</marc:subfield></marc:datafield>
+    <marc:datafield tag="100" ind1="1" ind2=" "><marc:subfield code="a">Cervantes Saavedra, Miguel de,</marc:subfield><marc:subfield code="e">autor</marc:subfield></marc:datafield>
+    <marc:datafield tag="245" ind1="1" ind2="0"><marc:subfield code="a">Don Quijote de la Mancha /</marc:subfield><marc:subfield code="b">edición de Francisco Rico.</marc:subfield></marc:datafield>
+    <marc:datafield tag="264" ind1=" " ind2="1"><marc:subfield code="a">Madrid :</marc:subfield><marc:subfield code="b">Cátedra,</marc:subfield><marc:subfield code="c">[2015]</marc:subfield></marc:datafield>
+    <marc:datafield tag="300" ind1=" " ind2=" "><marc:subfield code="a">1376 p. ;</marc:subfield><marc:subfield code="c">18 cm</marc:subfield></marc:datafield>
+    <marc:datafield tag="650" ind1=" " ind2="4"><marc:subfield code="a">Novela española.</marc:subfield></marc:datafield>
+    <marc:datafield tag="650" ind1=" " ind2="4"><marc:subfield code="a">novela española</marc:subfield></marc:datafield>
+    <marc:datafield tag="700" ind1="1" ind2=" "><marc:subfield code="a">Rico, Francisco,</marc:subfield><marc:subfield code="e">ed. lit.</marc:subfield></marc:datafield>
+    <marc:datafield tag="949" ind1=" " ind2=" "><marc:subfield code="a">BC001</marc:subfield><marc:subfield code="b">N CER don</marc:subfield><marc:subfield code="c">Narrativa adultos</marc:subfield><marc:subfield code="d">Central</marc:subfield></marc:datafield>
+    <marc:datafield tag="949" ind1=" " ind2=" "><marc:subfield code="a">BC002</marc:subfield><marc:subfield code="b">I CER don</marc:subfield><marc:subfield code="c">Infantil</marc:subfield><marc:subfield code="d">Central</marc:subfield></marc:datafield>
+    <marc:datafield tag="949" ind1=" " ind2=" "><marc:subfield code="a">BC003</marc:subfield><marc:subfield code="c">Narrativa adultos</marc:subfield><marc:subfield code="d">Sucursal Norte</marc:subfield></marc:datafield>
+  </marc:record>
+  <marc:record>
+    <marc:leader>00000nam a2200000 i 4500</marc:leader>
+    <marc:controlfield tag="001">rec2</marc:controlfield>
+    <marc:controlfield tag="008">150101s1985    sp                  eng d</marc:controlfield>
+    <marc:datafield tag="020" ind1=" " ind2=" "><marc:subfield code="a">0-306-40615-2</marc:subfield></marc:datafield>
+    <marc:datafield tag="100" ind1="1" ind2=" "><marc:subfield code="a">Smith, John</marc:subfield><marc:subfield code="4">aut</marc:subfield></marc:datafield>
+    <marc:datafield tag="245" ind1="1" ind2="0"><marc:subfield code="a">Mathematical tables :</marc:subfield><marc:subfield code="b">a handbook</marc:subfield></marc:datafield>
+    <marc:datafield tag="260" ind1=" " ind2=" "><marc:subfield code="a">New York :</marc:subfield><marc:subfield code="b">Plenum Press,</marc:subfield><marc:subfield code="c">c1985.</marc:subfield></marc:datafield>
+    <marc:datafield tag="300" ind1=" " ind2=" "><marc:subfield code="a">xii, 250 pages :</marc:subfield></marc:datafield>
+    <marc:datafield tag="700" ind1="1" ind2=" "><marc:subfield code="a">Pérez, Ana</marc:subfield><marc:subfield code="4">trl</marc:subfield></marc:datafield>
+    <marc:datafield tag="949" ind1=" " ind2=" "><marc:subfield code="a">bc004</marc:subfield><marc:subfield code="b">N SMI mat (sala)</marc:subfield><marc:subfield code="c">NARRATIVA ADULTOS </marc:subfield><marc:subfield code="d">Central</marc:subfield></marc:datafield>
+  </marc:record>
+  <marc:record>
+    <marc:leader>00000nam a2200000 i 4500</marc:leader>
+    <marc:controlfield tag="001">rec3</marc:controlfield>
+    <marc:controlfield tag="008">150101s2020    sp                  spa d</marc:controlfield>
+    <marc:datafield tag="020" ind1=" " ind2=" "><marc:subfield code="a">9788420412146</marc:subfield></marc:datafield>
+    <marc:datafield tag="245" ind1="0" ind2="0"><marc:subfield code="a">Guía digital</marc:subfield></marc:datafield>
+    <marc:datafield tag="300" ind1=" " ind2=" "><marc:subfield code="a">1 recurso en línea</marc:subfield></marc:datafield>
+  </marc:record>
+  <marc:record>
+    <marc:leader>00000cas a2200000 i 4500</marc:leader>
+    <marc:controlfield tag="001">rec4</marc:controlfield>
+    <marc:controlfield tag="008">150101s2000    sp                  spa d</marc:controlfield>
+    <marc:datafield tag="245" ind1="0" ind2="0"><marc:subfield code="a">Revista de prueba.</marc:subfield></marc:datafield>
+  </marc:record>
+  <marc:record>
+    <marc:leader>00000nam a2200000 i 4500</marc:leader>
+    <marc:controlfield tag="001">rec5</marc:controlfield>
+    <marc:controlfield tag="008">150101s2010    sp                  swe d</marc:controlfield>
+    <marc:datafield tag="020" ind1=" " ind2=" "><marc:subfield code="a">9789100000004</marc:subfield></marc:datafield>
+    <marc:datafield tag="245" ind1="0" ind2="0"><marc:subfield code="a">Bok på svenska</marc:subfield></marc:datafield>
+    <marc:datafield tag="300" ind1=" " ind2=" "><marc:subfield code="a">200 p.</marc:subfield></marc:datafield>
+  </marc:record>
+  <marc:record>
+    <marc:leader>00000nam a2200000 i 4500</marc:leader>
+    <marc:controlfield tag="001">rec6</marc:controlfield>
+    <marc:datafield tag="020" ind1=" " ind2=" "><marc:subfield code="a">9788420412146</marc:subfield></marc:datafield>
+    <marc:datafield tag="300" ind1=" " ind2=" "><marc:subfield code="a">100 p.</marc:subfield></marc:datafield>
+  </marc:record>
+</marc:collection>

@@ -285,7 +285,7 @@ function camposComunes(vocab, obra = {}) {
 function camposDeTipo(tipo, vocab, obra = {}, alta = true) {
   const anio = campo("Año", "anio", { type: "number", required: true, value: obra.anio ?? "", min: 1400, max: 2100 });
   if (tipo === "libro") {
-    return [alta ? campo("ISBN", "isbn", { required: true }) : null, anio,
+    return [alta ? campo("ISBN", "isbn", { required: true, value: obra.isbn || "" }) : null, anio,
       campo("Páginas", "paginas", { type: "number", min: 1, required: true, value: obra.paginas ?? "" }),
       campo("Edición", "edicion", { type: "number", min: 1, value: obra.edicion ?? "" })];
   }
@@ -302,20 +302,31 @@ function camposDeTipo(tipo, vocab, obra = {}, alta = true) {
 export async function mostrarNueva(contenedor, ctx) {
   const vocab = await cargarVocabularios();
   const especificos = h("div.rejilla");
+  const comunes = h("div.pila");
   const selector = campo("Tipo", "tipo", { opciones: Object.entries(TIPOS_OBRA), value: "libro" });
   const tipo = selector.querySelector("select");
-  const { campos, editor } = camposComunes(vocab);
-  const pintar = () => poner(especificos, camposDeTipo(tipo.value, vocab));
-  tipo.addEventListener("change", pintar);
+  let editor;
+  // Pinta los campos vacíos o con los datos propuestos por una fuente externa (que el personal revisa).
+  const pintar = (datos = {}) => {
+    const comun = camposComunes(vocab, datos);
+    editor = comun.editor;
+    poner(comunes, comun.campos);
+    poner(especificos, camposDeTipo(tipo.value, vocab, datos));
+  };
+  const buscador = buscadorIsbn((propuesta) => pintar(propuesta));
+  tipo.addEventListener("change", () => {
+    buscador.hidden = tipo.value !== "libro";
+    pintar();
+  });
   pintar();
   const error = h("div");
-  const formulario = h("form.tarjeta.pila", null, selector, campos, especificos, error,
+  const formulario = h("form.tarjeta.pila", null, selector, buscador, comunes, especificos, error,
     h("div.acciones", null, h("button.primario", { type: "submit" }, "Catalogar"),
       h("button", { type: "button", onclick: () => ctx.ir("/catalogo") }, "Cancelar")));
   formulario.addEventListener("submit", async (evento) => {
     evento.preventDefault();
     poner(error);
-    const datos = Object.fromEntries([...new FormData(formulario)].filter(([, v]) => String(v).trim() !== "").map(([k, v]) => [k, String(v).trim()]));
+    const datos = Object.fromEntries([...new FormData(formulario)].filter(([k, v]) => k !== "isbn_buscar" && String(v).trim() !== "").map(([k, v]) => [k, String(v).trim()]));
     try {
       const obra = await api.post("/obras", aJson(datos, editor));
       avisar(`«${obra.titulo}» catalogada. Añade ahora sus copias.`);
@@ -325,6 +336,37 @@ export async function mostrarNueva(contenedor, ctx) {
     }
   });
   poner(contenedor, h("h1", null, "Catalogar obra"), formulario);
+}
+
+/**
+ * Caja «Rellenar desde ISBN»: pregunta a las fuentes que configure la biblioteca y entrega
+ * la ficha propuesta. No guarda nada: el formulario se rellena para revisarlo.
+ * @param {(propuesta: object) => void} alEncontrar
+ */
+function buscadorIsbn(alEncontrar) {
+  const entrada = h("input", { name: "isbn_buscar", "aria-label": "ISBN a buscar", placeholder: "ISBN (10 o 13 cifras)", autocomplete: "off", maxlength: 20 });
+  const estado = h("p.suave", { role: "status" }, "Trae la ficha de catálogos externos para no teclearla; luego revísala.");
+  const buscar = async () => {
+    const isbn = entrada.value.trim();
+    if (!isbn) return entrada.focus();
+    poner(estado, "Buscando…");
+    try {
+      const propuesta = await api.get(`/catalogo/isbn/${encodeURIComponent(isbn)}`);
+      alEncontrar(propuesta);
+      const faltan = [["anio", "año"], ["paginas", "páginas"], ["idioma", "idioma"]].filter(([k]) => propuesta[k] == null).map(([, t]) => t);
+      poner(estado, `Datos de ${propuesta.fuente}: revísalos antes de catalogar.${faltan.length ? ` Falta: ${faltan.join(", ")}.` : ""}`);
+    } catch (e) {
+      poner(estado, e.estado === 404 ? "Ninguna fuente tiene ese ISBN: rellena la ficha a mano." : e.message);
+    }
+  };
+  entrada.addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter") {
+      evento.preventDefault(); // Enter busca; no envía el formulario de catalogar.
+      buscar();
+    }
+  });
+  return h("fieldset.buscador-isbn", null, h("legend", null, "Rellenar desde ISBN"),
+    h("div.acciones", null, entrada, h("button", { type: "button", onclick: buscar }, "Buscar")), estado);
 }
 
 function editarObra(obra, vocab) {
