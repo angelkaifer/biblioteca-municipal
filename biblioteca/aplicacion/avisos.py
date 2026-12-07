@@ -15,7 +15,7 @@ repartidor entrega los pendientes y reintenta los fallos. La ``Biblioteca`` no s
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Protocol
@@ -186,6 +186,11 @@ class ServicioAvisos:
         url_publica: Dirección pública de la web (p. ej. https://biblioteca.ejemplo.es), para los enlaces.
         liberar_caducados: Qué hacer al empezar la tarea diaria con las copias apartadas caducadas
             (normalmente ``Biblioteca.liberar_avisos_caducados``), o None.
+        plazos_privacidad: Qué hacer en cada barrido, aunque los avisos estén en pausa, para aplicar
+            los plazos de conservación (normalmente ``ServicioPrivacidad.aplicar_plazos``, que solo
+            actúa una vez al día), o None.
+        por_dar_de_baja: Socios que se darán de baja por carnet caducado y cuándo, para avisarles en
+            la tarea diaria (normalmente ``ServicioPrivacidad.socios_por_dar_de_baja``), o None.
 
     Raises:
         TypeError: Si algún argumento no es del tipo esperado.
@@ -193,12 +198,16 @@ class ServicioAvisos:
     """
 
     def __init__(self, uow: UnidadDeTrabajo, canales: Mapping[Canal, CanalAviso], *, nombre_biblioteca: str,
-                 url_publica: str, liberar_caducados: Callable[[date], object] | None = None) -> None:
+                 url_publica: str, liberar_caducados: Callable[[date], object] | None = None,
+                 plazos_privacidad: Callable[[date], object] | None = None,
+                 por_dar_de_baja: Callable[[date], Iterable[tuple[Socio, date]]] | None = None) -> None:
         self._uow = validar_tipo(uow, UnidadDeTrabajo, "La unidad de trabajo")
         self._canales = dict(canales)
         self._nombre = validar_texto(nombre_biblioteca, "El nombre de la biblioteca")
         self._url = validar_texto(url_publica, "La URL pública").rstrip("/")
         self._liberar = liberar_caducados
+        self._plazos_privacidad = plazos_privacidad
+        self._por_dar_de_baja = por_dar_de_baja
 
     @property
     def canales(self) -> tuple[Canal, ...]:
@@ -217,6 +226,8 @@ class ServicioAvisos:
         """
         ahora = validar_instante(ahora or utilidades.ahora_utc(), "Ahora")
         hoy, hora = fecha_local(ahora), ahora.astimezone(ZONA_HORARIA).hour
+        if self._plazos_privacidad is not None:
+            self._plazos_privacidad(hoy)  # Su propia transacción, y también con los avisos en pausa.
         with self._uow:
             ajustes = self._uow.config_avisos.ajustes()
             if not ajustes.activo:
@@ -273,7 +284,18 @@ class ServicioAvisos:
                 nuevas += self._apuntar(prestamo.socio, TipoAviso.RETRASO, f"retraso:{ref}:{numero}", datos, ahora)
         for aviso in self._uow.avisos.todos():
             nuevas += self._turno(aviso, ajustes, hoy, ahora)
-        return nuevas + self._actividades_del_dia(hoy, ahora)
+        return nuevas + self._actividades_del_dia(hoy, ahora) + self._bajas_previstas(hoy, ahora)
+
+    def _bajas_previstas(self, hoy: date, ahora: datetime) -> int:
+        """Aviso de baja por carnet caducado, un mes antes (uno por cada caducidad del carnet)."""
+        if self._por_dar_de_baja is None:
+            return 0
+        nuevas = 0
+        for socio, fecha_baja in self._por_dar_de_baja(hoy):
+            datos = {"fecha_baja": _fecha(fecha_baja), "caducidad": _fecha(socio.caducidad_carnet)}
+            nuevas += self._apuntar(socio, TipoAviso.BAJA_INACTIVIDAD,
+                                    f"inactividad:{socio.id}:{socio.caducidad_carnet.isoformat()}", datos, ahora)
+        return nuevas
 
     # ------------------------------------------------------------ actividades
     def _plazas(self, ajustes: AjustesAvisos, ahora: datetime) -> int:
@@ -388,7 +410,7 @@ class ServicioAvisos:
             return 0
         destinos = {}
         if Canal.EMAIL in self._canales:
-            destinos[Canal.EMAIL] = socio.contacto.email
+            destinos[Canal.EMAIL] = socio.contacto_avisos().email  # El del tutor si es menor de 14 y lo tiene.
         if Canal.PUSH in self._canales and self._uow.suscripciones_push.de_socio(socio.id):
             destinos[Canal.PUSH] = "dispositivos del socio"
         nuevas = 0
@@ -529,11 +551,12 @@ class ServicioAvisos:
             if not plantilla.activa:
                 raise ReglaIncumplida("El aviso de código de acceso está desactivado en Mensajes")
             mensaje = self._mensaje(TipoAviso.CODIGO_ACCESO, datos, plantilla)
-        canal.enviar(socio.contacto.email, mensaje)  # Fuera de la transacción: no la alarga la red.
+        destino = socio.contacto_avisos().email
+        canal.enviar(destino, mensaje)  # Fuera de la transacción: no la alarga la red.
         with self._uow:
             # El registro guarda que se envió, nunca el código.
             anotada = Notificacion(socio, TipoAviso.CODIGO_ACCESO, Canal.EMAIL, f"codigo:{codigo.id}:email",
-                                   datos | {"codigo": "(no se guarda)"}, socio.contacto.email, ahora)
+                                   datos | {"codigo": "(no se guarda)"}, destino, ahora)
             anotada.marcar_enviada(ahora)
             self._uow.notificaciones.agregar(anotada)
         return anotada

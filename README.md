@@ -33,13 +33,14 @@ bibliotecaMunicipal/
 │   │   ├── fidelidad.py          # Plan de fidelidad: niveles, puntos, puntuación y PoliticaFidelidad
 │   │   ├── actividades.py        # Actividad, Inscripcion (plaza, espera, baja, asistencia) y Valoracion
 │   │   ├── temporadas.py         # Temporada, Ruta, Reto (TipoReto), PremioRuta, avance de los retos y Sello
+│   │   ├── privacidad.py         # AjustesPrivacidad: plazos de conservación y texto informativo (RGPD)
 │   │   ├── limites.py            # Longitudes máximas de los textos (dominio y tablas)
 │   │   ├── identificadores.py    # Isbn, Issn, Ean, Documento (DNI/NIE) con dígito de control
 │   │   ├── contacto.py           # Direccion y Contacto (objetos de valor)
 │   │   ├── obras.py              # Obra (ABC): Libro, Revista, Audiovisual; Contribucion, RolAutoria
 │   │   ├── secciones.py          # Seccion: zona de la biblioteca (código del tejuelo, planta, lugar)
 │   │   ├── ejemplares.py         # Ejemplar (copia física: sección + signatura) y EstadoFisico
-│   │   ├── socios.py             # Socio, TipoSocio (por edad), EstadoSocio
+│   │   ├── socios.py             # Socio (anonimizable), Tutor, TipoSocio (por edad), EstadoSocio
 │   │   ├── pagos.py              # Pago: recibo de una multa
 │   │   ├── prestamos.py          # Prestamo de un ejemplar a un socio
 │   │   ├── reservas.py           # AvisoReserva: copia apartada pendiente de decisión
@@ -52,6 +53,7 @@ bibliotecaMunicipal/
 │   │   ├── avisos.py             # ServicioAvisos: barrido, reparto con reintentos, código por email, plantillas (CanalAviso)
 │   │   ├── actividades.py        # ServicioActividades: programación, inscripciones, asistencia con puntos, valoraciones
 │   │   ├── temporadas.py         # ServicioTemporadas y revisar_ruta (premios y sello al cumplir retos, en la misma transacción)
+│   │   ├── privacidad.py         # ServicioPrivacidad: exportar, anonimizar y aplicar los plazos una vez al día
 │   │   ├── comprobaciones.py     # Comprobaciones comunes de los servicios (socio registrado)
 │   │   ├── paginacion.py         # Pagina y límites (máx. 100 por página)
 │   │   ├── datos_demo.py         # Datos de ejemplo con fechas relativas a hoy (solo en base vacía, sin cuentas)
@@ -230,6 +232,12 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > `movimientos_puntos.temporada_id` + `casilla` (motivo nuevo RUTA). **Copia antes la base**. `alembic downgrade 0009`
 > la deshace y borra temporadas, sellos y puntos de la ruta.
 
+> La migración **0011** (protección de datos) añade a `socios` el tutor, `baja_el`, `anonimizado_el` y `tramo`,
+> permite vacíos en `documento`, `fecha_nacimiento` y `email` solo si el socio está anonimizado, crea
+> `ajustes_privacidad` y el aviso BAJA_INACTIVIDAD. Los socios ya de baja toman la fecha de la migración como día
+> de baja. **Copia antes la base**. `alembic downgrade 0010` solo funciona si no hay ningún socio anonimizado
+> (sus datos ya no existen): en ese caso, restaura la copia.
+
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
 
@@ -303,6 +311,20 @@ uvicorn biblioteca.api.app:create_app --factory --reload
 > cámbialo: invalida todas las sesiones). Sirve la API detrás de HTTPS. No uses `--reload` y no la ejecutes como
 > root. El límite de peticiones es por proceso: con varios procesos o detrás de un proxy, ponlo también en el proxy
 > y arranca uvicorn con `--proxy-headers --forwarded-allow-ips=<IP del proxy>` para ver la IP real del cliente.
+
+## Protección de datos
+
+Tutor obligatorio para los menores de 14 años, descarga de todos los datos del socio (portal y ficha),
+anonimización a petición o al pasar el plazo tras la baja, historial de préstamos que deja de estar ligado
+al socio pasado un tiempo y texto informativo editable. Los plazos se aplican solos una vez al día (proceso
+de avisos). API: `GET /privacidad/informacion` (pública), `GET/PATCH /privacidad` y `POST /privacidad/aplicar`
+(personal), `GET /socios/{id}/datos` (el socio o el personal), `POST /socios/{id}/anonimizar` (personal, con el
+número de carnet como confirmación).
+
+> **Importante**: el programa ayuda a cumplir el RGPD y la LOPDGDD, pero el responsable del tratamiento es la
+> entidad titular de la biblioteca. Lee [docs/privacidad.md](docs/privacidad.md) antes de usarlo con socios reales:
+> DPD, registro de actividades de tratamiento (con plantilla), texto informativo y plazos. Anonimizar es
+> irreversible.
 
 ## Importar el catálogo
 

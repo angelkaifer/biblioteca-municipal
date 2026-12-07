@@ -58,6 +58,7 @@ class TipoAviso(Enum):
     ACTIVIDAD_CANCELADA = ("Actividad cancelada", False, ("titulo", "fecha", "hora", "motivo"))
     RECUERDA_ACTIVIDAD = ("Actividad mañana", True, ("titulo", "fecha", "hora", "lugar"))
     VALORAR_ACTIVIDAD = ("¿Qué te pareció?", True, ("titulo", "fecha"))
+    BAJA_INACTIVIDAD = ("Baja por carnet caducado", False, ("fecha_baja", "caducidad"))
 
     def __init__(self, etiqueta: str, desactivable: bool, huecos: tuple[str, ...]) -> None:
         self.etiqueta = etiqueta
@@ -566,6 +567,14 @@ TEXTOS_POR_DEFECTO: Mapping[TipoAviso, tuple[str, str, str]] = MappingProxyType(
         "puedes valorarla con estrellas y, si quieres, dejarnos un comentario (solo lo lee el personal).\n\n"
         "{enlace_portal}\n\nUn saludo,\n{biblioteca}",
         "¿Qué te pareció «{titulo}»? Valórala en Mi biblioteca.",
+    ),
+    TipoAviso.BAJA_INACTIVIDAD: (
+        "Tu carnet caducó: el {fecha_baja} se dará de baja",
+        "Hola, {nombre}:\n\nTu carnet de la biblioteca caducó el {caducidad} y no se ha renovado. Para no guardar "
+        "datos que ya no hacen falta, el {fecha_baja} se te dará de baja y, pasado el plazo de conservación, "
+        "se borrarán tus datos personales.\n\nSi quieres seguir siendo socio, renueva el carnet en el mostrador "
+        "antes de esa fecha. Si no, no tienes que hacer nada.\n\nUn saludo,\n{biblioteca}",
+        "Tu carnet caducó: el {fecha_baja} se dará de baja si no lo renuevas.",
     ),
 })
 

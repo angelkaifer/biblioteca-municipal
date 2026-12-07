@@ -166,8 +166,8 @@ class ServicioCuentas:
         Args:
             socio: Socio registrado.
             contrasena: Contraseña inicial.
-            email: Email de acceso. Por defecto, el de su contacto (puede no ser único:
-                p. ej. un menor con el email de su madre).
+            email: Email de acceso. Por defecto, el de sus avisos (el de su tutor si es menor de 14
+                y el tutor tiene email; puede no ser único: p. ej. dos hermanos con el de su madre).
 
         Returns:
             La cuenta creada.
@@ -182,7 +182,7 @@ class ServicioCuentas:
         self._comprobar_socio_activo(socio)
         if self._uow.cuentas.de_socio(socio.id) is not None:
             raise Duplicado(f"{socio.nombre_completo} ya tiene cuenta")
-        email = validar_opcional(email, validar_tipo, str, "El email") or socio.contacto.email
+        email = validar_opcional(email, validar_tipo, str, "El email") or socio.contacto_avisos().email
         return self._nueva(email, contrasena, Rol.SOCIO, socio)
 
     def autenticar(self, email: str, contrasena: str) -> Cuenta | None:
@@ -278,7 +278,7 @@ class ServicioCuentas:
             numero_carnet: Número de carnet (p. ej. "000001"; los ceros de delante son opcionales).
             codigo: Código de acceso entregado en el mostrador (mayúsculas y guion opcionales).
             contrasena: Contraseña nueva.
-            email: Email de acceso. Por defecto, el de la cuenta si ya tiene, o el de su contacto.
+            email: Email de acceso. Por defecto, el de la cuenta si ya tiene, o el de sus avisos.
             ahora: Instante del uso. Por defecto, el reloj.
 
         Returns:
@@ -306,7 +306,7 @@ class ServicioCuentas:
             self._cifrador.verificar("codigo-de-relleno", _senuelo(self._cifrador))
             raise ReglaIncumplida(CODIGO_NO_VALIDO)
         cuenta = self._uow.cuentas.de_socio(socio.id)
-        destino = email or (cuenta.email if cuenta is not None else socio.contacto.email)
+        destino = email or (cuenta.email if cuenta is not None else socio.contacto_avisos().email)
         otra = self._uow.cuentas.por_email(destino)
         if otra is not None and otra is not cuenta:
             raise Duplicado(f"Ya hay una cuenta con el email {destino}")

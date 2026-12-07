@@ -38,6 +38,7 @@ from .rutas import (
     mensajes,
     obras,
     operacion,
+    privacidad,
     secciones,
     socios,
     temporadas,
@@ -99,7 +100,8 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
     for router in (auth.router, obras.router, obras.materias, obras.vocabularios, secciones.router, ejemplares.router, socios.router,
                    operacion.prestamos, operacion.reservas, operacion.avisos, mensajes.router, mensajes.push, mensajes.del_socio,
                    informes.informes, informes.salud, fidelidad.router, actividades.router, actividades.del_socio,
-                   temporadas.router, temporadas.del_socio, importacion.router):
+                   temporadas.router, temporadas.del_socio, importacion.router, privacidad.router,
+                   privacidad.del_socio):
         app.include_router(router, prefix=PREFIJO)
     montar_web(app)
     return app

@@ -19,6 +19,7 @@ import * as temporadas from "./pantallas/temporadas.js";
 import * as actividades from "./pantallas/actividades.js";
 import * as mensajes from "./pantallas/mensajes.js";
 import * as informes from "./pantallas/informes.js";
+import * as privacidad from "./pantallas/privacidad.js";
 
 const RUTAS = [
   [/^\/mostrador(?:\/(?<codigo>[^/]+))?$/, "mostrador", mostrador.mostrar],
@@ -38,6 +39,7 @@ const RUTAS = [
   [/^\/temporadas$/, "temporadas", temporadas.mostrar],
   [/^\/mensajes$/, "mensajes", mensajes.mostrar],
   [/^\/informes$/, "informes", informes.mostrar],
+  [/^\/privacidad$/, "privacidad", privacidad.mostrar],
 ];
 
 const $ = (id) => document.getElementById(id);

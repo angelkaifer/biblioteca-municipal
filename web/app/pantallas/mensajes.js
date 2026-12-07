@@ -145,8 +145,6 @@ function editarPlantilla(p) {
         contenido.closest("dialog").close();
       }) : null),
     previa);
-  // Los textarea no llevan "value": se pone el texto como contenido.
-  contenido.querySelector("textarea").value = p.cuerpo;
   return dialogoFormulario(p.etiqueta, contenido, async (datos) => {
     await api.patch(`/mensajes/plantillas/${p.tipo}`,
       { asunto: datos.asunto, cuerpo: datos.cuerpo, texto_push: datos.texto_push, activa: datos.activa });

@@ -28,7 +28,7 @@ from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
 from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
-from ..dominio.socios import EstadoSocio, Socio
+from ..dominio.socios import EstadoSocio, Socio, TipoSocio
 from ..dominio.utilidades import fecha_o_hoy
 from ..dominio.validaciones import validar_fecha, validar_opcional, validar_texto, validar_tipo
 from . import informes
@@ -647,10 +647,16 @@ class Biblioteca:
         Raises:
             TypeError: Si `socio` no es un Socio.
             ValueError: Si ya está registrado o ya hay un socio con su documento.
+            ReglaIncumplida: Si es menor de 14 años y no trae tutor (art. 7 LOPDGDD) o está anonimizado.
         """
         validar_tipo(socio, Socio, "El socio")
         if socio.id is not None:
             raise Duplicado(f"{socio.nombre_completo} ya está registrado")
+        if socio.anonimizado:
+            raise ReglaIncumplida("No se inscribe a un socio anonimizado")
+        if socio.necesita_tutor():
+            raise ReglaIncumplida(f"{socio.nombre_completo} tiene menos de 14 años: hacen falta los datos de su "
+                                  "madre, padre o tutor legal")
         # El documento identifica a la persona: no puede tener dos carnets.
         if self._uow.socios.por_documento(socio.documento) is not None:
             raise Duplicado(f"Ya hay un socio con el documento {socio.documento}")
@@ -708,8 +714,13 @@ class Biblioteca:
             TypeError: Si algún valor no es del tipo esperado.
             NoEncontrado: Si el socio no está registrado.
             ValueError: Si no hay cambios, algún campo no es editable o algún valor no es válido.
+            ReglaIncumplida: Si está anonimizado o se quita el tutor a un menor de 14 años.
         """
         self._comprobar_socio(socio)
+        if socio.anonimizado:
+            raise ReglaIncumplida("Un socio anonimizado no tiene datos que corregir")
+        if "tutor" in cambios and cambios["tutor"] is None and socio.tipo() is TipoSocio.INFANTIL:
+            raise ReglaIncumplida(f"{socio.nombre_completo} tiene menos de 14 años: no se le puede quitar el tutor")
         with self._uow:
             socio.editar(**cambios)
         return socio
@@ -789,7 +800,7 @@ class Biblioteca:
             for aviso in self._uow.avisos.de_socio(socio.id):
                 self._uow.avisos.quitar(aviso.ejemplar.codigo_barras)
                 self._ofrecer_al_siguiente(aviso.ejemplar, fecha)
-            socio.dar_de_baja()
+            socio.dar_de_baja(fecha)
             cuenta = self._uow.cuentas.de_socio(socio.id)
             if cuenta is not None:
                 cuenta.desactivar()
@@ -912,6 +923,8 @@ class Biblioteca:
             ValueError: Si el email o el teléfono no son válidos, o no cambia nada.
         """
         self._comprobar_socio(socio)
+        if socio.contacto is None:
+            raise ReglaIncumplida("Un socio anonimizado no tiene datos de contacto")
         nuevo = Contacto(email, telefono, socio.contacto.direccion)
         return self.modificar_socio(socio, contacto=nuevo)
 
@@ -1418,7 +1431,13 @@ class Biblioteca:
         Raises:
             TypeError: Si algún valor no es del tipo esperado.
             ValueError: Si no hay cambios, algún campo no existe o algún valor no es válido.
+            ReglaIncumplida: Si los meses de uso superan los de historial que se conservan.
         """
+        historial = self._uow.privacidad.ajustes().meses_historial
+        meses_uso = cambios.get("meses_uso")
+        if isinstance(meses_uso, int) and historial is not None and meses_uso > historial:
+            raise ReglaIncumplida(f"El historial de préstamos solo se conserva {historial} meses (Privacidad): "
+                                  "el uso no puede contar más")
         with self._uow:
             ajustes = self._uow.fidelidad.ajustes()
             ajustes.editar(**cambios)

@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 from types import TracebackType
-from typing import Any, Hashable
+from typing import Any, Callable, Hashable
 
 from sqlalchemy import Connection, Engine
 
@@ -29,6 +29,7 @@ from .repositorios import (
     RepositorioObrasSql,
     RepositorioPagosSql,
     RepositorioPrestamosSql,
+    RepositorioPrivacidadSql,
     RepositorioSeccionesSql,
     RepositorioSociosSql,
     RepositorioSuscripcionesPushSql,
@@ -69,10 +70,11 @@ class UnidadDeTrabajoSql:
         self.notificaciones = RepositorioNotificacionesSql(self)
         self.suscripciones_push = RepositorioSuscripcionesPushSql(self)
         self.config_avisos = RepositorioConfigAvisosSql(self)
+        self.privacidad = RepositorioPrivacidadSql(self)
         self._por_tipo: dict[str, _RepositorioSql] = {
             r.TIPO: r for r in (self.obras, self.secciones, self.ejemplares, self.socios, self.prestamos, self.avisos,
                                 self.pagos, self.fidelidad, self.actividades, self.temporadas, self.cuentas, self.codigos_acceso, self.notificaciones,
-                                self.suscripciones_push, self.config_avisos)
+                                self.suscripciones_push, self.config_avisos, self.privacidad)
         }
 
     # --- conexión y transacción ---
@@ -180,6 +182,17 @@ class UnidadDeTrabajoSql:
         """
         self._objetos.pop((tipo, clave), None)
         self._fotos.pop((tipo, clave), None)
+
+    def olvidar_donde(self, tipo: str, condicion: Callable[[Any], bool]) -> None:
+        """Quita del mapa los objetos de un tipo que cumplen una condición (se han borrado sus filas).
+
+        Args:
+            tipo: Tipo de objeto.
+            condicion: Recibe el objeto y devuelve True si hay que olvidarlo.
+        """
+        for (t, clave), objeto in list(self._objetos.items()):
+            if t == tipo and condicion(objeto):
+                self.olvidar(t, clave)
 
     def volcar(self) -> None:
         """Escribe en la base de datos los objetos cargados que han cambiado."""

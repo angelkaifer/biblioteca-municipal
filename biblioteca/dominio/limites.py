@@ -46,3 +46,7 @@ NOMBRE_RUTA = 40
 TITULO_RETO = 80
 DESCRIPCION_PREMIO = 120
 PARAMETRO_RETO = 12  # "audiovisual", código de sección o año.
+NOMBRE_TUTOR = 200
+RELACION = 40  # «madre», «padre», «tutora legal»...
+TEXTO_PRIVACIDAD = 8000  # Información de primera capa y segunda capa resumida.
+CONTACTO_DPD = 300

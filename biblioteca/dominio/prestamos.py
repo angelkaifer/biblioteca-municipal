@@ -167,6 +167,23 @@ class Prestamo:
         """True mientras no se haya devuelto."""
         return self._fecha_devolucion is None
 
+    def desligar(self, lector: Socio) -> None:
+        """Pasa un préstamo devuelto a un lector anónimo: deja de constar quién lo leyó.
+
+        Args:
+            lector: Lector anónimo del tramo de edad que tenía el socio al llevárselo.
+
+        Raises:
+            TypeError: Si `lector` no es un Socio.
+            ReglaIncumplida: Si el préstamo sigue abierto o `lector` no es un lector anónimo.
+        """
+        lector = validar_tipo(lector, Socio, "El lector")
+        if self.activo:
+            raise ReglaIncumplida("Un préstamo sin devolver sigue siendo de su socio")
+        if not lector.es_lector_anonimo:
+            raise ReglaIncumplida(f"{lector.nombre_completo} no es un lector anónimo")
+        self._socio = lector
+
     @property
     def renovaciones(self) -> int:
         """Veces que se ha renovado (0 si nunca)."""

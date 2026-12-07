@@ -22,7 +22,7 @@ from .dominio.pagos import Pago
 from .dominio.prestamos import Prestamo
 from .dominio.reservas import AvisoReserva
 from .dominio.secciones import Seccion
-from .dominio.socios import EstadoSocio, Socio, TipoSocio
+from .dominio.socios import EstadoSocio, Socio, TipoSocio, Tutor
 from .dominio.utilidades import formatear_euros
 from .infraestructura.memoria import UnidadDeTrabajoEnMemoria
 
@@ -57,6 +57,7 @@ __all__ = [
     "SituacionEjemplar",
     "Socio",
     "TipoSocio",
+    "Tutor",
     "UnidadDeTrabajoEnMemoria",
     "formatear_euros",
     "informes",

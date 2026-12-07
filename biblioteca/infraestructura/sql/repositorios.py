@@ -8,8 +8,9 @@ responda con lo que ya se ha hecho en la transacción (p. ej. un préstamo reci�
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, Hashable
+from typing import TYPE_CHECKING, Any, Hashable, Mapping
 
 from sqlalchemy import Select, delete, func, insert, or_, select, update
 
@@ -31,10 +32,12 @@ from ...dominio.notificaciones import (
 from ...dominio.obras import Obra
 from ...dominio.pagos import Pago
 from ...dominio.prestamos import Prestamo
+from ...dominio.privacidad import AjustesPrivacidad
 from ...dominio.reservas import AjustesReservas, AvisoReserva
 from ...dominio.secciones import Seccion
-from ...dominio.socios import Socio
+from ...dominio.socios import NOMBRE_LECTOR, Socio, TipoSocio
 from ...dominio.temporadas import Sello, Temporada
+from ...dominio.utilidades import anios_cumplidos
 from . import tablas as t
 from . import traductores as tr
 
@@ -415,13 +418,15 @@ class RepositorioSociosSql(_RepositorioSql):
         ids = self._claves(select(t.socios.c.id).where(t.socios.c.documento == documento.valor))
         return self.obtener(ids[0]) if ids else None
 
+    _IDENTIFICADOS = select(t.socios.c.id).where(t.socios.c.anonimizado_el.is_(None))
+
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Socio, ...]:
         """Ver RepositorioSocios.todos."""
-        return tuple(self.obtener(i) for i in self._pagina(select(t.socios.c.id).order_by(t.socios.c.id), desde, limite))
+        return tuple(self.obtener(i) for i in self._pagina(self._IDENTIFICADOS.order_by(t.socios.c.id), desde, limite))
 
     def contar(self) -> int:
         """Ver RepositorioSocios.contar."""
-        return self._contar(select(t.socios.c.id))
+        return self._contar(self._IDENTIFICADOS)
 
     def _filas(self, objeto: Socio) -> dict[str, Any]:
         """Ver _RepositorioSql._filas."""
@@ -1256,3 +1261,125 @@ class RepositorioConfigAvisosSql(_RepositorioSql):
                 self._ejecutar(insert(t.ajustes_avisos).values(**ahora))
         else:
             self._ejecutar(update(t.plantillas_aviso).where(t.plantillas_aviso.c.tipo == clave.name).values(**ahora))
+
+
+# ===================== Protección de datos =====================
+LOTE = 500  # Filas por sentencia en las operaciones por lotes (IN con muchos valores).
+
+
+def _lotes(valores: list[Any]) -> list[list[Any]]:
+    """Parte una lista en trozos de LOTE elementos."""
+    return [valores[i:i + LOTE] for i in range(0, len(valores), LOTE)]
+
+
+class RepositorioPrivacidadSql(_RepositorioSql):
+    """Plazos en ajustes_privacidad; el resto son operaciones sobre las tablas de los socios."""
+
+    TIPO = "privacidad"
+    _AJUSTES = "ajustes"
+
+    def ajustes(self) -> AjustesPrivacidad:
+        """Ver RepositorioPrivacidad.ajustes."""
+        ajustes = self._uow.buscar(self.TIPO, self._AJUSTES)
+        if ajustes is not None:
+            return ajustes
+        fila = self._ejecutar(select(t.ajustes_privacidad).where(t.ajustes_privacidad.c.id == 1)).mappings().first()
+        if fila is None:
+            # Primera vez: los de fábrica; la foto vacía hace que se inserten al confirmar.
+            return self._uow.registrar(self.TIPO, self._AJUSTES, AjustesPrivacidad(), {}, nuevo=True)
+        ajustes = tr.ajustes_privacidad_desde(fila)
+        return self._uow.registrar(self.TIPO, self._AJUSTES, ajustes, tr.fila_ajustes_privacidad(ajustes))
+
+    def _socios(self, *condiciones: Any, orden: tuple[Any, ...] = (t.socios.c.id,)) -> tuple[Socio, ...]:
+        """Socios que cumplen las condiciones, en el orden pedido."""
+        ids = self._claves(select(t.socios.c.id).where(*condiciones).order_by(*orden))
+        return tuple(self._uow.socios.obtener(i) for i in ids)
+
+    def lector_anonimo(self, tramo: TipoSocio) -> Socio | None:
+        """Ver RepositorioPrivacidad.lector_anonimo."""
+        c = t.socios.c
+        lectores = self._socios(c.anonimizado_el.is_not(None), c.nombre == NOMBRE_LECTOR, c.tramo == tramo.name)
+        return lectores[0] if lectores else None
+
+    def borrar_rastros(self, socio: Socio) -> None:
+        """Ver RepositorioPrivacidad.borrar_rastros."""
+        self._uow.volcar()
+        id_socio = socio.id
+        for tabla in (t.codigos_acceso, t.cuentas, t.suscripciones_push, t.notificaciones, t.movimientos_puntos,
+                      t.sellos_temporada):
+            self._ejecutar(delete(tabla).where(tabla.c.socio_id == id_socio))
+        suyas = select(t.inscripciones.c.id).where(t.inscripciones.c.socio_id == id_socio)
+        self._ejecutar(update(t.valoraciones).where(t.valoraciones.c.inscripcion_id.in_(suyas))
+                       .values(comentario=None))
+
+        def de_el(objeto: Any) -> bool:
+            return getattr(getattr(objeto, "socio", None), "id", None) == id_socio
+
+        for tipo in ("cuenta", "codigo_acceso", "notificacion", "suscripcion_push"):
+            self._uow.olvidar_donde(tipo, de_el)
+        self._uow.olvidar_donde("fidelidad", lambda o: isinstance(o, MovimientoPuntos) and de_el(o))
+        self._uow.olvidar_donde("temporada", lambda o: isinstance(o, Sello) and de_el(o))
+        self._uow.olvidar_donde("actividad", lambda o: isinstance(o, Valoracion) and de_el(o))
+
+    def bajas_para_anonimizar(self, baja_hasta: date) -> tuple[Socio, ...]:
+        """Ver RepositorioPrivacidad.bajas_para_anonimizar."""
+        c = t.socios.c
+        return self._socios(c.anonimizado_el.is_(None), c.baja_el <= baja_hasta)
+
+    def caducados_hasta(self, caducidad_hasta: date) -> tuple[Socio, ...]:
+        """Ver RepositorioPrivacidad.caducados_hasta."""
+        c = t.socios.c
+        return self._socios(c.baja_el.is_(None), c.caducidad_carnet <= caducidad_hasta)
+
+    def anonimizados_desde(self, fecha: date) -> tuple[Socio, ...]:
+        """Ver RepositorioPrivacidad.anonimizados_desde."""
+        c = t.socios.c
+        return self._socios(c.anonimizado_el >= fecha, c.nombre != NOMBRE_LECTOR,
+                            orden=(c.anonimizado_el.desc(), c.id.desc()))
+
+    def desligar_historial(self, devueltos_antes: date, lectores: Mapping[TipoSocio, Socio]) -> int:
+        """Ver RepositorioPrivacidad.desligar_historial."""
+        self._uow.volcar()
+        p, s = t.prestamos.c, t.socios.c
+        filas = self._ejecutar(select(p.id, p.fecha_salida, s.fecha_nacimiento)
+                               .join_from(t.prestamos, t.socios, p.socio_id == s.id)
+                               .where(p.fecha_devolucion < devueltos_antes, s.anonimizado_el.is_(None))).all()
+        por_tramo: dict[TipoSocio, list[int]] = defaultdict(list)
+        for id_prestamo, salida, nacimiento in filas:
+            por_tramo[TipoSocio.para_edad(anios_cumplidos(nacimiento, salida))].append(id_prestamo)
+        movidos: set[int] = set()
+        for tramo, ids in por_tramo.items():
+            lector = lectores[tramo]
+            for lote in _lotes(ids):
+                self._ejecutar(update(t.prestamos).where(p.id.in_(lote)).values(socio_id=lector.id))
+                self._ejecutar(delete(t.movimientos_puntos).where(t.movimientos_puntos.c.prestamo_id.in_(lote)))
+            for id_prestamo in ids:
+                cargado = self._uow.buscar(self._uow.prestamos.TIPO, id_prestamo)
+                if cargado is not None:  # Mismo cambio en el objeto, sin volver a escribirlo.
+                    cargado.desligar(lector)
+                    self._uow.registrar(self._uow.prestamos.TIPO, id_prestamo, cargado, tr.fila_prestamo(cargado))
+            movidos.update(ids)
+        self._uow.olvidar_donde("fidelidad", lambda o: isinstance(o, MovimientoPuntos) and o.prestamo is not None
+                                and self._uow.clave_de(self._uow.prestamos.TIPO, o.prestamo) in movidos)
+        return len(movidos)
+
+    def borrar_codigos(self, antes: datetime) -> int:
+        """Ver RepositorioPrivacidad.borrar_codigos."""
+        c = t.codigos_acceso.c
+        ids = self._claves(select(c.id).where(c.caduca < antes))
+        for lote in _lotes(ids):
+            self._ejecutar(delete(t.codigos_acceso).where(c.id.in_(lote)))
+        for i in ids:
+            self._uow.olvidar(self._uow.codigos_acceso.TIPO, i)
+        return len(ids)
+
+    def _filas(self, objeto: AjustesPrivacidad) -> dict[str, Any]:
+        """Ver _RepositorioSql._filas."""
+        return tr.fila_ajustes_privacidad(objeto)
+
+    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+        """Ver _RepositorioSql._actualizar."""
+        if antes:
+            self._ejecutar(update(t.ajustes_privacidad).where(t.ajustes_privacidad.c.id == 1).values(**ahora))
+        else:
+            self._ejecutar(insert(t.ajustes_privacidad).values(**ahora))
