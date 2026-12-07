@@ -8,6 +8,7 @@
 import { api } from "../../comun/api.js";
 import { fecha, h } from "../../comun/formato.js";
 import { lista, plural, tarjeta } from "./comunes.js";
+import { comoFuncionaRuta, sellosTemporada, textoFinal } from "./ruta.js";
 
 /** Barra de avance hacia el siguiente nivel (o llena si está en el más alto). */
 function barraNivel(p) {
@@ -75,8 +76,26 @@ function tablaNiveles(reglas, actual) {
       listaBeneficios(n)))));
 }
 
+/** La ruta de la temporada en «Cómo funciona»: sus retos de hoy (los de su ruta, si tiene). */
+function rutaDeTemporada(actual, progreso) {
+  if (!actual) return tarjeta("Ruta de temporada", comoFuncionaRuta(),
+    h("p.suave", null, "Ahora mismo no hay ninguna temporada en marcha."));
+  const rutas = progreso ? actual.rutas.filter((r) => r.nombre === progreso.ruta) : actual.rutas;
+  return tarjeta(`Ruta de temporada: ${actual.nombre}`,
+    h("p.suave", null, `Del ${fecha(actual.inicio)} al ${fecha(actual.fin)}.`),
+    comoFuncionaRuta(),
+    ...rutas.map((r) => h("div.pila-corta", null,
+      rutas.length > 1 || !progreso ? h("h3", null, r.nombre) : null,
+      h("ol.beneficios", null, r.retos.map((x) => h("li", null, h("strong", null, x.titulo), `: ${x.explicacion}.`))))),
+    h("h3", null, "El recorrido"),
+    h("ul.beneficios", null, actual.premios.map((p) => h("li", null, `${plural(p.retos, "reto")}: ${p.descripcion}`)),
+      h("li", null, `Todos los retos: ${textoFinal(actual.puntos_final).toLowerCase()}`)),
+    progreso ? h("a.enlace-flecha", { href: "#/ruta" }, "Ver cómo vas →") : null);
+}
+
 export async function mostrarNivel(contenedor, ctx) {
-  const [p, reglas] = await Promise.all([api.get(`/socios/${ctx.socioId}/fidelidad`), api.get("/fidelidad")]);
+  const [p, reglas, mia, actual] = await Promise.all([api.get(`/socios/${ctx.socioId}/fidelidad`), api.get("/fidelidad"),
+    api.get(`/socios/${ctx.socioId}/temporada`), api.get("/temporadas/actual")]);
   const proximoSello = (Math.floor(p.anios / reglas.anios_por_sello) + 1) * reglas.anios_por_sello;
   contenedor.append(
     h("h1", null, "Tu nivel"),
@@ -94,10 +113,12 @@ export async function mostrarNivel(contenedor, ctx) {
         ? h("div.fila.sellos", null, p.sellos.map((anios) => h("span.sello", null, plural(anios, "año"))))
         : null,
       h("p.suave", null, `El próximo, al cumplir ${plural(proximoSello, "año")} como socio.`)),
+    tarjeta("Tus sellos de temporada", sellosTemporada(mia.sellos)),
     tarjeta("Tus puntos por uso",
       lista(p.movimientos, (m) => h("div.elemento", null,
         h("div.fila.separada", null, h("span", null, m.detalle), h("strong", null, m.puntos > 0 ? `+${m.puntos}` : String(m.puntos))),
         h("span.suave", null, fecha(m.fecha))), "Aún no tienes puntos por uso en este periodo.")),
     comoSeGanan(reglas),
+    rutaDeTemporada(actual, mia.progreso),
     tablaNiveles(reglas, p.nivel.nombre));
 }

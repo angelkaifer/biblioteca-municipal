@@ -23,7 +23,7 @@ from ..dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
 from ..dominio.fidelidad import AjustesFidelidad, MotivoPuntos, MovimientoPuntos, PoliticaFidelidad, Puntuacion
 from ..dominio.historico import Historico
 from ..dominio.identificadores import Documento
-from ..dominio.obras import Obra
+from ..dominio.obras import TIPOS_OBRA, Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
 from ..dominio.reservas import AjustesReservas, AvisoReserva
@@ -33,7 +33,8 @@ from ..dominio.utilidades import fecha_o_hoy
 from ..dominio.validaciones import validar_fecha, validar_opcional, validar_texto, validar_tipo
 from . import informes
 from .paginacion import LIMITE_POR_DEFECTO, Pagina, validar_pagina
-from .puertos import TIPOS_OBRA, CampoBusqueda, FiltroObras, UnidadDeTrabajo
+from .puertos import CampoBusqueda, FiltroObras, UnidadDeTrabajo
+from .temporadas import revisar_ruta
 
 T = TypeVar("T")
 
@@ -1007,6 +1008,7 @@ class Biblioteca:
             prestamo = self._registrar_prestamo(socio, ejemplar, fecha, desde_lista=aviso is not None)
             if aviso is not None:
                 self._sumar_puntos(MotivoPuntos.RESERVA, prestamo, fecha)
+            revisar_ruta(self._uow, socio, fecha)
             return prestamo
 
     # --- renovar (cuántas veces lo deciden las condiciones del socio) ---
@@ -1347,6 +1349,7 @@ class Biblioteca:
                 self._sumar_puntos(MotivoPuntos.DEVOLUCION, prestamo, fecha)
             if ejemplar.prestable:
                 self._ofrecer_al_siguiente(ejemplar, fecha)
+            revisar_ruta(self._uow, prestamo.socio, fecha)
         return prestamo
 
     # --- plan de fidelidad ---
