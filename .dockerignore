@@ -1,6 +1,7 @@
 # Solo entra en la imagen lo que copia el Dockerfile; esto evita además mandar secretos y datos al build.
 *
-!requirements.txt
+!pyproject.toml
+!uv.lock
 !alembic.ini
 !migraciones/
 !biblioteca/

@@ -19,7 +19,7 @@ from .validaciones import validar_fecha, validar_tipo
 CENTIMO = Decimal("0.01")
 
 # Biblioteca municipal: opera en un sitio fijo, así que la zona es una constante del dominio.
-# En Windows ZoneInfo necesita el paquete tzdata (ver requirements.txt).
+# En Windows ZoneInfo necesita el paquete tzdata (dependencia en pyproject.toml).
 ZONA_HORARIA = ZoneInfo("Europe/Madrid")
 
 

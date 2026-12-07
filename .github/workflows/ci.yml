@@ -19,6 +19,9 @@ concurrency:
 env:
   PYTHON_VERSION: "3.13"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # Dependencias exactas de uv.lock (con hashes); falla si el lock no está al día con pyproject.toml.
+  UV_LOCKED: "1"
+  UV_PYTHON_DOWNLOADS: never
 
 jobs:
   estilo:
@@ -32,8 +35,9 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - run: pip install "ruff>=0.16"
-      - run: ruff check --output-format=github .
+      - run: pip install "uv>=0.11,<0.12"
+      - run: uv sync --only-dev
+      - run: uv run --no-sync ruff check --output-format=github .
 
   rapidas:
     name: Pruebas (${{ matrix.almacen }})
@@ -50,10 +54,9 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q --almacen ${{ matrix.almacen }}
+      - run: pip install "uv>=0.11,<0.12"
+      - run: uv sync
+      - run: uv run --no-sync python -m pytest -q --almacen ${{ matrix.almacen }}
 
   postgres:
     name: Pruebas (postgres)
@@ -79,11 +82,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt
+      - run: pip install "uv>=0.11,<0.12"
+      - run: uv sync
       # Incluye las migraciones de ida y vuelta (tests/test_base_de_datos.py) sobre Postgres.
-      - run: python -m pytest -q --almacen postgres
+      - run: uv run --no-sync python -m pytest -q --almacen postgres
 
   navegador:
     name: Pruebas (navegador)
@@ -99,11 +101,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt "playwright>=1.50"
-      - run: python -m playwright install --with-deps chromium
-      - run: python -m pytest -q tests/navegador
+      - run: pip install "uv>=0.11,<0.12"
+      - run: uv sync --group navegador
+      - run: uv run --no-sync python -m playwright install --with-deps chromium
+      - run: uv run --no-sync python -m pytest -q tests/navegador
       - name: Capturas (si algo falla)
         if: failure()
         uses: actions/upload-artifact@v5

@@ -83,7 +83,7 @@ En código: `Biblioteca(nombre, municipio, uow=UnidadDeTrabajoSql(crear_motor())
   guardados se detectan y se escriben al confirmar.
 
 > **Windows**: `zoneinfo` no encuentra `Europe/Madrid` sin el paquete `tzdata`
-> (`ZoneInfoNotFoundError`). Va en `requirements.txt`.
+> (`ZoneInfoNotFoundError`). Va en las dependencias de `pyproject.toml`.
 
 ## Validaciones comunes
 
