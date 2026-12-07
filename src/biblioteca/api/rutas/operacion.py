@@ -103,8 +103,8 @@ def _socio_de_la_peticion(biblioteca: Bib, cuenta: Cuenta, id_socio: int | None)
         ValueError: Si el personal no indica socio.
         ErrorApi: 403 si un socio intenta actuar por otro.
     """
-    if not cuenta.es_personal:
-        socio = cuenta.socio
+    socio = cuenta.socio
+    if socio is not None:  # Cuenta de socio (las del personal no tienen socio).
         if id_socio is not None and id_socio != socio.id:
             exigir_propio(cuenta, biblioteca.obtener_socio(id_socio))
         return socio

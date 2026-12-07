@@ -222,9 +222,9 @@ class ServicioCuentas:
             ReglaIncumplida: Si el socio está de baja.
         """
         self._comprobar_socio_activo(socio)
-        if self._uow.cuentas.de_socio(socio.id) is not None:
+        if self._uow.cuentas.de_socio(socio.id_guardado) is not None:
             raise Duplicado(f"{socio.nombre_completo} ya tiene cuenta")
-        email = validar_opcional(email, validar_tipo, str, "El email") or socio.contacto_avisos().email
+        email = validar_opcional(email, validar_tipo, str, "El email") or socio.email_avisos()
         return self._nueva(email, contrasena, Rol.SOCIO, socio)
 
     def autenticar(self, email: str, contrasena: str) -> Cuenta | None:
@@ -305,11 +305,10 @@ class ServicioCuentas:
         """
         self._comprobar_socio_activo(socio)
         claro = nuevo_codigo()
-        codigo = CodigoAcceso(
-            socio, self._cifrador.cifrar(normalizar_codigo(claro)), ahora or ahora_utc(), creado_por=por
-        )
+        limpio = claro.replace("-", "")  # Ya en mayúsculas: solo sobra el guion.
+        codigo = CodigoAcceso(socio, self._cifrador.cifrar(limpio), ahora or ahora_utc(), creado_por=por)
         with self._uow:
-            for anterior in self._uow.codigos_acceso.abiertos_de(socio.id):
+            for anterior in self._uow.codigos_acceso.abiertos_de(socio.id_guardado):
                 anterior.anular()
             self._uow.codigos_acceso.agregar(codigo)
         return claro, codigo
@@ -346,20 +345,18 @@ class ServicioCuentas:
             vigente = next(
                 (
                     c
-                    for c in self._uow.codigos_acceso.abiertos_de(socio.id)
+                    for c in self._uow.codigos_acceso.abiertos_de(socio.id_guardado)
                     if c.vigente(ahora) and self._cifrador.verificar(limpio, c.hash_codigo)
                 ),
                 None,
             )
-        if vigente is None:
+        if vigente is None or socio is None:
             # Gasta al menos un hash también cuando el carnet no existe: así el tiempo de
             # respuesta no dice si un número de carnet es de alguien.
             self._cifrador.verificar("codigo-de-relleno", _senuelo(self._cifrador))
             raise ReglaIncumplida(CODIGO_NO_VALIDO)
-        cuenta = self._uow.cuentas.de_socio(socio.id)
-        destino = self.email_libre(
-            email or (cuenta.email if cuenta is not None else socio.contacto_avisos().email), cuenta
-        )
+        cuenta = self._uow.cuentas.de_socio(socio.id_guardado)
+        destino = self.email_libre(email or (cuenta.email if cuenta is not None else socio.email_avisos()), cuenta)
         with self._uow:
             vigente.usar(ahora)
             if cuenta is None:

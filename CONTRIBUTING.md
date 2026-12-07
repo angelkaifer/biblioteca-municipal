@@ -7,6 +7,7 @@ Requisitos: Python 3.13 y [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync                         # entorno con las versiones exactas de uv.lock
 uv run pre-commit install       # comprobaciones antes de cada commit
+uv run mypy                     # tipos
 uv run python -m pytest -q      # pruebas rápidas
 ```
 
@@ -20,6 +21,8 @@ La guía completa de pruebas (SQLite, Postgres y navegador) está en el [README]
 - **Idioma**: código, mensajes y documentación en español.
 - **Docstrings** en estilo Google para todo lo público, con las cabeceras `Args:`, `Returns:` y
   `Raises:`.
+- **Tipos**: todo el código pasa `mypy`. Una entidad leída del almacén usa `id_guardado` (nunca
+  `None`) en lugar de `id`.
 - **Validaciones** comunes en `dominio/validaciones.py`; el código que se repite pasa a una función
   auxiliar.
 - **Dinero** en `Decimal` (céntimos enteros en la base de datos). **Fechas de negocio** en la zona

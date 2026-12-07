@@ -58,5 +58,8 @@ class ServicioAuditoria:
         for id_cuenta in {a.cuenta_id for a in apuntes if a.cuenta_id is not None}:
             cuenta = self._uow.cuentas.obtener(id_cuenta)
             if cuenta is not None:
-                nombres[id_cuenta] = cuenta.nombre if cuenta.es_personal else f"Socio nº {cuenta.socio.numero_carnet}"
+                socio = cuenta.socio
+                nombres[id_cuenta] = (
+                    f"Socio nº {socio.numero_carnet}" if socio is not None else cuenta.nombre or cuenta.email
+                )
         return nombres

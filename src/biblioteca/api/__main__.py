@@ -94,7 +94,7 @@ def crear_personal(
         )
     except (TypeError, ValueError, Duplicado) as error:
         raise SystemExit(str(error)) from error
-    return cuenta.id
+    return cuenta.id_guardado
 
 
 def restablecer_contrasena(email: str, url: str | None = None) -> str:
@@ -115,7 +115,7 @@ def restablecer_contrasena(email: str, url: str | None = None) -> str:
         cuenta = uow.cuentas.por_email(email.strip().lower())
         if cuenta is None or not cuenta.es_personal:
             raise SystemExit(f"No hay ninguna cuenta del personal con el email {email}")
-        return ServicioPersonal(uow, CifradorArgon2()).restablecer_contrasena(None, cuenta.id)[0]
+        return ServicioPersonal(uow, CifradorArgon2()).restablecer_contrasena(None, cuenta.id_guardado)[0]
 
     try:
         return _con_uow(url, trabajo)

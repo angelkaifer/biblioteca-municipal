@@ -131,7 +131,7 @@ class CanalEmailSmtp:
         try:
             with self._conectar() as conexion:
                 if self._usuario is not None:
-                    conexion.login(self._usuario, self._clave)
+                    conexion.login(self._usuario, self._clave or "")
                 conexion.send_message(correo)
         except smtplib.SMTPRecipientsRefused as error:
             codigo, respuesta = next(iter(error.recipients.values()))

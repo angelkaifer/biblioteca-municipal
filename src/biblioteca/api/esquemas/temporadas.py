@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Callable
+from typing import Any, Callable
 
 from pydantic import Field
 
@@ -101,7 +101,7 @@ class TemporadaCambio(Esquema):
     premios: list[PremioEntrada] | None = Field(None, max_length=MAX_RETOS)
     puntos_final: int | None = Field(None, ge=0, le=MAX_PUNTOS_FINAL)
 
-    def a_cambios(self) -> dict[str, object]:
+    def a_cambios(self) -> dict[str, Any]:
         """Cambios para ServicioTemporadas.modificar / crear."""
         cambios: dict[str, object] = self.model_dump(exclude_none=True, exclude={"rutas", "premios"})
         if self.rutas is not None:
@@ -130,7 +130,7 @@ class RetoSalida(RetoEntrada):
     @classmethod
     def desde(cls, reto: Reto, nombre_seccion: NombreSeccion) -> RetoSalida:
         """Construye la salida de un reto."""
-        seccion = nombre_seccion(reto.parametro) if reto.tipo is TipoReto.SECCION else None
+        seccion = nombre_seccion(reto.parametro or "") if reto.tipo is TipoReto.SECCION else None
         return cls(
             titulo=reto.titulo,
             tipo=reto.tipo.name,

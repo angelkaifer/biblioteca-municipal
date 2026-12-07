@@ -16,7 +16,7 @@ import re
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from typing import Any, TypeVar
+from typing import Any, TypeVar, overload
 
 T = TypeVar("T")
 Numero = TypeVar("Numero", int, Decimal)
@@ -35,7 +35,11 @@ def _admite_bool(tipo: type | tuple[type, ...]) -> bool:
     return any(t in (bool, object) for t in tipos)
 
 
-def validar_tipo(valor: Any, tipo: type[T] | tuple[type, ...], campo: str) -> T:
+@overload
+def validar_tipo(valor: Any, tipo: type[T], campo: str) -> T: ...
+@overload
+def validar_tipo(valor: Any, tipo: tuple[type, ...], campo: str) -> Any: ...
+def validar_tipo(valor: Any, tipo: type | tuple[type, ...], campo: str) -> Any:
     """Comprueba que un valor es del tipo esperado.
 
     Un ``bool`` nunca se acepta como ``int`` aunque herede de él, salvo que se pida ``bool``.

@@ -17,6 +17,7 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
+from alembic.operations import BatchOperations
 
 revision: str = "0010"
 down_revision: Union[str, Sequence[str], None] = "0009"
@@ -44,7 +45,7 @@ def _en(columna: str, valores: tuple[str, ...]) -> str:
     return f"{columna} IN (" + ", ".join(f"'{v}'" for v in valores) + ")"
 
 
-def _cambiar_checks(batch_op: object, motivos: tuple[str, ...], un_origen: str) -> None:
+def _cambiar_checks(batch_op: BatchOperations, motivos: tuple[str, ...], un_origen: str) -> None:
     batch_op.drop_constraint(batch_op.f("ck_movimientos_puntos_motivo"), type_="check")
     batch_op.drop_constraint(batch_op.f("ck_movimientos_puntos_un_origen"), type_="check")
     batch_op.create_check_constraint(batch_op.f("ck_movimientos_puntos_motivo"), _en("motivo", motivos))

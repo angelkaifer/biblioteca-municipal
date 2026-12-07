@@ -37,7 +37,7 @@ def crear_canales(ajustes: AjustesEnvio, *, push: bool = True) -> dict[Canal, Ca
             usuario=ajustes.smtp_usuario,
             clave=clave,
         )
-    if push and ajustes.vapid_privada is not None:
+    if push and ajustes.vapid_privada is not None and ajustes.vapid_contacto is not None:
         canales[Canal.PUSH] = CanalPush(ajustes.vapid_privada.get_secret_value(), ajustes.vapid_contacto)
     return canales
 

@@ -275,7 +275,7 @@ class ServicioAvisos:
         """Día 1 del turno: se avisa en cuanto se aparta la copia (si aún no la ha aceptado)."""
         nuevas = 0
         for aviso in self._uow.avisos.todos():
-            if aviso.fecha >= ajustes.activo_desde and not aviso.aceptado:
+            if aviso.fecha >= ajustes.desde and not aviso.aceptado:
                 nuevas += self._apuntar(
                     aviso.socio,
                     TipoAviso.COPIA_APARTADA,
@@ -287,8 +287,8 @@ class ServicioAvisos:
 
     def _cargos(self, ajustes: AjustesAvisos, ahora: datetime) -> int:
         nuevas = 0
-        for prestamo in self._uow.prestamos.devueltos_desde(ajustes.activo_desde):
-            if prestamo.multa:
+        for prestamo in self._uow.prestamos.devueltos_desde(ajustes.desde):
+            if prestamo.multa and prestamo.fecha_devolucion is not None:  # Siempre la tiene: está devuelto.
                 if prestamo.estado_al_devolver is EstadoFisico.DANADO:
                     motivo = "copia dañada: valor de reposición"
                 else:
@@ -315,11 +315,11 @@ class ServicioAvisos:
             numero = ajustes.numero_de_retraso(retraso)
             # Solo retrasos que tocaban desde la activación: no se escribe por lo antiguo.
             toco = (
-                prestamo.fecha_limite + timedelta(days=1 + (numero - 1) * ajustes.dias_entre_retrasos)
-                if numero
-                else None
+                None
+                if numero is None
+                else prestamo.fecha_limite + timedelta(days=1 + (numero - 1) * ajustes.dias_entre_retrasos)
             )
-            if numero and toco >= ajustes.activo_desde:
+            if toco is not None and toco >= ajustes.desde:
                 datos |= {
                     "dias_retraso": str(retraso),
                     "multa": formatear_euros(prestamo.ejemplar.calcular_multa(retraso)),
@@ -373,8 +373,8 @@ class ServicioAvisos:
         for actividad in self._uow.actividades.canceladas_desde(self._reciente(ajustes, ahora)):
             if actividad.terminada(ahora):
                 continue
-            datos = self._datos_actividad(actividad) | {"motivo": actividad.motivo_cancelacion}
-            for inscripcion in self._uow.actividades.inscripciones(actividad.id):
+            datos = self._datos_actividad(actividad) | {"motivo": actividad.motivo_cancelacion or ""}
+            for inscripcion in self._uow.actividades.inscripciones(actividad.id_guardado):
                 if inscripcion.estado is not EstadoInscripcion.BAJA:
                     nuevas += self._apuntar(
                         inscripcion.socio,
@@ -390,7 +390,7 @@ class ServicioAvisos:
         nuevas, repo = 0, self._uow.actividades
         manana = inicio_del_dia(hoy + timedelta(days=1))
         for actividad in repo.entre(manana, inicio_del_dia(hoy + timedelta(days=2))):
-            for inscripcion in repo.inscripciones(actividad.id) if not actividad.cancelada else ():
+            for inscripcion in repo.inscripciones(actividad.id_guardado) if not actividad.cancelada else ():
                 if inscripcion.con_plaza:
                     nuevas += self._apuntar(
                         inscripcion.socio,
@@ -400,8 +400,8 @@ class ServicioAvisos:
                         ahora,
                     )
         for actividad in repo.entre(inicio_del_dia(hoy - timedelta(days=1)), inicio_del_dia(hoy)):
-            for inscripcion in repo.inscripciones(actividad.id) if not actividad.cancelada else ():
-                if inscripcion.asistio and repo.valoracion_de(inscripcion.id) is None:
+            for inscripcion in repo.inscripciones(actividad.id_guardado) if not actividad.cancelada else ():
+                if inscripcion.asistio and repo.valoracion_de(inscripcion.id_guardado) is None:
                     nuevas += self._apuntar(
                         inscripcion.socio,
                         TipoAviso.VALORAR_ACTIVIDAD,
@@ -414,12 +414,13 @@ class ServicioAvisos:
     @staticmethod
     def _reciente(ajustes: AjustesAvisos, ahora: datetime) -> datetime:
         """Desde cuándo mirar: la última semana, y nunca antes de activar los avisos."""
-        return max(inicio_del_dia(ajustes.activo_desde), ahora - timedelta(days=DIAS_RECIENTES))
+        return max(inicio_del_dia(ajustes.desde), ahora - timedelta(days=DIAS_RECIENTES))
 
     @staticmethod
     def _clave_plaza(prefijo: str, inscripcion: Inscripcion) -> str:
         # La hora de la plaza distingue una nueva plaza si se dio de baja y volvió a apuntarse.
-        return f"{prefijo}:{inscripcion.id}:{int(inscripcion.plaza_desde.timestamp())}"
+        plaza = inscripcion.plaza_desde
+        return f"{prefijo}:{inscripcion.id}:{'' if plaza is None else int(plaza.timestamp())}"
 
     @staticmethod
     def _datos_actividad(actividad: Actividad) -> dict[str, str]:
@@ -509,8 +510,8 @@ class ServicioAvisos:
             return 0
         destinos = {}
         if Canal.EMAIL in self._canales:
-            destinos[Canal.EMAIL] = socio.contacto_avisos().email  # El del tutor si es menor de 14 y lo tiene.
-        if Canal.PUSH in self._canales and self._uow.suscripciones_push.de_socio(socio.id):
+            destinos[Canal.EMAIL] = socio.email_avisos()  # El del tutor si es menor de 14 y lo tiene.
+        if Canal.PUSH in self._canales and self._uow.suscripciones_push.de_socio(socio.id_guardado):
             destinos[Canal.PUSH] = "dispositivos del socio"
         nuevas = 0
         for canal, destino in destinos.items():
@@ -537,7 +538,7 @@ class ServicioAvisos:
         with self._uow:
             if not self._uow.config_avisos.ajustes().activo:
                 return Reparto()
-            ids = [n.id for n in self._uow.notificaciones.pendientes(ahora, maximo)]
+            ids = [n.id_guardado for n in self._uow.notificaciones.pendientes(ahora, maximo)]
         cuenta = {estado: 0 for estado in EstadoAviso}
         for id_notificacion in ids:
             with self._uow:
@@ -556,8 +557,9 @@ class ServicioAvisos:
     def _entregar(self, notificacion: Notificacion, ahora: datetime) -> None:
         motivo = self._ya_no_vale(notificacion, ahora)
         canal = self._canales.get(notificacion.canal)
-        if motivo is None and canal is None:
-            motivo = f"El canal {notificacion.canal.value.lower()} no está configurado"
+        if canal is None:
+            notificacion.descartar(motivo or f"El canal {notificacion.canal.value.lower()} no está configurado")
+            return
         if motivo is not None:
             notificacion.descartar(motivo)
             return
@@ -576,7 +578,7 @@ class ServicioAvisos:
     def _entregar_push(self, notificacion: Notificacion, canal: CanalAviso, mensaje: Mensaje) -> None:
         """Envía a cada dispositivo del socio; borra los que ya no existen."""
         entregados, error_temporal = 0, None
-        for suscripcion in self._uow.suscripciones_push.de_socio(notificacion.socio.id):
+        for suscripcion in self._uow.suscripciones_push.de_socio(notificacion.socio.id_guardado):
             try:
                 canal.enviar(suscripcion, mensaje)
                 entregados += 1
@@ -615,6 +617,7 @@ class ServicioAvisos:
             if (
                 inscripcion is None
                 or not inscripcion.con_plaza
+                or inscripcion.plaza_desde is None
                 or inscripcion.plaza_desde.isoformat() != datos["_plaza"]
             ):
                 return "Ya no tiene plaza: se dio de baja"
@@ -662,7 +665,7 @@ class ServicioAvisos:
             if not plantilla.activa:
                 raise ReglaIncumplida("El aviso de código de acceso está desactivado en Mensajes")
             mensaje = self._mensaje(TipoAviso.CODIGO_ACCESO, datos, plantilla)
-        destino = socio.contacto_avisos().email
+        destino = socio.email_avisos()
         canal.enviar(destino, mensaje)  # Fuera de la transacción: no la alarga la red.
         with self._uow:
             # El registro guarda que se envió, nunca el código.
@@ -936,7 +939,7 @@ class ServicioAvisos:
     def suscripciones(self, socio: Socio) -> tuple[SuscripcionPush, ...]:
         """Dispositivos del socio con las notificaciones activadas."""
         with self._uow:
-            return self._uow.suscripciones_push.de_socio(socio.id)
+            return self._uow.suscripciones_push.de_socio(socio.id_guardado)
 
     def quitar_suscripcion(self, socio: Socio, id_suscripcion: int) -> None:
         """Quita un dispositivo del socio.
@@ -950,7 +953,7 @@ class ServicioAvisos:
         """
         with self._uow:
             suscripcion = next(
-                (s for s in self._uow.suscripciones_push.de_socio(socio.id) if s.id == id_suscripcion), None
+                (s for s in self._uow.suscripciones_push.de_socio(socio.id_guardado) if s.id == id_suscripcion), None
             )
             if suscripcion is None:
                 raise NoEncontrado(f"No tienes el dispositivo {id_suscripcion}")

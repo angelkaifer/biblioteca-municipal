@@ -179,7 +179,7 @@ class UnidadDeTrabajoSql:
             self._nuevos.append((tipo, clave))
         return objeto
 
-    def clave_de(self, tipo: str, objeto: Any) -> Hashable | None:
+    def clave_de(self, tipo: str, objeto: Any) -> Any:
         """Clave en la base de datos de un objeto cargado (para objetos sin id propio, como un préstamo).
 
         Args:

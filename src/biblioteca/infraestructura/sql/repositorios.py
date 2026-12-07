@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, Hashable, Mapping
+from typing import TYPE_CHECKING, Any, Hashable, Mapping, TypeVar
 
 from sqlalchemy import Select, delete, func, insert, or_, select, update
 
@@ -44,6 +44,25 @@ from . import traductores as tr
 
 if TYPE_CHECKING:
     from .unidad import UnidadDeTrabajoSql
+
+E = TypeVar("E")
+
+
+def _guardada(entidad: E | None) -> E:
+    """Entidad que tiene que existir porque la señala una clave foránea o una consulta previa.
+
+    Args:
+        entidad: Lo que devolvió el repositorio.
+
+    Returns:
+        La entidad.
+
+    Raises:
+        LookupError: Si no existe: la base de datos no es coherente.
+    """
+    if entidad is None:
+        raise LookupError("La base de datos señala una fila que no existe")
+    return entidad
 
 
 class _RepositorioSql:
@@ -246,7 +265,9 @@ class RepositorioObrasSql(_RepositorioSql):
 
     def todas(self, desde: int = 0, limite: int | None = None) -> tuple[Obra, ...]:
         """Ver RepositorioObras.todas."""
-        return tuple(self.obtener(i) for i in self._pagina(select(t.obras.c.id).order_by(t.obras.c.id), desde, limite))
+        return tuple(
+            _guardada(self.obtener(i)) for i in self._pagina(select(t.obras.c.id).order_by(t.obras.c.id), desde, limite)
+        )
 
     def contar(self) -> int:
         """Ver RepositorioObras.contar."""
@@ -256,7 +277,7 @@ class RepositorioObrasSql(_RepositorioSql):
         """Ver RepositorioObras.filtrar."""
         orden = t.obras.c.id.desc() if filtro.recientes_primero else t.obras.c.id
         ids = self._pagina(self._filtro(filtro).order_by(orden), desde, limite)
-        return tuple(self.obtener(i) for i in ids)
+        return tuple(_guardada(self.obtener(i)) for i in ids)
 
     def materias(self) -> tuple[tuple[str, int], ...]:
         """Ver RepositorioObras.materias."""
@@ -328,7 +349,9 @@ class RepositorioEjemplaresSql(_RepositorioSql):
         if fila is None:
             return None
         ejemplar = tr.ejemplar_desde(
-            fila, self._uow.obras.obtener(fila["obra_id"]), self._uow.secciones.obtener(fila["seccion_codigo"])
+            fila,
+            _guardada(self._uow.obras.obtener(fila["obra_id"])),
+            _guardada(self._uow.secciones.obtener(fila["seccion_codigo"])),
         )
         return self._uow.registrar(self.TIPO, codigo, ejemplar, tr.fila_ejemplar(ejemplar))
 
@@ -339,12 +362,12 @@ class RepositorioEjemplaresSql(_RepositorioSql):
             .where(t.ejemplares.c.obra_id == id_obra)
             .order_by(t.ejemplares.c.codigo_barras)
         )
-        return tuple(self.obtener(c) for c in codigos)
+        return tuple(_guardada(self.obtener(c)) for c in codigos)
 
     def todos(self) -> tuple[Ejemplar, ...]:
         """Ver RepositorioEjemplares.todos."""
         codigos = self._claves(select(t.ejemplares.c.codigo_barras).order_by(t.ejemplares.c.codigo_barras))
-        return tuple(self.obtener(c) for c in codigos)
+        return tuple(_guardada(self.obtener(c)) for c in codigos)
 
     def copias_por_seccion(self) -> dict[str, int]:
         """Ver RepositorioEjemplares.copias_por_seccion."""
@@ -388,7 +411,7 @@ class RepositorioSeccionesSql(_RepositorioSql):
     def todas(self) -> tuple[Seccion, ...]:
         """Ver RepositorioSecciones.todas."""
         codigos = self._claves(select(t.secciones.c.codigo).order_by(t.secciones.c.orden, t.secciones.c.codigo))
-        return tuple(self.obtener(c) for c in codigos)
+        return tuple(_guardada(self.obtener(c)) for c in codigos)
 
     def _filas(self, objeto: Seccion) -> dict[str, Any]:
         """Ver _RepositorioSql._filas."""
@@ -434,7 +457,9 @@ class RepositorioSociosSql(_RepositorioSql):
 
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Socio, ...]:
         """Ver RepositorioSocios.todos."""
-        return tuple(self.obtener(i) for i in self._pagina(self._IDENTIFICADOS.order_by(t.socios.c.id), desde, limite))
+        return tuple(
+            _guardada(self.obtener(i)) for i in self._pagina(self._IDENTIFICADOS.order_by(t.socios.c.id), desde, limite)
+        )
 
     def contar(self) -> int:
         """Ver RepositorioSocios.contar."""
@@ -476,7 +501,9 @@ class RepositorioPrestamosSql(_RepositorioSql):
             return prestamo
         fila = self._ejecutar(select(t.prestamos).where(t.prestamos.c.id == id_bd)).mappings().one()
         prestamo = tr.prestamo_desde(
-            fila, self._uow.ejemplares.obtener(fila["codigo_barras"]), self._uow.socios.obtener(fila["socio_id"])
+            fila,
+            _guardada(self._uow.ejemplares.obtener(fila["codigo_barras"])),
+            _guardada(self._uow.socios.obtener(fila["socio_id"])),
         )
         return self._uow.registrar(self.TIPO, id_bd, prestamo, tr.fila_prestamo(prestamo))
 
@@ -553,7 +580,7 @@ class RepositorioEsperasSql(_RepositorioSql):
     def en_cola(self, id_obra: int) -> tuple[Socio, ...]:
         """Ver RepositorioEsperas.en_cola."""
         ids = self._claves(select(t.esperas.c.socio_id).where(t.esperas.c.obra_id == id_obra).order_by(t.esperas.c.id))
-        return tuple(self._uow.socios.obtener(i) for i in ids)
+        return tuple(_guardada(self._uow.socios.obtener(i)) for i in ids)
 
     def poner(self, id_obra: int, socio: Socio) -> int:
         """Ver RepositorioEsperas.poner."""
@@ -623,7 +650,9 @@ class RepositorioAvisosSql(_RepositorioSql):
         if aviso is not None:
             return aviso
         fila = self._ejecutar(select(t.avisos).where(t.avisos.c.codigo_barras == codigo)).mappings().one()
-        aviso = tr.aviso_desde(fila, self._uow.ejemplares.obtener(codigo), self._uow.socios.obtener(fila["socio_id"]))
+        aviso = tr.aviso_desde(
+            fila, _guardada(self._uow.ejemplares.obtener(codigo)), _guardada(self._uow.socios.obtener(fila["socio_id"]))
+        )
         return self._uow.registrar(self.TIPO, codigo, aviso)
 
     def quitar(self, codigo: str) -> None:
@@ -689,7 +718,9 @@ class RepositorioPagosSql(_RepositorioSql):
         if pago is not None:
             return pago
         fila = self._ejecutar(select(t.pagos).where(t.pagos.c.id == id_bd)).mappings().one()
-        return self._uow.registrar(self.TIPO, id_bd, tr.pago_desde(fila, self._uow.socios.obtener(fila["socio_id"])))
+        return self._uow.registrar(
+            self.TIPO, id_bd, tr.pago_desde(fila, _guardada(self._uow.socios.obtener(fila["socio_id"])))
+        )
 
     def todos(self) -> tuple[Pago, ...]:
         """Ver RepositorioPagos.todos."""
@@ -750,7 +781,7 @@ class RepositorioFidelidadSql(_RepositorioSql):
         )
         temporada = None if fila["temporada_id"] is None else self._uow.temporadas.obtener(fila["temporada_id"])
         movimiento = tr.movimiento_desde(
-            fila, self._uow.socios.obtener(fila["socio_id"]), prestamo, inscripcion, temporada
+            fila, _guardada(self._uow.socios.obtener(fila["socio_id"])), prestamo, inscripcion, temporada
         )
         return self._uow.registrar(self.TIPO, fila["id"], movimiento)
 
@@ -825,7 +856,7 @@ class RepositorioActividadesSql(_RepositorioSql):
         c = t.actividades.c
         orden = (c.inicio.desc(), c.id.desc()) if al_reves else (c.inicio, c.id)
         ids = self._pagina(self._intervalo(select(c.id), desde, hasta).order_by(*orden), saltar, limite)
-        return tuple(self.obtener(i) for i in ids)
+        return tuple(_guardada(self.obtener(i)) for i in ids)
 
     def contar_entre(self, desde: datetime | None = None, hasta: datetime | None = None) -> int:
         """Ver RepositorioActividades.contar_entre."""
@@ -835,7 +866,7 @@ class RepositorioActividadesSql(_RepositorioSql):
         """Ver RepositorioActividades.canceladas_desde."""
         c = t.actividades.c
         ids = self._claves(select(c.id).where(c.cancelada_el >= instante).order_by(c.cancelada_el, c.id))
-        return tuple(self.obtener(i) for i in ids)
+        return tuple(_guardada(self.obtener(i)) for i in ids)
 
     def categorias(self) -> tuple[str, ...]:
         """Ver RepositorioActividades.categorias."""
@@ -855,7 +886,7 @@ class RepositorioActividadesSql(_RepositorioSql):
         if inscripcion is not None:
             return inscripcion
         inscripcion = tr.inscripcion_desde(
-            fila, self.obtener(fila["actividad_id"]), self._uow.socios.obtener(fila["socio_id"])
+            fila, _guardada(self.obtener(fila["actividad_id"])), _guardada(self._uow.socios.obtener(fila["socio_id"]))
         )
         return self._uow.registrar(self.TIPO, ("i", inscripcion.id), inscripcion, tr.fila_inscripcion(inscripcion))
 
@@ -902,7 +933,7 @@ class RepositorioActividadesSql(_RepositorioSql):
         valoracion = self._uow.buscar(self.TIPO, ("v", fila["inscripcion_id"]))
         if valoracion is not None:
             return valoracion
-        valoracion = tr.valoracion_desde(fila, self.inscripcion(fila["inscripcion_id"]))
+        valoracion = tr.valoracion_desde(fila, _guardada(self.inscripcion(fila["inscripcion_id"])))
         return self._uow.registrar(self.TIPO, ("v", fila["inscripcion_id"]), valoracion)
 
     def valoracion_de(self, id_inscripcion: int) -> Valoracion | None:
@@ -929,7 +960,7 @@ class RepositorioActividadesSql(_RepositorioSql):
         """Ver _RepositorioSql._filas."""
         return tr.fila_actividad(objeto) if isinstance(objeto, Actividad) else tr.fila_inscripcion(objeto)
 
-    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+    def _actualizar(self, clave: Any, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
         """Ver _RepositorioSql._actualizar."""
         tipo, id_bd = clave
         tabla = t.actividades if tipo == "a" else t.inscripciones
@@ -947,7 +978,7 @@ class RepositorioTemporadasSql(_RepositorioSql):
         self._sin_id(temporada, "La temporada")
         filas = tr.filas_temporada(temporada)
         temporada.asignar_id(self._ejecutar(insert(t.temporadas).values(**filas["temporada"])).inserted_primary_key[0])
-        self._insertar_hijas(temporada.id, filas)
+        self._insertar_hijas(temporada.id_guardado, filas)
         self._uow.registrar(self.TIPO, ("t", temporada.id), temporada, filas, nuevo=True)
 
     def _insertar_hijas(self, id_temporada: int, filas: dict[str, Any]) -> None:
@@ -1001,7 +1032,9 @@ class RepositorioTemporadasSql(_RepositorioSql):
     def todas(self) -> tuple[Temporada, ...]:
         """Ver RepositorioTemporadas.todas."""
         c = t.temporadas.c
-        return tuple(self.obtener(i) for i in self._claves(select(c.id).order_by(c.inicio.desc(), c.id.desc())))
+        return tuple(
+            _guardada(self.obtener(i)) for i in self._claves(select(c.id).order_by(c.inicio.desc(), c.id.desc()))
+        )
 
     def en_curso(self, fecha: date) -> Temporada | None:
         """Ver RepositorioTemporadas.en_curso."""
@@ -1039,7 +1072,11 @@ class RepositorioTemporadasSql(_RepositorioSql):
                 sello = self._uow.registrar(
                     self.TIPO,
                     clave,
-                    Sello(self._uow.socios.obtener(id_socio), self.obtener(fila["temporada_id"]), fila["fecha"]),
+                    Sello(
+                        _guardada(self._uow.socios.obtener(id_socio)),
+                        _guardada(self.obtener(fila["temporada_id"])),
+                        fila["fecha"],
+                    ),
                 )
             sellos.append(sello)
         return tuple(sellos)
@@ -1048,7 +1085,7 @@ class RepositorioTemporadasSql(_RepositorioSql):
         """Ver _RepositorioSql._filas. Solo cambian las temporadas: los sellos son inmutables."""
         return tr.filas_temporada(objeto)
 
-    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+    def _actualizar(self, clave: Any, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
         """Ver _RepositorioSql._actualizar. Rutas, retos y premios se reescriben enteros si cambian."""
         id_temporada = clave[1]
         if antes["temporada"] != ahora["temporada"]:
@@ -1101,7 +1138,7 @@ class RepositorioCuentasSql(_RepositorioSql):
     def del_personal(self) -> tuple[Cuenta, ...]:
         """Ver RepositorioCuentas.del_personal."""
         ids = self._claves(select(t.cuentas.c.id).where(t.cuentas.c.socio_id.is_(None)).order_by(t.cuentas.c.id))
-        return tuple(self.obtener(i) for i in ids)
+        return tuple(_guardada(self.obtener(i)) for i in ids)
 
     def _filas(self, objeto: Cuenta) -> dict[str, Any]:
         """Ver _RepositorioSql._filas."""
@@ -1145,7 +1182,7 @@ class RepositorioCodigosAccesoSql(_RepositorioSql):
         if codigo is not None:
             return codigo
         creado_por = None if fila["creado_por"] is None else self._uow.cuentas.obtener(fila["creado_por"])
-        codigo = tr.codigo_acceso_desde(fila, self._uow.socios.obtener(fila["socio_id"]), creado_por)
+        codigo = tr.codigo_acceso_desde(fila, _guardada(self._uow.socios.obtener(fila["socio_id"])), creado_por)
         return self._uow.registrar(self.TIPO, codigo.id, codigo, tr.fila_codigo_acceso(codigo))
 
     def _filas(self, objeto: CodigoAcceso) -> dict[str, Any]:
@@ -1185,7 +1222,7 @@ class RepositorioNotificacionesSql(_RepositorioSql):
         )
         if fila is None:
             return None
-        notificacion = tr.notificacion_desde(fila, self._uow.socios.obtener(fila["socio_id"]))
+        notificacion = tr.notificacion_desde(fila, _guardada(self._uow.socios.obtener(fila["socio_id"])))
         return self._uow.registrar(self.TIPO, notificacion.id, notificacion, tr.fila_notificacion(notificacion))
 
     def pendientes(self, hasta: datetime, limite: int) -> tuple[Notificacion, ...]:
@@ -1197,7 +1234,7 @@ class RepositorioNotificacionesSql(_RepositorioSql):
             .order_by(c.proximo_intento, c.id)
             .limit(limite)
         )
-        return tuple(self.obtener(i) for i in ids)
+        return tuple(_guardada(self.obtener(i)) for i in ids)
 
     @staticmethod
     def _filtro(
@@ -1217,7 +1254,7 @@ class RepositorioNotificacionesSql(_RepositorioSql):
     ) -> tuple[Notificacion, ...]:
         """Ver RepositorioNotificaciones.listar."""
         consulta = self._filtro(select(t.notificaciones.c.id), estado, id_socio).order_by(t.notificaciones.c.id.desc())
-        return tuple(self.obtener(i) for i in self._pagina(consulta, desde, limite))
+        return tuple(_guardada(self.obtener(i)) for i in self._pagina(consulta, desde, limite))
 
     def contar(
         self, estado: EstadoAviso | None = None, id_socio: int | None = None, creadas_desde: datetime | None = None
@@ -1262,7 +1299,7 @@ class RepositorioSuscripcionesPushSql(_RepositorioSql):
         suscripcion = self._uow.buscar(self.TIPO, fila["id"])
         if suscripcion is not None:
             return suscripcion
-        suscripcion = tr.suscripcion_desde(fila, self._uow.socios.obtener(fila["socio_id"]))
+        suscripcion = tr.suscripcion_desde(fila, _guardada(self._uow.socios.obtener(fila["socio_id"])))
         return self._uow.registrar(self.TIPO, suscripcion.id, suscripcion)
 
     def por_endpoint(self, endpoint: str) -> SuscripcionPush | None:
@@ -1340,7 +1377,7 @@ class RepositorioConfigAvisosSql(_RepositorioSql):
         """Ver _RepositorioSql._filas."""
         return tr.fila_ajustes(objeto) if isinstance(objeto, AjustesAvisos) else tr.fila_plantilla(objeto)
 
-    def _actualizar(self, clave: Hashable, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
+    def _actualizar(self, clave: Any, antes: dict[str, Any], ahora: dict[str, Any]) -> None:
         """Ver _RepositorioSql._actualizar."""
         if clave == "ajustes":
             if antes:
@@ -1381,7 +1418,7 @@ class RepositorioPrivacidadSql(_RepositorioSql):
     def _socios(self, *condiciones: Any, orden: tuple[Any, ...] = (t.socios.c.id,)) -> tuple[Socio, ...]:
         """Socios que cumplen las condiciones, en el orden pedido."""
         ids = self._claves(select(t.socios.c.id).where(*condiciones).order_by(*orden))
-        return tuple(self._uow.socios.obtener(i) for i in ids)
+        return tuple(_guardada(self._uow.socios.obtener(i)) for i in ids)
 
     def lector_anonimo(self, tramo: TipoSocio) -> Socio | None:
         """Ver RepositorioPrivacidad.lector_anonimo."""

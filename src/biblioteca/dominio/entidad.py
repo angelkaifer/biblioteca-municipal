@@ -24,6 +24,22 @@ class EntidadConId:
         """Identificador asignado al guardar, o None si aún no se ha guardado. Solo lectura."""
         return self._id
 
+    @property
+    def id_guardado(self) -> int:
+        """Identificador de una entidad que ya está guardada.
+
+        Para el código que solo trabaja con entidades leídas del almacén: evita arrastrar ``None``.
+
+        Returns:
+            El id asignado por el repositorio.
+
+        Raises:
+            ValueError: Si la entidad aún no se ha guardado.
+        """
+        if self._id is None:
+            raise ValueError(f"{type(self).__name__} aún no se ha guardado: no tiene id")
+        return self._id
+
     def asignar_id(self, valor: int) -> None:
         """Fija el identificador. Lo llama el repositorio al guardar, una sola vez.
 

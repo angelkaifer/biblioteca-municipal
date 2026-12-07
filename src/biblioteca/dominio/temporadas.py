@@ -124,11 +124,12 @@ class Reto:
         Returns:
             P. ej. "Llévate 1 obra publicada antes de 1950".
         """
-        n, tipo = self.cantidad, self.tipo
+        # Los tipos que llevan parámetro lo traen siempre (lo exige _parametro).
+        n, tipo, parametro = self.cantidad, self.tipo, self.parametro or ""
         if tipo is TipoReto.MATERIA_NUEVA:
             return f"Llévate {_cuantas(n, 'obra', 'obras')} de un tema que no te llevaste el año anterior"
         if tipo is TipoReto.TIPO_OBRA:
-            singular, plural = NOMBRES_TIPO_OBRA[self.parametro]
+            singular, plural = NOMBRES_TIPO_OBRA[parametro]
             return f"Llévate {_cuantas(n, singular, plural)}"
         if tipo is TipoReto.SECCION:
             return f"Llévate {_cuantas(n, 'obra', 'obras')} de la sección {nombre_seccion or self.parametro}"
@@ -409,7 +410,7 @@ def avance(reto: Reto, hechos: Hechos) -> int:
     """
     validar_tipo(reto, Reto, "El reto")
     validar_tipo(hechos, Hechos, "Los hechos")
-    tipo, p = reto.tipo, reto.parametro
+    tipo, p = reto.tipo, reto.parametro or ""  # Los tipos con parámetro lo traen siempre.
     if tipo is TipoReto.MATERIA_NUEVA:
         nuevas = {m.casefold() for pr in hechos.prestamos for m in pr.obra.materias}
         return len(nuevas - {m.casefold() for m in hechos.materias_previas})

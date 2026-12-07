@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from pydantic import Field
 
@@ -99,7 +100,7 @@ class AjustesFidelidadCambio(Esquema):
     anios_por_sello: int | None = Field(None, ge=1, le=25)
     niveles: list[NivelEntrada] | None = Field(None, min_length=1, max_length=MAX_NIVELES)
 
-    def a_cambios(self) -> dict[str, object]:
+    def a_cambios(self) -> dict[str, Any]:
         """Cambios para Biblioteca.cambiar_fidelidad."""
         cambios: dict[str, object] = self.model_dump(exclude_none=True, exclude={"niveles"})
         if self.niveles is not None:

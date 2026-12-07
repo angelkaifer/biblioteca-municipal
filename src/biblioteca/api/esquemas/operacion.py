@@ -93,10 +93,18 @@ class PrestadoSalida(PrestamoSalida):
     dias_retraso: int
 
     @classmethod
-    def desde(cls, prestamo: Prestamo) -> PrestadoSalida:
-        """Construye la línea del informe."""
+    def desde(cls, prestamo: Prestamo, motivo_no_renovar: str | None = None) -> PrestadoSalida:
+        """Construye la línea del informe.
+
+        Args:
+            prestamo: Préstamo abierto.
+            motivo_no_renovar: Por qué no se puede renovar, o None.
+
+        Returns:
+            La línea, con el nombre del socio y los días de retraso.
+        """
         return cls(
-            **PrestamoSalida.desde(prestamo).model_dump(),
+            **PrestamoSalida.desde(prestamo, motivo_no_renovar).model_dump(),
             socio_nombre=prestamo.socio.nombre_completo,
             dias_retraso=prestamo.retraso(),
         )

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import jwt
 from pwdlib import PasswordHash
@@ -27,7 +28,7 @@ class CifradorArgon2:
             recomendados por pwdlib; las pruebas usan un coste bajo para ir rápido.
     """
 
-    def __init__(self, **parametros: int) -> None:
+    def __init__(self, **parametros: Any) -> None:
         self._hash = PasswordHash((Argon2Hasher(**parametros),))
 
     def cifrar(self, contrasena: str) -> str:

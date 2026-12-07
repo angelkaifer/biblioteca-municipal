@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Mapping
+from typing import Any, Mapping, overload
 
 from ...dominio.actividades import Actividad, EstadoActividad, EstadoInscripcion, Inscripcion, Valoracion
 from ...dominio.auditoria import ApunteAuditoria
@@ -91,13 +91,15 @@ def filas_obra(obra: Obra) -> dict[str, Any]:
         detalle = {"isbn": obra.isbn.valor, "paginas": obra.paginas, "edicion": obra.edicion}
     elif isinstance(obra, Revista):
         detalle = {"issn": obra.issn.valor, "numero": obra.numero, "fecha_publicacion": obra.fecha_publicacion}
-    else:
+    elif isinstance(obra, Audiovisual):
         detalle = {
             "ean": obra.ean.valor,
             "formato": obra.formato.name,
             "duracion_min": obra.duracion_min,
             "edad_minima": obra.edad_minima,
         }
+    else:
+        raise TypeError(f"Tipo de obra sin tabla: {type(obra).__name__}")
     return {
         "obras": comun,
         "detalle": (TABLA_DETALLE[type(obra)], {"obra_id": obra.id, **detalle}),
@@ -854,6 +856,10 @@ def cuenta_desde(fila: Mapping[str, Any], socio: Socio | None) -> Cuenta:
     return cuenta
 
 
+@overload
+def _utc(instante: datetime) -> datetime: ...
+@overload
+def _utc(instante: None) -> None: ...
 def _utc(instante: datetime | None) -> datetime | None:
     """Instante leído de la base de datos, en UTC (SQLite lo devuelve sin zona)."""
     if instante is None or instante.tzinfo is not None:

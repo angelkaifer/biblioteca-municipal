@@ -78,6 +78,14 @@ def test_id_invalido(valor, error):
         f.libro().asignar_id(valor)
 
 
+def test_id_guardado_exige_que_la_entidad_este_guardada():
+    libro = f.libro()
+    with pytest.raises(ValueError, match="aún no se ha guardado"):
+        libro.id_guardado
+    libro.asignar_id(7)
+    assert libro.id_guardado == 7
+
+
 def test_id_solo_se_asigna_una_vez():
     libro = f.libro()
     libro.asignar_id(1)

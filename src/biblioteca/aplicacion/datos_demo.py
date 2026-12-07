@@ -16,7 +16,8 @@ from decimal import Decimal
 from ..dominio.contacto import Contacto, Direccion
 from ..dominio.ejemplares import Ejemplar, EstadoFisico
 from ..dominio.errores import ReglaIncumplida
-from ..dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Revista, RolAutoria
+from ..dominio.identificadores import Documento
+from ..dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Obra, Revista, RolAutoria
 from ..dominio.secciones import Seccion
 from ..dominio.socios import Socio, Tutor
 from ..dominio.temporadas import Reto, Ruta, TipoReto
@@ -301,7 +302,7 @@ def sembrar(
 
     obras, copias = [], []
     for titulo, anio, isbn, autor, paginas, editorial, materias, codigos, ubicacion in libros:
-        obra = Libro(
+        obra: Obra = Libro(
             titulo,
             anio,
             isbn,
@@ -372,7 +373,7 @@ def sembrar(
         "Pérez Gil",
         "10000000Z",
         date(2013, 11, 20),
-        tutor=Tutor("Marta Gil Romero", "20000000M", "Madre", Contacto("marta@ejemplo.es", "600777888")),
+        tutor=Tutor("Marta Gil Romero", Documento("20000000M"), "Madre", Contacto("marta@ejemplo.es", "600777888")),
     )
     carmen = socio("Carmen", "Ortega Díaz", "Y2345678Z", date(1949, 7, 8), "600555666", anios=30)  # 20 cuentan: 500.
     socio("Pablo", "Ruiz Gil", "11111111H", date(1985, 2, 1))

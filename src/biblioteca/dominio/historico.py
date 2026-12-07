@@ -27,6 +27,7 @@ class Historico:
     """
 
     __slots__ = ("_prestamos",)  # Sin __dict__: no se pueden colgar atributos nuevos.
+    _prestamos: tuple[Prestamo, ...]
 
     def __init__(self, prestamos: Iterable[Prestamo] = ()) -> None:
         # Tupla propia: el original puede seguir cambiando sin afectarnos.

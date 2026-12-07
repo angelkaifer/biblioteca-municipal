@@ -73,7 +73,8 @@ Más detalle, diagrama y decisiones de diseño en [docs/arquitectura.md](docs/ar
 | Datos | SQLAlchemy 2.0 Core, Alembic, PostgreSQL 18 (SQLite en desarrollo) |
 | Web | JavaScript nativo, Service Worker, IndexedDB, Web Push |
 | Operación | Docker Compose, Caddy, GitHub Actions, Dependabot |
-| Pruebas | pytest, Playwright, ruff |
+| Calidad | pytest, Playwright, ruff, mypy, pre-commit |
+| Desarrollo | uv; Claude Code como asistente de programación |
 
 ## Puesta en marcha con Docker
 
@@ -109,7 +110,8 @@ uvicorn biblioteca.api.app:create_app --factory --reload
 ## Pruebas
 
 ```bash
-ruff check .
+uv run pre-commit run --all-files            # ruff, formato y ficheros
+mypy                                        # tipos
 python -m pytest -q                         # reglas en memoria; la API sobre SQLite
 python -m pytest -q --almacen sqlite        # las mismas reglas sobre SQLite
 # Postgres: cada prueba usa un esquema propio que se borra al terminar
@@ -121,7 +123,7 @@ python -m pytest tests/navegador            # interfaz con Playwright
 
 Para añadir o actualizar una dependencia: `uv add paquete` o `uv lock --upgrade-package paquete`.
 
-El CI de GitHub Actions ejecuta en cada pull request el estilo, las pruebas en memoria, SQLite y
+El CI de GitHub Actions ejecuta en cada pull request el estilo, los tipos, las pruebas en memoria, SQLite y
 Postgres (con migraciones de ida y vuelta), las de navegador y una prueba de humo de la imagen con
 Compose. `main` está protegida y solo se cambia por pull request con el CI en verde.
 

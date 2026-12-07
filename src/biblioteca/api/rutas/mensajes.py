@@ -3,7 +3,7 @@ socio y sus dispositivos con notificaciones push."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Query, Request, status
 
@@ -32,7 +32,10 @@ router = APIRouter(prefix="/mensajes", tags=["Mensajes"])
 push = APIRouter(prefix="/push", tags=["Mensajes"])
 del_socio = APIRouter(prefix="/socios", tags=["Mensajes"])  # Mensajes, recordatorios y dispositivos de un socio.
 
-Tipo = nombres(TipoAviso)
+if TYPE_CHECKING:
+    Tipo = str  # Para el comprobador de tipos; en ejecución, un Literal con los nombres de TipoAviso.
+else:
+    Tipo = nombres(TipoAviso)
 
 
 def _plantilla(avisos: Avisos, tipo: TipoAviso) -> PlantillaSalida:
@@ -90,7 +93,7 @@ def plantillas(avisos: Avisos, _: Bibliotecario) -> list[PlantillaSalida]:
 def cambiar_plantilla(
     tipo: Tipo,
     datos: PlantillaCambio,
-    avisos: Avisos,  # type: ignore[valid-type]
+    avisos: Avisos,
     _: Bibliotecario,
 ) -> PlantillaSalida:
     """Cambiar el texto de un tipo de aviso o desactivarlo."""
@@ -99,7 +102,7 @@ def cambiar_plantilla(
 
 
 @router.post("/plantillas/{tipo}/restaurar", response_model=PlantillaSalida, responses=errores(401, 403, 422))
-def restaurar_plantilla(tipo: Tipo, avisos: Avisos, _: Bibliotecario) -> PlantillaSalida:  # type: ignore[valid-type]
+def restaurar_plantilla(tipo: Tipo, avisos: Avisos, _: Bibliotecario) -> PlantillaSalida:
     """Volver al texto original."""
     avisos.restaurar_plantilla(TipoAviso[tipo])
     return _plantilla(avisos, TipoAviso[tipo])
@@ -109,7 +112,7 @@ def restaurar_plantilla(tipo: Tipo, avisos: Avisos, _: Bibliotecario) -> Plantil
 def vista_previa(
     tipo: Tipo,
     datos: VistaPreviaEntrada,
-    avisos: Avisos,  # type: ignore[valid-type]
+    avisos: Avisos,
     _: Bibliotecario,
 ) -> MensajeSalida:
     """Cómo quedaría un texto con datos de ejemplo, sin guardarlo."""

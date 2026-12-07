@@ -199,7 +199,9 @@ class ServicioActividades:
         if actividad.terminada(ahora):
             raise ReglaIncumplida(f"«{actividad.titulo}» ya ha terminado")
         apuntadas = [
-            i for i in self._uow.actividades.inscripciones(actividad.id) if i.estado is not EstadoInscripcion.BAJA
+            i
+            for i in self._uow.actividades.inscripciones(actividad.id_guardado)
+            if i.estado is not EstadoInscripcion.BAJA
         ]
         ocupadas = sum(i.con_plaza for i in apuntadas)
         aforo = cambios.get("aforo", actividad.aforo)
@@ -309,7 +311,7 @@ class ServicioActividades:
             Aforo, plazas ocupadas y lista de espera.
         """
         self._comprobar(actividad)
-        return self._plazas(actividad, self._uow.actividades.inscripciones(actividad.id))
+        return self._plazas(actividad, self._uow.actividades.inscripciones(actividad.id_guardado))
 
     @staticmethod
     def _plazas(actividad: Actividad, inscripciones: tuple[Inscripcion, ...]) -> Plazas:
@@ -319,7 +321,7 @@ class ServicioActividades:
 
     def _repartir_plazas(self, actividad: Actividad, ahora: datetime) -> None:
         """Da las plazas libres a la lista de espera, por orden de llegada."""
-        inscripciones = self._uow.actividades.inscripciones(actividad.id)
+        inscripciones = self._uow.actividades.inscripciones(actividad.id_guardado)
         plazas = self._plazas(actividad, inscripciones)
         libres = len(inscripciones) if plazas.libres is None else plazas.libres
         for inscripcion in inscripciones:
@@ -342,7 +344,9 @@ class ServicioActividades:
         """
         self._comprobar(actividad)
         validar_tipo(socio, Socio, "El socio")
-        return self._uow.actividades.inscripcion_de(actividad.id, socio.id)
+        if socio.id is None:  # Sin guardar: no puede estar apuntado.
+            return None
+        return self._uow.actividades.inscripcion_de(actividad.id_guardado, socio.id)
 
     def inscribir(self, actividad: Actividad, socio: Socio, ahora: datetime | None = None) -> Inscripcion:
         """Apunta al socio: con plaza si queda sitio y nadie espera; si no, al final de la lista de espera.
@@ -371,10 +375,10 @@ class ServicioActividades:
             raise ReglaIncumplida(f"{socio.nombre_completo} está de baja")
         if socio.edad(actividad.dia) < actividad.edad_minima:
             raise ReglaIncumplida(f"«{actividad.titulo}» es a partir de {actividad.edad_minima} años")
-        previa = self._uow.actividades.inscripcion_de(actividad.id, socio.id)
+        previa = self._uow.actividades.inscripcion_de(actividad.id_guardado, socio.id_guardado)
         if previa is not None and previa.estado is not EstadoInscripcion.BAJA:
             raise Duplicado(f"{socio.nombre_completo} ya está apuntado a «{actividad.titulo}»")
-        inscripciones = self._uow.actividades.inscripciones(actividad.id)
+        inscripciones = self._uow.actividades.inscripciones(actividad.id_guardado)
         plazas = self._plazas(actividad, inscripciones)
         estado = (
             EstadoInscripcion.INSCRITO if plazas.hay_sitio and plazas.en_espera == 0 else EstadoInscripcion.EN_ESPERA
@@ -425,7 +429,7 @@ class ServicioActividades:
             Las inscripciones.
         """
         self._comprobar(actividad)
-        return self._uow.actividades.inscripciones(actividad.id)
+        return self._uow.actividades.inscripciones(actividad.id_guardado)
 
     def de_socio(self, socio: Socio) -> tuple[Inscripcion, ...]:
         """Actividades a las que se ha apuntado el socio, por fecha (también las bajas).
@@ -437,7 +441,7 @@ class ServicioActividades:
             Sus inscripciones.
         """
         validar_tipo(socio, Socio, "El socio")
-        return self._uow.actividades.inscripciones_de_socio(socio.id)
+        return self._uow.actividades.inscripciones_de_socio(socio.id_guardado)
 
     def inasistencias(self, socio: Socio, ahora: datetime | None = None) -> tuple[Inscripcion, ...]:
         """Actividades en las que tenía plaza y no consta que viniera. Solo informan: no hay sanción.
@@ -484,7 +488,7 @@ class ServicioActividades:
             raise ReglaIncumplida(f"«{actividad.titulo}» está cancelada")
         if fecha_local(ahora) < actividad.dia:
             raise ReglaIncumplida(f"La asistencia se marca a partir del día de la actividad ({actividad.dia:%d/%m/%Y})")
-        inscripcion = self._uow.actividades.inscripcion_de(actividad.id, socio.id)
+        inscripcion = self._uow.actividades.inscripcion_de(actividad.id_guardado, socio.id_guardado)
         sin_plaza = inscripcion is None or not inscripcion.con_plaza
         if sin_plaza and not asistio:
             raise NoEncontrado(f"{socio.nombre_completo} no tiene plaza en «{actividad.titulo}»")
@@ -508,7 +512,7 @@ class ServicioActividades:
         actividad, socio = inscripcion.actividad, inscripcion.socio
         apuntados = sum(
             m.puntos
-            for m in self._uow.fidelidad.de_socio(socio.id, actividad.dia)
+            for m in self._uow.fidelidad.de_socio(socio.id_guardado, actividad.dia)
             if m.inscripcion is inscripcion and m.motivo in MOTIVOS_ASISTENCIA
         )
         if inscripcion.asistio and apuntados == 0 and actividad.puntos_asistencia > 0:
@@ -552,7 +556,7 @@ class ServicioActividades:
             return f"«{actividad.titulo}» aún no ha terminado"
         if fecha_local(ahora) > self.ultimo_dia_para_valorar(actividad):
             return f"El plazo para valorar acabó el {self.ultimo_dia_para_valorar(actividad):%d/%m/%Y}"
-        if self._uow.actividades.valoracion_de(inscripcion.id) is not None:
+        if self._uow.actividades.valoracion_de(inscripcion.id_guardado) is not None:
             return f"Ya has valorado «{actividad.titulo}»"
         return None
 
@@ -634,7 +638,7 @@ class ServicioActividades:
             La valoración, o None.
         """
         validar_tipo(inscripcion, Inscripcion, "La inscripción")
-        return self._uow.actividades.valoracion_de(inscripcion.id)
+        return self._uow.actividades.valoracion_de(inscripcion.id_guardado)
 
     def resumen_por_categoria(self, ahora: datetime | None = None) -> tuple[ResumenCategoria, ...]:
         """Balance de lo ya celebrado por categoría: inscritos, asistentes y valoraciones.
@@ -654,7 +658,7 @@ class ServicioActividades:
         filas = []
         for categoria in sorted(por_categoria, key=str.casefold):
             actividades = por_categoria[categoria]
-            inscripciones = [i for a in actividades for i in repo.inscripciones(a.id)]
+            inscripciones = [i for a in actividades for i in repo.inscripciones(a.id_guardado)]
             valoraciones = [v for a in actividades for v in repo.valoraciones(a.id)]
             filas.append(
                 ResumenCategoria(

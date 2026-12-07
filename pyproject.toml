@@ -55,6 +55,8 @@ dev = [
     "httpx>=0.29.0",
     "ruff>=0.17",
     "pre-commit>=4",
+    "mypy>=1.15",
+    "types-defusedxml>=0.7.0.20260504",
 ]
 # Pruebas de la interfaz en un navegador real. Tras instalarlo: playwright install chromium
 navegador = ["playwright>=1.50"]
@@ -89,3 +91,19 @@ known-first-party = ["biblioteca", "fabricas", "apoyo", "escenario", "pasos"]
 testpaths = ["tests"]
 pythonpath = ["tests"]
 addopts = "-ra"
+
+[tool.mypy]
+python_version = "3.13"
+mypy_path = "src"
+packages = ["biblioteca"]
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unused_configs = true
+# validar_tipo(valor, Obra, ...) comprueba con isinstance: pasar una clase abstracta es correcto.
+disable_error_code = ["type-abstract"]
+
+[[tool.mypy.overrides]]
+# Sin tipos publicados.
+module = ["pywebpush", "py_vapid", "py_vapid.*"]
+ignore_missing_imports = true

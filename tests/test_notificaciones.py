@@ -146,6 +146,8 @@ def test_editar_plantilla_es_atomico():
 def test_ajustes_de_fabrica_estan_apagados():
     ajustes = AjustesAvisos()
     assert not ajustes.activo and ajustes.activo_desde is None and ajustes.hora_envio == 9
+    with pytest.raises(ReglaIncumplida, match="no están activos"):
+        ajustes.desde
     assert not ajustes.toca_diaria(date(2026, 12, 20), 12)
 
 
@@ -153,7 +155,7 @@ def test_activar_fija_el_dia_y_tras_una_pausa_empieza_de_nuevo():
     ajustes = AjustesAvisos()
     ajustes.activar(date(2026, 12, 1))
     ajustes.activar(date(2026, 12, 5))  # Ya activos: no cambia.
-    assert ajustes.activo_desde == date(2026, 12, 1)
+    assert ajustes.activo_desde == ajustes.desde == date(2026, 12, 1)
     ajustes.pausar()
     ajustes.activar(date(2026, 12, 10))
     assert ajustes.activo_desde == date(2026, 12, 10)

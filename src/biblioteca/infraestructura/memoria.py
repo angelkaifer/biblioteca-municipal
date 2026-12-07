@@ -317,7 +317,7 @@ class RepositorioPrestamosEnMemoria(_RepositorioEnMemoria):
         return tuple(
             sorted(
                 (p for p in self._todos if p.fecha_devolucion is not None and p.fecha_devolucion >= fecha),
-                key=lambda p: p.fecha_devolucion,
+                key=lambda p: p.fecha_devolucion or fecha,  # Todos tienen fecha: ya se filtraron.
             )
         )
 
@@ -506,7 +506,7 @@ class RepositorioActividadesEnMemoria(_ConIds):
         """Ver RepositorioActividades.canceladas_desde."""
         return tuple(
             sorted(
-                (a for a in self._actividades.values() if a.cancelada and a.cancelada_el >= instante),
+                (a for a in self._actividades.values() if a.cancelada_el is not None and a.cancelada_el >= instante),
                 key=lambda a: (a.cancelada_el, a.id),
             )
         )
@@ -652,7 +652,7 @@ class RepositorioCodigosAccesoEnMemoria(_ConIds):
         return tuple(
             sorted(
                 (c for c in self._codigos.values() if c.socio.id == id_socio and c.usado is None and not c.anulado),
-                key=lambda c: c.id,
+                key=lambda c: c.id_guardado,
                 reverse=True,
             )
         )
@@ -691,7 +691,7 @@ class RepositorioNotificacionesEnMemoria(_ConIds):
     ) -> list[Notificacion]:
         return [
             n
-            for n in sorted(self._notificaciones.values(), key=lambda n: n.id, reverse=True)
+            for n in sorted(self._notificaciones.values(), key=lambda n: n.id_guardado, reverse=True)
             if (estado is None or n.estado is estado)
             and (id_socio is None or n.socio.id == id_socio)
             and (creadas_desde is None or n.creada >= creadas_desde)
@@ -742,7 +742,7 @@ class RepositorioSuscripcionesPushEnMemoria(_ConIds):
 
     def quitar(self, suscripcion: SuscripcionPush) -> None:
         """Ver RepositorioSuscripcionesPush.quitar."""
-        self._suscripciones.pop(suscripcion.id, None)
+        self._suscripciones.pop(suscripcion.id_guardado, None)
 
 
 class RepositorioConfigAvisosEnMemoria(_RepositorioEnMemoria):
@@ -833,7 +833,11 @@ class RepositorioPrivacidadEnMemoria(_RepositorioEnMemoria):
         """Ver RepositorioPrivacidad.anonimizados_desde."""
         return tuple(
             sorted(
-                (s for s in self._socios() if s.anonimizado and not s.es_lector_anonimo and s.anonimizado_el >= fecha),
+                (
+                    s
+                    for s in self._socios()
+                    if s.anonimizado_el is not None and not s.es_lector_anonimo and s.anonimizado_el >= fecha
+                ),
                 key=lambda s: (s.anonimizado_el, s.id),
                 reverse=True,
             )
@@ -847,7 +851,7 @@ class RepositorioPrivacidadEnMemoria(_RepositorioEnMemoria):
             if (
                 prestamo.fecha_devolucion is not None
                 and prestamo.fecha_devolucion < devueltos_antes
-                and not socio.anonimizado
+                and socio.fecha_nacimiento is not None  # Sin anonimizar.
             ):
                 tramo = TipoSocio.para_edad(anios_cumplidos(socio.fecha_nacimiento, prestamo.fecha_salida))
                 prestamo.desligar(lectores[tramo])
@@ -939,7 +943,7 @@ class UnidadDeTrabajoEnMemoria:
             e.prestable
             and self.prestamos.activo_de(e.codigo_barras) is None
             and self.avisos.de_ejemplar(e.codigo_barras) is None
-            for e in self.ejemplares.de_obra(obra.id)
+            for e in self.ejemplares.de_obra(obra.id_guardado)
         )
 
     def _repositorios(self) -> dict[str, _RepositorioEnMemoria]:

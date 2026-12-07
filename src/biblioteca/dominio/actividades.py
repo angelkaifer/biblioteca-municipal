@@ -462,6 +462,8 @@ class Inscripcion(EntidadConId):
         ValueError: Si el estado es BAJA.
     """
 
+    _estado: EstadoInscripcion
+
     def __init__(
         self,
         actividad: Actividad,
