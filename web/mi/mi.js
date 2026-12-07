@@ -103,7 +103,7 @@ function mostrarEntrada(mensaje = null) {
 
 /** El personal tiene su propia vista: se le lleva allí con la sesión abierta. */
 function aceptarCuenta(cuenta) {
-  if (cuenta.rol === "BIBLIOTECARIO") {
+  if (cuenta.rol !== "SOCIO") {
     location.assign("/app/");
     return false;
   }

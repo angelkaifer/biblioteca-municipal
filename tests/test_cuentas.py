@@ -25,7 +25,7 @@ def cuentas(esc):
 
 
 def test_crear_bibliotecario_y_autenticar(cuentas):
-    marta = cuentas.crear_bibliotecario("Marta@Biblioteca.es", CLAVE)
+    marta = cuentas.crear_personal("Marta@Biblioteca.es", CLAVE)
     assert marta.id == 1 and marta.email == "marta@biblioteca.es" and marta.rol is Rol.BIBLIOTECARIO
     assert marta.hash_contrasena != CLAVE  # Nunca se guarda la contraseña.
     assert cuentas.autenticar(" MARTA@biblioteca.es ", CLAVE) is marta
@@ -34,12 +34,12 @@ def test_crear_bibliotecario_y_autenticar(cuentas):
 @pytest.mark.parametrize("email, clave", [("marta@biblioteca.es", "otra contraseña"),
                                           ("nadie@biblioteca.es", CLAVE), (None, CLAVE)])
 def test_autenticar_falla_sin_decir_por_que(cuentas, email, clave):
-    cuentas.crear_bibliotecario("marta@biblioteca.es", CLAVE)
+    cuentas.crear_personal("marta@biblioteca.es", CLAVE)
     assert cuentas.autenticar(email, clave) is None
 
 
 def test_cuenta_desactivada_no_entra(cuentas):
-    marta = cuentas.crear_bibliotecario("marta@biblioteca.es", CLAVE)
+    marta = cuentas.crear_personal("marta@biblioteca.es", CLAVE)
     with cuentas._uow:
         marta.desactivar()
     assert cuentas.autenticar("marta@biblioteca.es", CLAVE) is None
@@ -56,9 +56,9 @@ def test_los_espacios_cuentan_en_la_contrasena():
 
 
 def test_email_repetido(cuentas):
-    cuentas.crear_bibliotecario("marta@biblioteca.es", CLAVE)
+    cuentas.crear_personal("marta@biblioteca.es", CLAVE)
     with pytest.raises(Duplicado, match="Ya hay una cuenta con el email"):
-        cuentas.crear_bibliotecario("MARTA@biblioteca.es", CLAVE)
+        cuentas.crear_personal("MARTA@biblioteca.es", CLAVE)
 
 
 def test_cuenta_de_socio(esc, cuentas):
@@ -78,7 +78,7 @@ def test_cuenta_de_socio_no_registrado(cuentas):
 
 
 def test_cambiar_contrasena(cuentas):
-    marta = cuentas.crear_bibliotecario("marta@biblioteca.es", CLAVE)
+    marta = cuentas.crear_personal("marta@biblioteca.es", CLAVE)
     with pytest.raises(ReglaIncumplida, match="actual no es correcta"):
         cuentas.cambiar_contrasena(marta, "mal", "nueva contraseña")
     cuentas.cambiar_contrasena(marta, CLAVE, "nueva contraseña")
@@ -183,7 +183,7 @@ def test_recuperar_la_contrasena_cierra_las_sesiones(esc, cuentas):
 
 
 def test_activar_con_un_email_ajeno_no_gasta_el_codigo(esc, cuentas):
-    cuentas.crear_bibliotecario("marta@biblioteca.es", CLAVE)
+    cuentas.crear_personal("marta@biblioteca.es", CLAVE)
     claro, codigo = cuentas.dar_codigo_acceso(esc.ana, ahora=AHORA)
     with pytest.raises(Duplicado):
         cuentas.activar_con_codigo(esc.ana.numero_carnet, claro, CLAVE, "marta@biblioteca.es", ahora=AHORA)

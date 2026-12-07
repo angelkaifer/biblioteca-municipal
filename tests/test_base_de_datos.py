@@ -432,3 +432,34 @@ def test_la_migracion_0011_fecha_las_bajas_y_no_se_deshace_con_anonimizados(tmp_
         with pytest.raises(IntegrityError):
             c.execute(text("UPDATE socios SET email = 'ana@ejemplo.es'"))
     motor.dispose()
+
+
+def test_la_migracion_0012_hace_administradores_a_los_bibliotecarios_que_habia(tmp_path):
+    url = f.url_vacia(tmp_path)
+    command.upgrade(_alembic(url), "0011")
+    motor = crear_motor(url)
+    with motor.begin() as c:  # Una cuenta del personal como se guardaba antes (sin nombre ni rol de administrador).
+        c.execute(text("INSERT INTO cuentas (email, hash_contrasena, rol, activa, version_sesion) "
+                       "VALUES ('marta.gil@biblioteca.es', 'hash', 'BIBLIOTECARIO', true, 1)"))
+    motor.dispose()
+
+    command.upgrade(_alembic(url), "head")
+    uow = UnidadDeTrabajoSql(crear_motor(url))
+    (marta,) = uow.cuentas.del_personal()
+    assert (marta.nombre, marta.rol.name, marta.debe_cambiar_contrasena) == ("marta.gil", "ADMINISTRADOR", False)
+    uow.cerrar()
+    uow._motor.dispose()
+
+    motor = crear_motor(url)
+    with motor.begin() as c:  # El personal lleva nombre.
+        with pytest.raises(IntegrityError):
+            c.execute(text("UPDATE cuentas SET nombre = NULL"))
+    motor.dispose()
+
+    command.downgrade(_alembic(url), "0011")
+    motor = crear_motor(url)
+    with motor.connect() as c:
+        assert c.execute(text("SELECT rol FROM cuentas")).scalar_one() == "BIBLIOTECARIO"
+        assert "nombre" not in {col["name"] for col in inspect(c).get_columns("cuentas")}
+    motor.dispose()
+    command.upgrade(_alembic(url), "head")

@@ -20,6 +20,7 @@ from ..aplicacion.actividades import ServicioActividades
 from ..aplicacion.avisos import ServicioAvisos
 from ..aplicacion.cuentas import ServicioCuentas
 from ..aplicacion.importacion import ServicioImportacion
+from ..aplicacion.personal import ServicioPersonal
 from ..aplicacion.privacidad import ServicioPrivacidad
 from ..aplicacion.servicio import Biblioteca
 from ..aplicacion.temporadas import ServicioTemporadas
@@ -90,6 +91,11 @@ def servicio_temporadas(uow: UoW) -> ServicioTemporadas:
     return ServicioTemporadas(uow)
 
 
+def servicio_personal(uow: UoW, request: Request) -> ServicioPersonal:
+    """Gestión del personal sobre la unidad de trabajo de la petición."""
+    return ServicioPersonal(uow, request.app.state.cifrador)
+
+
 def servicio_privacidad(uow: UoW, bib: Annotated[Biblioteca, Depends(biblioteca)]) -> ServicioPrivacidad:
     """Servicio de protección de datos sobre la unidad de trabajo de la petición."""
     return ServicioPrivacidad(uow, bib)
@@ -101,6 +107,7 @@ Importacion = Annotated[ServicioImportacion, Depends(servicio_importacion)]
 Actividades = Annotated[ServicioActividades, Depends(servicio_actividades)]
 Temporadas = Annotated[ServicioTemporadas, Depends(servicio_temporadas)]
 Cuentas = Annotated[ServicioCuentas, Depends(servicio_cuentas)]
+Personal = Annotated[ServicioPersonal, Depends(servicio_personal)]
 Avisos = Annotated[ServicioAvisos, Depends(servicio_avisos)]
 
 
@@ -125,8 +132,8 @@ def cuenta_opcional(cuentas: Cuentas, request: Request,
     return cuenta
 
 
-def cuenta_actual(cuenta: Annotated[Cuenta | None, Depends(cuenta_opcional)]) -> Cuenta:
-    """Cuenta de la petición; obligatoria.
+def cuenta_de_sesion(cuenta: Annotated[Cuenta | None, Depends(cuenta_opcional)]) -> Cuenta:
+    """Cuenta de la petición, aunque tenga la contraseña provisional (solo para ver la sesión y cambiarla).
 
     Raises:
         ErrorApi: 401 si no hay sesión.
@@ -136,20 +143,44 @@ def cuenta_actual(cuenta: Annotated[Cuenta | None, Depends(cuenta_opcional)]) ->
     return cuenta
 
 
-def bibliotecario(cuenta: Annotated[Cuenta, Depends(cuenta_actual)]) -> Cuenta:
-    """Cuenta de bibliotecario; cualquier otra recibe 403.
+def cuenta_actual(cuenta: Annotated[Cuenta, Depends(cuenta_de_sesion)]) -> Cuenta:
+    """Cuenta de la petición; obligatoria y con su contraseña definitiva.
 
     Raises:
-        ErrorApi: 401 sin sesión, 403 si no es bibliotecario.
+        ErrorApi: 401 si no hay sesión; 403 (CAMBIAR_CONTRASENA) si debe cambiar la contraseña provisional.
     """
-    if cuenta.rol is not Rol.BIBLIOTECARIO:
+    if cuenta.debe_cambiar_contrasena:
+        raise ErrorApi(403, "CAMBIAR_CONTRASENA", "Cambia tu contraseña provisional antes de seguir")
+    return cuenta
+
+
+def bibliotecario(cuenta: Annotated[Cuenta, Depends(cuenta_actual)]) -> Cuenta:
+    """Cuenta del personal (bibliotecario o administrador); cualquier otra recibe 403.
+
+    Raises:
+        ErrorApi: 401 sin sesión, 403 si no es del personal.
+    """
+    if not cuenta.es_personal:
         raise prohibido("Solo el personal de la biblioteca puede hacer esto")
     return cuenta
 
 
+def administrador(cuenta: Annotated[Cuenta, Depends(cuenta_actual)]) -> Cuenta:
+    """Cuenta de administrador; cualquier otra recibe 403.
+
+    Raises:
+        ErrorApi: 401 sin sesión, 403 si no es administrador.
+    """
+    if cuenta.rol is not Rol.ADMINISTRADOR:
+        raise prohibido("Solo un administrador puede gestionar al personal")
+    return cuenta
+
+
 CuentaOpcional = Annotated[Cuenta | None, Depends(cuenta_opcional)]
+CuentaSesion = Annotated[Cuenta, Depends(cuenta_de_sesion)]
 CuentaActual = Annotated[Cuenta, Depends(cuenta_actual)]
 Bibliotecario = Annotated[Cuenta, Depends(bibliotecario)]
+Administrador = Annotated[Cuenta, Depends(administrador)]
 
 
 def exigir_propio(cuenta: Cuenta, socio: Socio) -> None:
@@ -162,7 +193,7 @@ def exigir_propio(cuenta: Cuenta, socio: Socio) -> None:
     Raises:
         ErrorApi: 403 si la cuenta es de otro socio.
     """
-    if cuenta.rol is not Rol.BIBLIOTECARIO and not cuenta.es_de(socio):
+    if not cuenta.es_personal and not cuenta.es_de(socio):
         raise prohibido("Solo puedes acceder a tus propios datos")
 
 

@@ -15,6 +15,7 @@ import fabricas as f
 from biblioteca import Biblioteca, Contribucion, FormatoAudiovisual, RolAutoria, Seccion
 from biblioteca.aplicacion.cuentas import ServicioCuentas
 from biblioteca.aplicacion.importacion import FichaImportada
+from biblioteca.dominio.cuentas import Rol
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql
 
 EMAIL_PERSONAL = "marta@biblioteca.es"
@@ -97,6 +98,6 @@ def cargar(motor: Engine, cifrador, clave: str) -> None:
     bib.prestar(leo, ejemplares["PR-0001"], date(2026, 3, 9))
 
     cuentas = ServicioCuentas(uow, cifrador)
-    cuentas.crear_bibliotecario(EMAIL_PERSONAL, clave)
+    cuentas.crear_personal(EMAIL_PERSONAL, clave, Rol.ADMINISTRADOR, "Marta Gil")
     cuentas.crear_cuenta_socio(ana, clave, "ana@ejemplo.es")
     uow.cerrar()

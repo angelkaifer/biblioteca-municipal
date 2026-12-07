@@ -6,7 +6,8 @@
  * datos (anonimizar) también se pide en el mostrador: es irreversible y hay que identificarse.
  */
 
-import { api, sesion } from "../../comun/api.js";
+import { api } from "../../comun/api.js";
+import { cambiarContrasena } from "../../comun/contrasena.js";
 import { TIPOS_SOCIO, euros, fecha, h, poner } from "../../comun/formato.js";
 import { bloqueInformacion, descargarDatos } from "../../comun/privacidad.js";
 import { avisar, boton, campo, dialogoFormulario } from "../../comun/ui.js";
@@ -22,23 +23,6 @@ function cambiarContacto(socio) {
       campo("Teléfono (9 cifras)", "telefono", { value: c.telefono || "", inputmode: "tel", autocomplete: "tel", maxlength: 20 }),
       h("p.suave", null, "Es donde te avisamos. Para entrar en el portal sigues usando tu email de acceso.")),
     (datos) => api.patch(`/socios/${socio.id}/contacto`, { email: datos.email, telefono: datos.telefono || null }));
-}
-
-function cambiarContrasena() {
-  return dialogoFormulario("Cambiar contraseña",
-    h("div.pila", null,
-      campo("Contraseña actual", "actual", { type: "password", required: true, autocomplete: "current-password" }),
-      campo("Contraseña nueva (mínimo 10 caracteres)", "nueva",
-        { type: "password", required: true, minlength: 10, maxlength: 128, autocomplete: "new-password" }),
-      campo("Repite la nueva", "repetida",
-        { type: "password", required: true, minlength: 10, maxlength: 128, autocomplete: "new-password" }),
-      h("p.suave", null, "Se cerrará la sesión en tus otros dispositivos.")),
-    async (datos) => {
-      if (datos.nueva !== datos.repetida) throw new Error("Las dos contraseñas nuevas no coinciden.");
-      // La API cierra todas las sesiones y devuelve una nueva para seguir aquí.
-      const token = await api.post("/auth/contrasena", { actual: datos.actual, nueva: datos.nueva });
-      sesion.guardar(token.access_token);
-    }, { textoBoton: "Cambiar" });
 }
 
 export async function mostrarCuenta(contenedor, ctx) {

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Query, status
 
 from ...aplicacion.paginacion import LIMITE_MAXIMO, LIMITE_POR_DEFECTO
 from ...aplicacion.servicio import Biblioteca
-from ...dominio.cuentas import Cuenta, Rol
+from ...dominio.cuentas import Cuenta
 from ...dominio.reservas import AvisoReserva
 from ...dominio.socios import Socio
 from ..dependencias import Bib, Bibliotecario, CuentaActual, exigir_propio
@@ -73,7 +73,7 @@ def renovar(codigo: str, biblioteca: Bib, cuenta: CuentaActual) -> PrestamoSalid
     abierto = biblioteca.prestamo_activo(ejemplar)
     if abierto is not None:
         exigir_propio(cuenta, abierto.socio)
-    elif cuenta.rol is not Rol.BIBLIOTECARIO:
+    elif not cuenta.es_personal:
         raise prohibido("Solo puedes renovar tus propios préstamos")  # Sin dar pistas de la copia.
     return PrestamoSalida.desde(biblioteca.renovar(ejemplar))
 
@@ -93,7 +93,7 @@ def _socio_de_la_peticion(biblioteca: Bib, cuenta: Cuenta, id_socio: int | None)
         ValueError: Si el personal no indica socio.
         ErrorApi: 403 si un socio intenta actuar por otro.
     """
-    if cuenta.rol is Rol.SOCIO:
+    if not cuenta.es_personal:
         socio = cuenta.socio
         if id_socio is not None and id_socio != socio.id:
             exigir_propio(cuenta, biblioteca.obtener_socio(id_socio))

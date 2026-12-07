@@ -7,8 +7,9 @@
  */
 
 import { api, alCaducarLaSesion, entrar, sesion } from "../comun/api.js";
+import { cambiarContrasena } from "../comun/contrasena.js";
 import { fecha, h, poner } from "../comun/formato.js";
-import { cajaError } from "../comun/ui.js";
+import { avisar, cajaError } from "../comun/ui.js";
 import * as mostrador from "./pantallas/mostrador.js";
 import * as catalogo from "./pantallas/catalogo.js";
 import * as secciones from "./pantallas/secciones.js";
@@ -20,6 +21,7 @@ import * as actividades from "./pantallas/actividades.js";
 import * as mensajes from "./pantallas/mensajes.js";
 import * as informes from "./pantallas/informes.js";
 import * as privacidad from "./pantallas/privacidad.js";
+import * as personal from "./pantallas/personal.js";
 
 const RUTAS = [
   [/^\/mostrador(?:\/(?<codigo>[^/]+))?$/, "mostrador", mostrador.mostrar],
@@ -40,7 +42,10 @@ const RUTAS = [
   [/^\/mensajes$/, "mensajes", mensajes.mostrar],
   [/^\/informes$/, "informes", informes.mostrar],
   [/^\/privacidad$/, "privacidad", privacidad.mostrar],
+  [/^\/personal$/, "personal", personal.mostrar],
 ];
+
+const ROLES_PERSONAL = ["BIBLIOTECARIO", "ADMINISTRADOR"];
 
 const $ = (id) => document.getElementById(id);
 const ctx = {
@@ -78,7 +83,11 @@ async function enrutar() {
 function mostrarAplicacion() {
   $("pantalla-entrar").hidden = true;
   $("aplicacion").hidden = false;
-  $("cuenta-email").textContent = ctx.cuenta.email;
+  $("cuenta-email").textContent = ctx.cuenta.nombre || ctx.cuenta.email;
+  // Enlaces solo para un rol (p. ej. Personal, solo administradores).
+  for (const enlace of document.querySelectorAll(".lateral [data-rol]")) {
+    enlace.hidden = enlace.dataset.rol !== ctx.cuenta.rol;
+  }
   $("fecha-hoy").textContent = `Hoy: ${fecha(ctx.biblioteca.hoy)}`;
   enrutar();
 }
@@ -101,12 +110,30 @@ class NoEsPersonal extends Error {}
 
 async function entrarComoPersonal(email, contrasena) {
   const cuenta = await entrar(email, contrasena);
-  if (cuenta.rol !== "BIBLIOTECARIO") {
+  if (!ROLES_PERSONAL.includes(cuenta.rol)) {
     sesion.borrar();
     throw new NoEsPersonal("Esta zona es del personal de la biblioteca.");
   }
-  ctx.cuenta = cuenta;
-  return cuenta;
+  ctx.cuenta = await exigirContrasenaPropia(cuenta);
+  return ctx.cuenta;
+}
+
+/**
+ * Con una contraseña provisional (la dio un administrador) hay que cambiarla antes de seguir.
+ * Si se cancela, se cierra la sesión.
+ */
+async function exigirContrasenaPropia(cuenta) {
+  if (!cuenta.debe_cambiar_contrasena) return cuenta;
+  const cambiada = await cambiarContrasena({
+    titulo: "Pon tu propia contraseña",
+    etiquetaActual: "Contraseña provisional",
+    explicacion: "Has entrado con una contraseña provisional. Elige una que solo sepas tú para seguir.",
+  });
+  if (!cambiada) {
+    sesion.borrar();
+    throw new Error("Hay que cambiar la contraseña provisional para entrar.");
+  }
+  return api.get("/auth/yo");
 }
 
 /** Diálogo de sesión caducada: vuelve a entrar sin perder la pantalla. */
@@ -174,17 +201,21 @@ async function iniciar() {
       boton.disabled = false;
     }
   });
+  $("cambiar-contrasena").addEventListener("click", async () => {
+    if (await cambiarContrasena()) avisar("Contraseña cambiada");
+  });
   $("salir").addEventListener("click", () => {
     sesion.borrar();
     ctx.cuenta = null;
+    history.replaceState(null, "", "#/mostrador"); // Quien entre después empieza en el mostrador.
     mostrarEntrada();
   });
 
   if (sesion.token) {
     try {
       const cuenta = await api.get("/auth/yo");
-      if (cuenta.rol === "BIBLIOTECARIO") {
-        ctx.cuenta = cuenta;
+      if (ROLES_PERSONAL.includes(cuenta.rol)) {
+        ctx.cuenta = await exigirContrasenaPropia(cuenta);
         mostrarAplicacion();
         return;
       }
