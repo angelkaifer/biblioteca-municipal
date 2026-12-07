@@ -46,7 +46,8 @@ def preparar_base_de_datos(url: str) -> None:
     """
     config = Config(str(RAIZ / "alembic.ini"))
     config.set_main_option("script_location", str(RAIZ / "migraciones"))
-    config.set_main_option("sqlalchemy.url", url)
+    # configparser trata "%" como interpolación: una contraseña con caracteres codificados (%40...) rompería.
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     config.attributes["configurar_logs"] = False
     command.upgrade(config, "head")
 

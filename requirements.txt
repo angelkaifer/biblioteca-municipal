@@ -16,3 +16,5 @@ pyjwt>=2.9,<3
 pwdlib[argon2]>=0.2,<1
 # Avisos en el móvil (Web Push con claves VAPID). Los emails usan smtplib, de la biblioteca estándar.
 pywebpush>=2.0,<3
+# Importador de catálogo: lectura de MARCXML de terceros sin riesgos de XML (entidades externas, bombas).
+defusedxml>=0.7.1,<1

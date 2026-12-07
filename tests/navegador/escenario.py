@@ -14,9 +14,24 @@ from sqlalchemy import Engine
 import fabricas as f
 from biblioteca import Biblioteca, Contribucion, FormatoAudiovisual, RolAutoria, Seccion
 from biblioteca.aplicacion.cuentas import ServicioCuentas
+from biblioteca.aplicacion.importacion import FichaImportada
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql
 
 EMAIL_PERSONAL = "marta@biblioteca.es"
+ISBN_EN_FUENTE = "9788423345670"  # El único libro que tiene la fuente en línea de las pruebas.
+
+
+class ConsultaFija:
+    """Fuente en línea de las pruebas de interfaz: conoce un solo libro (y no trae el idioma, como Open Library)."""
+
+    nombre = "Fuente de prueba"
+
+    def buscar(self, isbn: str) -> FichaImportada | None:
+        if isbn != ISBN_EN_FUENTE:
+            return None
+        return FichaImportada(origen="prueba:1", titulo="El camino", anio=1950, isbn=isbn, paginas=240,
+                              editorial="Destino", contribuciones=(("Delibes, Miguel", RolAutoria.AUTOR),),
+                              materias=("Novela", "Infancia"))
 
 
 def cargar(motor: Engine, cifrador, clave: str) -> None:
