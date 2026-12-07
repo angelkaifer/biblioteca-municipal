@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Query, status
 
 from ...aplicacion.paginacion import LIMITE_MAXIMO, LIMITE_POR_DEFECTO
-from ...aplicacion.servicio import Biblioteca
+from ...aplicacion.servicio import Biblioteca, fecha_sin_conexion
 from ...dominio.cuentas import Cuenta
 from ...dominio.reservas import AvisoReserva
 from ...dominio.socios import Socio
@@ -49,9 +49,11 @@ def prestar(datos: PrestamoCrear, biblioteca: Bib, _: Bibliotecario) -> Prestamo
     """Prestar una copia a un socio en el mostrador. La fecha es la de hoy en Madrid.
 
     Si la copia estaba apartada para ese socio por su turno en la lista de espera, es la recogida.
+    Un préstamo hecho sin conexión con el servidor llega después con su día real (``fecha``).
     """
+    fecha = fecha_sin_conexion(datos.fecha)
     socio = biblioteca.obtener_socio(datos.socio_id)
-    return PrestamoSalida.desde(biblioteca.prestar(socio, biblioteca.obtener_ejemplar(datos.codigo_barras)))
+    return PrestamoSalida.desde(biblioteca.prestar(socio, biblioteca.obtener_ejemplar(datos.codigo_barras), fecha))
 
 
 @prestamos.get("", response_model=PaginaSalida[PrestamoSalida], responses=errores(401, 403, 422))
@@ -81,9 +83,14 @@ def renovar(codigo: str, biblioteca: Bib, cuenta: CuentaActual) -> PrestamoSalid
 @prestamos.post("/{codigo}/devolver", response_model=PrestamoSalida, responses=errores(401, 403, 404, 409, 422))
 def devolver(codigo: str, biblioteca: Bib, _: Bibliotecario,
              datos: Annotated[DevolucionCrear | None, Body()] = None) -> PrestamoSalida:
-    """Registrar la devolución. Si vuelve peor, indicar su estado (dañada = se cobra su reposición)."""
+    """Registrar la devolución. Si vuelve peor, indicar su estado (dañada = se cobra su reposición).
+
+    Una devolución hecha sin conexión con el servidor llega después con su día real (``fecha``):
+    el retraso y la multa se cuentan hasta ese día.
+    """
     estado = None if datos is None else datos.a_dominio()
-    return PrestamoSalida.desde(biblioteca.devolver(biblioteca.obtener_ejemplar(codigo), estado=estado))
+    fecha = None if datos is None else fecha_sin_conexion(datos.fecha)
+    return PrestamoSalida.desde(biblioteca.devolver(biblioteca.obtener_ejemplar(codigo), fecha, estado))
 
 
 def _socio_de_la_peticion(biblioteca: Bib, cuenta: Cuenta, id_socio: int | None) -> Socio:

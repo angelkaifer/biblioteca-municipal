@@ -323,6 +323,17 @@ class RepositorioPrestamos(Protocol):
         """
         ...
 
+    def ultima_devolucion(self, codigo: str) -> date | None:
+        """Día en que la copia se devolvió por última vez.
+
+        Args:
+            codigo: Código de barras de la copia.
+
+        Returns:
+            La fecha de devolución más reciente, o None si nunca se ha devuelto.
+        """
+        ...
+
     def activos(self) -> tuple[Prestamo, ...]:
         """Devuelve los préstamos abiertos.
 

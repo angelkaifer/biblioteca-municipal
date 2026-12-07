@@ -38,6 +38,38 @@ from .temporadas import revisar_ruta
 
 T = TypeVar("T")
 
+DIAS_SIN_CONEXION = 7  # Una operación hecha sin conexión se puede registrar hasta una semana después.
+
+
+def fecha_sin_conexion(fecha: date | None, dia: date | None = None) -> date | None:
+    """Comprueba el día real de una operación que el mostrador hizo sin conexión con el servidor.
+
+    El mostrador guarda los préstamos y devoluciones en el navegador mientras no llega al
+    servidor y los envía al volver con su día real: así el plazo y la multa se cuentan desde
+    ese día y no desde el de la sincronización.
+
+    Args:
+        fecha: Día real de la operación, o None si se hace ahora.
+        dia: Día de hoy. Por defecto, hoy en Madrid.
+
+    Returns:
+        La fecha validada, o None.
+
+    Raises:
+        TypeError: Si no es una fecha.
+        ValueError: Si es futura o tiene más de ``DIAS_SIN_CONEXION`` días.
+    """
+    if fecha is None:
+        return None
+    fecha = validar_fecha(fecha, "La fecha de la operación")
+    dia = fecha_o_hoy(dia)
+    if fecha > dia:
+        raise ValueError("La fecha de la operación no puede ser futura")
+    if (dia - fecha).days > DIAS_SIN_CONEXION:
+        raise ValueError(f"Solo se pueden registrar operaciones de los últimos {DIAS_SIN_CONEXION} días: "
+                         "regístrala a mano con el día de hoy")
+    return fecha
+
 
 @dataclass(frozen=True, slots=True)
 class ReservaDeSocio:
@@ -995,8 +1027,8 @@ class Biblioteca:
         Raises:
             TypeError: Si algún argumento no es del tipo esperado.
             ValueError: Si el socio o la copia no son de esta biblioteca, la copia no es
-                prestable, ya está prestada, está apartada para otro socio o se le pasó
-                el plazo, o el socio no puede llevársela (baja, suspensión, carnet, multas,
+                prestable, ya está prestada, se devolvió después de ``fecha``, está
+                apartada para otro socio o se le pasó el plazo, o el socio no puede llevársela (baja, suspensión, carnet, multas,
                 límite, ya tiene esa obra o edad).
         """
         fecha = fecha_o_hoy(fecha)
@@ -1005,6 +1037,9 @@ class Biblioteca:
         self._exigir(ejemplar.motivo_no_prestable())
         if self._uow.prestamos.activo_de(ejemplar.codigo_barras) is not None:
             raise ReglaIncumplida(f"{ejemplar} ya está prestado: usa reservar()")
+        devuelta = self._uow.prestamos.ultima_devolucion(ejemplar.codigo_barras)
+        if devuelta is not None and fecha < devuelta:
+            raise ReglaIncumplida(f"{ejemplar} se devolvió el {devuelta:%d/%m/%Y}: no se puede prestar con un día anterior")
         aviso = self._uow.avisos.de_ejemplar(ejemplar.codigo_barras)
         if aviso is not None and aviso.socio is not socio:
             raise ReglaIncumplida(

@@ -486,6 +486,11 @@ class RepositorioPrestamosSql(_RepositorioSql):
         abiertos = self._abiertos(t.prestamos.c.codigo_barras == codigo)
         return abiertos[0] if abiertos else None
 
+    def ultima_devolucion(self, codigo: str) -> date | None:
+        """Ver RepositorioPrestamos.ultima_devolucion."""
+        c = t.prestamos.c
+        return self._ejecutar(select(func.max(c.fecha_devolucion)).where(c.codigo_barras == codigo)).scalar()
+
     def activos(self) -> tuple[Prestamo, ...]:
         """Ver RepositorioPrestamos.activos."""
         return self._abiertos()

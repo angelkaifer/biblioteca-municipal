@@ -287,6 +287,11 @@ class RepositorioPrestamosEnMemoria(_RepositorioEnMemoria):
         prestamo = self._abiertos.get(codigo)
         return prestamo if prestamo is not None and prestamo.activo else None
 
+    def ultima_devolucion(self, codigo: str) -> date | None:
+        """Ver RepositorioPrestamos.ultima_devolucion."""
+        return max((p.fecha_devolucion for p in self._todos
+                    if p.ejemplar.codigo_barras == codigo and p.fecha_devolucion is not None), default=None)
+
     def activos(self) -> tuple[Prestamo, ...]:
         """Ver RepositorioPrestamos.activos."""
         return tuple(p for p in self._abiertos.values() if p.activo)

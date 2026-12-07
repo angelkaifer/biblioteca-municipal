@@ -27,7 +27,12 @@ export class ErrorApi extends Error {
   }
 }
 
-/** Sesión del navegador: solo el token, mientras la pestaña está abierta. */
+const CLAVE_CUENTA = "biblioteca.cuenta";
+
+/**
+ * Sesión del navegador, mientras la pestaña está abierta: el token y la última cuenta
+ * leída (para seguir en el mostrador si se recarga sin conexión con el servidor).
+ */
 export const sesion = {
   get token() {
     return sessionStorage.getItem(CLAVE_TOKEN);
@@ -35,8 +40,20 @@ export const sesion = {
   guardar(token) {
     sessionStorage.setItem(CLAVE_TOKEN, token);
   },
+  /** @returns {object|null} La cuenta guardada con `recordarCuenta`. */
+  get cuenta() {
+    try {
+      return JSON.parse(sessionStorage.getItem(CLAVE_CUENTA) || "null");
+    } catch {
+      return null;
+    }
+  },
+  recordarCuenta(cuenta) {
+    sessionStorage.setItem(CLAVE_CUENTA, JSON.stringify(cuenta));
+  },
   borrar() {
     sessionStorage.removeItem(CLAVE_TOKEN);
+    sessionStorage.removeItem(CLAVE_CUENTA);
   },
 };
 

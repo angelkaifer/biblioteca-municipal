@@ -191,3 +191,39 @@ def test_error_inesperado_no_filtra_detalles(api):
 
 def test_ruta_inexistente_tambien_es_problem_details(api):
     problema(api.cliente.get(f"{URL}/nada"), 404, "NO_ENCONTRADO")
+
+
+def test_prestamo_hecho_sin_conexion_cuenta_desde_su_dia(api):
+    datos = {"socio_id": api.id_ana, "codigo_barras": "QJ-0001", "fecha": "2026-03-05"}
+    cuerpo = api.cliente.post(f"{URL}/prestamos", json=datos, headers=api.marta).json()
+    # Salió el 05/03 (hoy es 10/03): 05/03 + 21 días = 26/03.
+    assert cuerpo["fecha_salida"] == "2026-03-05" and cuerpo["fecha_limite"] == "2026-03-26"
+
+
+def test_devolucion_sin_conexion_multa_hasta_su_dia(api, monkeypatch):
+    prestar(api, api.id_ana, "QJ-0001")  # Vence el 31/03.
+    fijar_hoy(monkeypatch, HOY + timedelta(days=29))  # 08/04: hoy serían 8 días × 0,50 = 4,00 €.
+    devuelto = api.cliente.post(f"{URL}/prestamos/QJ-0001/devolver", json={"fecha": "2026-04-03"}, headers=api.marta)
+    # Se devolvió el 03/04 sin conexión: 3 días de retraso × 0,50 € = 1,50 €.
+    assert devuelto.json()["fecha_devolucion"] == "2026-04-03" and devuelto.json()["cargo"] == "1.50"
+
+
+def test_fecha_sin_conexion_ni_futura_ni_de_hace_mas_de_una_semana(api):
+    def con_fecha(dia: str):
+        datos = {"socio_id": api.id_ana, "codigo_barras": "QJ-0001", "fecha": dia}
+        return api.cliente.post(f"{URL}/prestamos", json=datos, headers=api.marta)
+
+    assert "futura" in problema(con_fecha("2026-03-11"), 422, "DATO_INVALIDO")["detail"]
+    assert "7 días" in problema(con_fecha("2026-03-02"), 422, "DATO_INVALIDO")["detail"]  # 8 días.
+    assert con_fecha("2026-03-03").status_code == 201  # Justo 7 días: se admite.
+
+
+def test_no_se_presta_con_un_dia_anterior_a_su_ultima_devolucion(api):
+    api.cliente.post(f"{URL}/prestamos", json={"socio_id": api.id_ana, "codigo_barras": "QJ-0001", "fecha": "2026-03-06"},
+                     headers=api.marta)
+    api.cliente.post(f"{URL}/prestamos/QJ-0001/devolver", json={"fecha": "2026-03-08"}, headers=api.marta)
+    datos = {"socio_id": api.id_luis, "codigo_barras": "QJ-0001", "fecha": "2026-03-07"}
+    detalle = problema(api.cliente.post(f"{URL}/prestamos", json=datos, headers=api.marta), 409, "REGLA_INCUMPLIDA")["detail"]
+    assert "se devolvió el 08/03/2026" in detalle
+    datos["fecha"] = "2026-03-08"  # El mismo día de la devolución sí.
+    assert api.cliente.post(f"{URL}/prestamos", json=datos, headers=api.marta).status_code == 201
