@@ -8,9 +8,13 @@ alembic>=1.13,<2
 psycopg[binary]>=3.2,<4
 # API HTTP: FastAPI + servidor uvicorn; configuración por entorno con pydantic-settings.
 fastapi>=0.115,<1
-uvicorn[standard]>=0.30
+uvicorn[standard]>=0.55.0
 pydantic-settings>=2.4,<3
-python-multipart>=0.0.9  # Formulario de login OAuth2 (/auth/token).
+python-multipart>=0.0.34  # Formulario de login OAuth2 (/auth/token).
 # Seguridad: tokens JWT y hash de contraseñas con argon2 (recomendados por la documentación de FastAPI).
 pyjwt>=2.9,<3
 pwdlib[argon2]>=0.2,<1
+# Avisos en el móvil (Web Push con claves VAPID). Los emails usan smtplib, de la biblioteca estándar.
+pywebpush>=2.0,<3
+# Importador de catálogo: lectura de MARCXML de terceros sin riesgos de XML (entidades externas, bombas).
+defusedxml>=0.7.1,<1

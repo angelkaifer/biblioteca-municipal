@@ -1,7 +1,8 @@
 /**
  * Quiosco de la entrada: buscar una obra y ver si hay copia libre y en qué estantería.
  *
- * - Sin sesión y sin datos de nadie: la API pública nunca dice quién tiene una copia.
+ * - Sin sesión y sin datos de nadie: la API pública nunca dice quién tiene una copia ni quién va a una actividad.
+ * - En el inicio, además, las próximas actividades (para apuntarse, en el mostrador o en Mi biblioteca).
  * - Rutas: "#/" inicio, "#/buscar?texto=…&campo=…&tipo=…&disponibles=1" resultados, "#/obra/{id}" ficha.
  *   ``campo`` solo lo ponen los atajos (tema, autor); lo que se escribe busca en título, autor y tema a la vez.
  * - A los 50 segundos sin tocar la pantalla pregunta "¿Sigues ahí?"; a los 60 vuelve al inicio
@@ -9,11 +10,14 @@
  */
 
 import { api } from "../comun/api.js";
-import { SITUACIONES, TIPOS_OBRA, autoria, chapa, h, lugarSeccion, poner } from "../comun/formato.js";
+import { datosActividad } from "../comun/actividades.js";
+import { sitio, sitiosDe } from "../comun/catalogo.js";
+import { SITUACIONES, TIPOS_OBRA, autoria, chapa, h, poner } from "../comun/formato.js";
 
 const AVISO_MS = 50_000;
 const CUENTA_ATRAS_S = 10;
 const NOVEDADES = 8;
+const ACTIVIDADES = 4;
 const RELACIONADAS = 6;
 const TIPOS = [["", "Todo"], ["libro", "Libros"], ["revista", "Revistas"], ["audiovisual", "Películas"]];
 const CAMPOS = { autor: "Autor", materia: "Tema" };
@@ -107,14 +111,23 @@ async function inicio() {
   const { formulario, entrada } = buscador();
   const zonaMaterias = h("div.materias");
   const zonaNovedades = h("section.novedades");
+  const zonaActividades = h("section.novedades");
   poner(contenido, h("h1.pregunta", null, "¿Qué buscas?"), formulario,
-    h("h2.suave", null, "O explora por tema"), zonaMaterias, zonaNovedades);
+    h("h2.suave", null, "O explora por tema"), zonaMaterias, zonaActividades, zonaNovedades);
   entrada.focus();
   try {
-    const [lista, novedades] = await Promise.all([
+    const [lista, novedades, actividades] = await Promise.all([
       materias ?? api.get("/materias"),
       api.get("/obras", { orden: "recientes", limite: NOVEDADES }),
+      api.get("/actividades", { limite: ACTIVIDADES + 4 }),
     ]);
+    const proximas = actividades.elementos.filter((a) => !a.terminada && a.estado !== "CANCELADA").slice(0, ACTIVIDADES);
+    poner(zonaActividades, proximas.length ? [
+      h("h2", null, "Próximas actividades"),
+      h("div.resultados", null, proximas.map((a) => h("article.tarjeta.actividad", null,
+        h("strong.titulo", null, a.titulo), ...datosActividad(a)))),
+      h("p.suave", null, "Son gratis. Apúntate en el mostrador o en Mi biblioteca."),
+    ] : null);
     materias = lista;
     poner(zonaMaterias, materias.slice(0, 16).map((m) => h("button", {
       type: "button", onclick: () => irABuscar({ texto: m.materia, campo: "materia" }),
@@ -161,20 +174,6 @@ async function resultados(params) {
 }
 
 // ---------------------------------------------------------------- ficha
-
-/** Un sitio por ubicación distinta, mirando primero las copias que se pueden coger ahora. */
-function sitiosDe(copias) {
-  const libres = copias.filter((c) => c.situacion === "DISPONIBLE" || c.situacion === "SOLO_SALA");
-  const sitios = new Map();
-  for (const c of libres.length ? libres : copias) sitios.set(c.ubicacion, c);
-  return [...sitios.values()];
-}
-
-/** Bloque "Búscalo en": sección con su planta y lugar, y el tejuelo en grande. */
-const sitio = (copia) => h("div.sitio", null,
-  h("strong.seccion", null, copia.seccion.nombre),
-  h("span", null, lugarSeccion(copia.seccion)),
-  h("span.signatura", { "aria-label": `Tejuelo ${copia.ubicacion}` }, copia.ubicacion));
 
 async function ficha(id) {
   poner(contenido, h("div.vacio", null, "Cargando…"));

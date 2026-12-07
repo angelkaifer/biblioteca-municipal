@@ -16,19 +16,31 @@ Convenciones comunes:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
 from enum import Enum
 from types import TracebackType
 from typing import Protocol, runtime_checkable
 
-from ..dominio.cuentas import Cuenta
+from ..dominio.actividades import Actividad, Inscripcion, Valoracion
+from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
+from ..dominio.fidelidad import AjustesFidelidad, MovimientoPuntos
 from ..dominio.identificadores import Documento
+from ..dominio.notificaciones import (
+    AjustesAvisos,
+    EstadoAviso,
+    Notificacion,
+    PlantillaAviso,
+    SuscripcionPush,
+    TipoAviso,
+)
 from ..dominio.obras import Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
-from ..dominio.reservas import AvisoReserva
+from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
 from ..dominio.socios import Socio
+from ..dominio.temporadas import Sello, Temporada
 
 
 class CampoBusqueda(Enum):
@@ -38,9 +50,6 @@ class CampoBusqueda(Enum):
     AUTOR = "autor"
     MATERIA = "materia"
     TODO = "título, autor o materia"
-
-
-TIPOS_OBRA = ("libro", "revista", "audiovisual")
 
 
 @dataclass(frozen=True)
@@ -342,6 +351,17 @@ class RepositorioPrestamos(Protocol):
         """
         ...
 
+    def devueltos_desde(self, fecha: date) -> tuple[Prestamo, ...]:
+        """Préstamos devueltos desde un día (incluido).
+
+        Args:
+            fecha: Primer día.
+
+        Returns:
+            Los préstamos cerrados ese día o después, por fecha de devolución.
+        """
+        ...
+
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Prestamo, ...]:
         """Devuelve los préstamos, o una página de ellos.
 
@@ -422,7 +442,15 @@ class RepositorioEsperas(Protocol):
 
 
 class RepositorioAvisos(Protocol):
-    """Copias apartadas para un socio, pendientes de su decisión. Una por copia como mucho."""
+    """Copias apartadas al llegar el turno de la lista de espera (una por copia como mucho) y sus plazos."""
+
+    def ajustes(self) -> AjustesReservas:
+        """Los plazos guardados, o los de fábrica si nunca se guardaron (se guardan al confirmar).
+
+        Returns:
+            Los plazos de la lista de espera.
+        """
+        ...
 
     def agregar(self, aviso: AvisoReserva) -> None:
         """Aparta una copia con un aviso.
@@ -502,6 +530,263 @@ class RepositorioPagos(Protocol):
         ...
 
 
+class RepositorioFidelidad(Protocol):
+    """Reglas del plan de fidelidad y apuntes de puntos de uso (solo se añaden)."""
+
+    def ajustes(self) -> AjustesFidelidad:
+        """Las reglas guardadas, o las de fábrica si nunca se guardaron (se guardan al confirmar).
+
+        Returns:
+            Puntos, topes y niveles del plan.
+        """
+        ...
+
+    def agregar(self, movimiento: MovimientoPuntos) -> None:
+        """Guarda un apunte de puntos.
+
+        Args:
+            movimiento: Apunte nuevo.
+        """
+        ...
+
+    def de_socio(self, id_socio: int, desde: date | None = None) -> tuple[MovimientoPuntos, ...]:
+        """Lista los apuntes de un socio.
+
+        Args:
+            id_socio: Id del socio.
+            desde: Solo los de ese día en adelante. None = todos.
+
+        Returns:
+            Sus apuntes, del más antiguo al más reciente.
+        """
+        ...
+
+
+class RepositorioTemporadas(Protocol):
+    """Temporadas (con sus rutas, retos y premios) y los sellos ganados."""
+
+    def agregar(self, temporada: Temporada) -> None:
+        """Guarda una temporada nueva y le asigna id.
+
+        Args:
+            temporada: Temporada sin id.
+        """
+        ...
+
+    def obtener(self, id_temporada: int) -> Temporada | None:
+        """Busca una temporada.
+
+        Args:
+            id_temporada: Id.
+
+        Returns:
+            La temporada, o None.
+        """
+        ...
+
+    def todas(self) -> tuple[Temporada, ...]:
+        """Todas las temporadas, de la más reciente a la más antigua.
+
+        Returns:
+            Las temporadas.
+        """
+        ...
+
+    def en_curso(self, fecha: date) -> Temporada | None:
+        """Temporada de ese día, o None.
+
+        Args:
+            fecha: Día.
+
+        Returns:
+            La temporada, o None.
+        """
+        ...
+
+    def agregar_sello(self, sello: Sello) -> None:
+        """Guarda un sello ganado.
+
+        Args:
+            sello: Sello.
+        """
+        ...
+
+    def sellos_de(self, id_socio: int) -> tuple[Sello, ...]:
+        """Sellos de temporada de un socio, del más antiguo al más reciente.
+
+        Args:
+            id_socio: Id del socio.
+
+        Returns:
+            Sus sellos.
+        """
+        ...
+
+
+class RepositorioActividades(Protocol):
+    """Actividades, sus inscripciones y sus valoraciones."""
+
+    def agregar(self, actividad: Actividad) -> None:
+        """Guarda una actividad nueva y le asigna id.
+
+        Args:
+            actividad: Actividad sin id.
+        """
+        ...
+
+    def obtener(self, id_actividad: int) -> Actividad | None:
+        """Busca una actividad.
+
+        Args:
+            id_actividad: Id.
+
+        Returns:
+            La actividad, o None si no existe.
+        """
+        ...
+
+    def entre(self, desde: datetime | None = None, hasta: datetime | None = None, *, al_reves: bool = False,
+              saltar: int = 0, limite: int | None = None) -> tuple[Actividad, ...]:
+        """Actividades que empiezan en un intervalo, ordenadas por comienzo.
+
+        Args:
+            desde: Comienzo mínimo (incluido). None = sin mínimo.
+            hasta: Comienzo máximo (excluido). None = sin máximo.
+            al_reves: True para la más reciente primero.
+            saltar: Cuántas saltar (paginación).
+            limite: Cuántas como mucho. None = todas.
+
+        Returns:
+            Las actividades.
+        """
+        ...
+
+    def contar_entre(self, desde: datetime | None = None, hasta: datetime | None = None) -> int:
+        """Cuántas actividades empiezan en el intervalo (ver ``entre``).
+
+        Args:
+            desde: Comienzo mínimo (incluido).
+            hasta: Comienzo máximo (excluido).
+
+        Returns:
+            El número.
+        """
+        ...
+
+    def canceladas_desde(self, instante: datetime) -> tuple[Actividad, ...]:
+        """Actividades canceladas en ese instante o después.
+
+        Args:
+            instante: Desde cuándo.
+
+        Returns:
+            Las actividades.
+        """
+        ...
+
+    def categorias(self) -> tuple[str, ...]:
+        """Categorías usadas, por orden alfabético (para proponerlas al crear otra).
+
+        Returns:
+            Las categorías.
+        """
+        ...
+
+    def agregar_inscripcion(self, inscripcion: Inscripcion) -> None:
+        """Guarda una inscripción nueva y le asigna id.
+
+        Args:
+            inscripcion: Inscripción sin id.
+        """
+        ...
+
+    def inscripcion(self, id_inscripcion: int) -> Inscripcion | None:
+        """Busca una inscripción por id.
+
+        Args:
+            id_inscripcion: Id.
+
+        Returns:
+            La inscripción, o None.
+        """
+        ...
+
+    def inscripcion_de(self, id_actividad: int, id_socio: int) -> Inscripcion | None:
+        """La inscripción de un socio en una actividad (una como mucho, de cualquier estado).
+
+        Args:
+            id_actividad: Id de la actividad.
+            id_socio: Id del socio.
+
+        Returns:
+            La inscripción, o None si nunca se apuntó.
+        """
+        ...
+
+    def inscripciones(self, id_actividad: int) -> tuple[Inscripcion, ...]:
+        """Inscripciones de una actividad, por orden de llegada (creada, id).
+
+        Args:
+            id_actividad: Id de la actividad.
+
+        Returns:
+            Todas, de cualquier estado.
+        """
+        ...
+
+    def inscripciones_de_socio(self, id_socio: int) -> tuple[Inscripcion, ...]:
+        """Inscripciones de un socio, por comienzo de la actividad.
+
+        Args:
+            id_socio: Id del socio.
+
+        Returns:
+            Todas, de cualquier estado.
+        """
+        ...
+
+    def con_plaza_desde(self, instante: datetime) -> tuple[Inscripcion, ...]:
+        """Inscripciones que tienen plaza desde ese instante o después (para avisar).
+
+        Args:
+            instante: Desde cuándo.
+
+        Returns:
+            Las inscripciones, por momento de la plaza.
+        """
+        ...
+
+    def agregar_valoracion(self, valoracion: Valoracion) -> None:
+        """Guarda una valoración.
+
+        Args:
+            valoracion: Valoración nueva (una por inscripción).
+        """
+        ...
+
+    def valoracion_de(self, id_inscripcion: int) -> Valoracion | None:
+        """La valoración de una inscripción.
+
+        Args:
+            id_inscripcion: Id de la inscripción.
+
+        Returns:
+            La valoración, o None si no valoró.
+        """
+        ...
+
+    def valoraciones(self, id_actividad: int | None = None) -> tuple[Valoracion, ...]:
+        """Valoraciones de una actividad, o de todas.
+
+        Args:
+            id_actividad: Id de la actividad; None = todas.
+
+        Returns:
+            Las valoraciones, de la más antigua a la más reciente.
+        """
+        ...
+
+
 class RepositorioCuentas(Protocol):
     """Cuentas de acceso (bibliotecarios y socios)."""
 
@@ -550,6 +835,216 @@ class RepositorioCuentas(Protocol):
         ...
 
 
+class RepositorioCodigosAcceso(Protocol):
+    """Códigos de acceso de un solo uso que el mostrador entrega a los socios."""
+
+    def agregar(self, codigo: CodigoAcceso) -> None:
+        """Guarda un código nuevo y le asigna su id.
+
+        Args:
+            codigo: Código sin id.
+
+        Raises:
+            ValueError: Si el código ya tiene id.
+        """
+        ...
+
+    def abiertos_de(self, id_socio: int) -> tuple[CodigoAcceso, ...]:
+        """Códigos de un socio que no se han usado ni anulado (pueden estar caducados).
+
+        Args:
+            id_socio: Id del socio.
+
+        Returns:
+            Sus códigos abiertos, el más reciente primero.
+        """
+        ...
+
+
+class RepositorioNotificaciones(Protocol):
+    """Registro de avisos al socio (bandeja de salida): lo que hay que enviar y lo enviado."""
+
+    def agregar(self, notificacion: Notificacion) -> None:
+        """Apunta una notificación nueva y le asigna su id.
+
+        Args:
+            notificacion: Notificación sin id.
+
+        Raises:
+            ValueError: Si ya tiene id o su clave ya está apuntada (ver ``existe``).
+        """
+        ...
+
+    def existe(self, clave: str) -> bool:
+        """Indica si un aviso ya está apuntado.
+
+        Args:
+            clave: Clave única del aviso en su canal.
+
+        Returns:
+            True si ya hay una notificación con esa clave.
+        """
+        ...
+
+    def obtener(self, id_notificacion: int) -> Notificacion | None:
+        """Busca una notificación.
+
+        Args:
+            id_notificacion: Su id.
+
+        Returns:
+            La notificación, o None si no existe.
+        """
+        ...
+
+    def pendientes(self, hasta: datetime, limite: int) -> tuple[Notificacion, ...]:
+        """Notificaciones pendientes cuyo próximo intento ya ha llegado.
+
+        Args:
+            hasta: Instante actual.
+            limite: Cuántas como mucho.
+
+        Returns:
+            Las más antiguas primero (por próximo intento).
+        """
+        ...
+
+    def listar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
+               desde: int = 0, limite: int | None = None) -> tuple[Notificacion, ...]:
+        """Lista el registro, la más reciente primero.
+
+        Args:
+            estado: Solo las de ese estado, o todas.
+            id_socio: Solo las de ese socio, o de todos.
+            desde: Cuántas saltar.
+            limite: Cuántas como mucho. None = todas.
+
+        Returns:
+            La página.
+        """
+        ...
+
+    def contar(self, estado: EstadoAviso | None = None, id_socio: int | None = None,
+               creadas_desde: datetime | None = None) -> int:
+        """Cuenta notificaciones.
+
+        Args:
+            estado: Solo las de ese estado, o todas.
+            id_socio: Solo las de ese socio, o de todos.
+            creadas_desde: Solo las apuntadas desde ese instante, o todas.
+
+        Returns:
+            El número.
+        """
+        ...
+
+    def borrar_anteriores(self, instante: datetime) -> int:
+        """Borra las ya resueltas (no pendientes) apuntadas antes de un instante.
+
+        Args:
+            instante: Límite: se borran las creadas antes.
+
+        Returns:
+            Cuántas se han borrado.
+        """
+        ...
+
+
+class RepositorioSuscripcionesPush(Protocol):
+    """Dispositivos en los que los socios activaron las notificaciones."""
+
+    def agregar(self, suscripcion: SuscripcionPush) -> None:
+        """Guarda una suscripción nueva y le asigna su id.
+
+        Args:
+            suscripcion: Suscripción sin id.
+
+        Raises:
+            ValueError: Si ya tiene id.
+        """
+        ...
+
+    def por_endpoint(self, endpoint: str) -> SuscripcionPush | None:
+        """Busca la suscripción de un endpoint.
+
+        Args:
+            endpoint: Dirección del servicio push.
+
+        Returns:
+            La suscripción, o None.
+        """
+        ...
+
+    def de_socio(self, id_socio: int) -> tuple[SuscripcionPush, ...]:
+        """Suscripciones de un socio.
+
+        Args:
+            id_socio: Id del socio.
+
+        Returns:
+            Sus suscripciones, la más antigua primero.
+        """
+        ...
+
+    def quitar(self, suscripcion: SuscripcionPush) -> None:
+        """Borra una suscripción.
+
+        Args:
+            suscripcion: Suscripción guardada.
+        """
+        ...
+
+
+class RepositorioConfigAvisos(Protocol):
+    """Ajustes y textos de los avisos de la biblioteca."""
+
+    def ajustes(self) -> AjustesAvisos:
+        """Los ajustes guardados, o los de fábrica si nunca se guardaron (se guardan al confirmar).
+
+        Returns:
+            Los ajustes.
+        """
+        ...
+
+    def plantilla(self, tipo: TipoAviso) -> PlantillaAviso:
+        """El texto de un tipo de aviso: el editado por la biblioteca o el original.
+
+        Args:
+            tipo: Tipo de aviso.
+
+        Returns:
+            La plantilla. Si es la original, cambiarla no se guarda hasta ``guardar_plantilla``.
+        """
+        ...
+
+    def personalizada(self, tipo: TipoAviso) -> bool:
+        """Indica si la biblioteca ha cambiado el texto original de un tipo.
+
+        Args:
+            tipo: Tipo de aviso.
+
+        Returns:
+            True si hay un texto guardado.
+        """
+        ...
+
+    def guardar_plantilla(self, plantilla: PlantillaAviso) -> None:
+        """Guarda un texto editado (si ya estaba guardado, sus cambios se confirman solos).
+
+        Args:
+            plantilla: Plantilla.
+        """
+        ...
+
+    def restaurar_plantilla(self, tipo: TipoAviso) -> None:
+        """Borra el texto editado: vuelve el original.
+
+        Args:
+            tipo: Tipo de aviso.
+        """
+        ...
+
+
 @runtime_checkable
 class UnidadDeTrabajo(Protocol):
     """Agrupa los repositorios y guarda los cambios de una operación todos juntos o ninguno.
@@ -566,7 +1061,14 @@ class UnidadDeTrabajo(Protocol):
     esperas: RepositorioEsperas
     avisos: RepositorioAvisos
     pagos: RepositorioPagos
+    fidelidad: RepositorioFidelidad
+    actividades: RepositorioActividades
+    temporadas: RepositorioTemporadas
     cuentas: RepositorioCuentas
+    codigos_acceso: RepositorioCodigosAcceso
+    notificaciones: RepositorioNotificaciones
+    suscripciones_push: RepositorioSuscripcionesPush
+    config_avisos: RepositorioConfigAvisos
 
     def __enter__(self) -> UnidadDeTrabajo:
         """Abre la transacción (o se une a la que ya está abierta).

@@ -13,6 +13,7 @@ qué hacer sin leer el mensaje, que es para personas.
 | Sin token o token no válido             | 401  | NO_AUTENTICADO   |
 | Sin permiso                             | 403  | PROHIBIDO        |
 | Demasiadas peticiones                   | 429  | DEMASIADAS_PETICIONES |
+| FuenteNoDisponible (BNE, Open Library)  | 503  | FUENTE_NO_DISPONIBLE |
 | IntegrityError (dos peticiones a la vez)| 409  | CONFLICTO        |
 | Cualquier otro                          | 500  | ERROR_INTERNO    |
 """
@@ -29,6 +30,8 @@ from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from ..aplicacion.avisos import ErrorEnvio
+from ..aplicacion.importacion import FuenteNoDisponible
 from ..dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
 
 registro = logging.getLogger("biblioteca.api")
@@ -119,6 +122,8 @@ def registrar_manejadores(app: FastAPI) -> None:
     """
     # Se registran de más concreto a más general; FastAPI elige por la clase del error.
     traducciones: tuple[tuple[type[Exception], int, str], ...] = (
+        (ErrorEnvio, 502, "ENVIO_FALLIDO"),
+        (FuenteNoDisponible, 503, "FUENTE_NO_DISPONIBLE"),
         (NoEncontrado, 404, "NO_ENCONTRADO"),
         (ReglaIncumplida, 409, "REGLA_INCUMPLIDA"),
         (Duplicado, 409, "DUPLICADO"),
