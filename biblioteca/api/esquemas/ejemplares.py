@@ -11,7 +11,6 @@ from ...aplicacion.servicio import SituacionEjemplar
 from ...dominio import limites
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
 from ...dominio.prestamos import Prestamo
-from ...dominio.reservas import AvisoReserva
 from ...dominio.secciones import Seccion
 from .comunes import Dinero, Esquema, nombres
 from .operacion import AvisoSalida, PrestadoSalida
@@ -95,14 +94,14 @@ class EjemplarSalida(EjemplarPublico):
 
     @classmethod
     def desde(cls, ejemplar: Ejemplar, situacion: SituacionEjemplar, prestamo: Prestamo | None = None,
-              aviso: AvisoReserva | None = None) -> EjemplarSalida:
+              aviso: AvisoSalida | None = None) -> EjemplarSalida:
         """Construye la ficha completa de una copia.
 
         Args:
             ejemplar: Copia del dominio.
             situacion: Su situación calculada por la Biblioteca.
             prestamo: Su préstamo abierto, si lo tiene.
-            aviso: Su aviso pendiente, si lo tiene.
+            aviso: Su aviso pendiente, ya convertido, si lo tiene.
 
         Returns:
             El esquema.
@@ -111,7 +110,7 @@ class EjemplarSalida(EjemplarPublico):
                    estado_fisico=ejemplar.estado_fisico.name, valor_reposicion=ejemplar.valor_reposicion,
                    fecha_alta=ejemplar.fecha_alta, de_baja=ejemplar.de_baja,
                    prestamo=None if prestamo is None else PrestadoSalida.desde(prestamo),
-                   aviso=None if aviso is None else AvisoSalida.desde(aviso))
+                   aviso=aviso)
 
 
 def _publicos(ejemplar: Ejemplar, situacion: SituacionEjemplar) -> dict[str, Any]:

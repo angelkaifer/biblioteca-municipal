@@ -18,6 +18,8 @@ from apoyo import CLAVE, HOY, ajustes, fijar_hoy
 from biblioteca.api.app import create_app
 from biblioteca.api.seguridad import CifradorArgon2
 from biblioteca.aplicacion.cuentas import ServicioCuentas
+from biblioteca.dominio.notificaciones import Canal
+from biblioteca.infraestructura.canales import CanalEnMemoria
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql
 
 
@@ -26,7 +28,8 @@ def api(monkeypatch):
     """App con catálogo, tres socios (Ana y Luis con cuenta) y una bibliotecaria.
 
     Returns:
-        Espacio de nombres con el cliente HTTP, la app, cabeceras de cada cuenta y los ids.
+        Espacio de nombres con el cliente HTTP, la app, cabeceras de cada cuenta, los ids y
+        el canal de email en memoria (``correo``).
     """
     fijar_hoy(monkeypatch, HOY)
     motor = f.motor_sql()
@@ -48,7 +51,8 @@ def api(monkeypatch):
     cuentas.crear_cuenta_socio(luis, CLAVE, "luis@ejemplo.es")
     uow.cerrar()
 
-    app = create_app(ajustes(), motor)
+    correo = CanalEnMemoria(Canal.EMAIL)  # Los emails que la API envía al momento (código de acceso, prueba).
+    app = create_app(ajustes(), motor, canales={Canal.EMAIL: correo})
     app.state.cifrador = cifrador
     cliente = TestClient(app)
 
@@ -58,7 +62,7 @@ def api(monkeypatch):
         return {"Authorization": f"Bearer {respuesta.json()['access_token']}"}
 
     yield SimpleNamespace(
-        cliente=cliente, app=app, motor=motor, entrar=entrar,
+        cliente=cliente, app=app, motor=motor, entrar=entrar, correo=correo,
         marta=entrar("marta@biblioteca.es"), ana=entrar("ana@ejemplo.es"), luis=entrar("luis@ejemplo.es"),
         id_quijote=quijote.id, id_alien=alien.id, id_ana=ana.id, id_luis=luis.id, id_eva=eva.id,
     )

@@ -27,7 +27,8 @@ def test_sin_carpeta_web_la_raiz_lleva_a_la_documentacion(tmp_path):
 
 
 def test_las_pantallas_se_sirven_con_cabeceras_de_seguridad(api):
-    for ruta, contiene in (("/app/", "pantalla-entrar"), ("/quiosco/", "quiosco.js"), ("/comun/api.js", "ErrorApi")):
+    for ruta, contiene in (("/app/", "pantalla-entrar"), ("/mi/", "formulario-activar"), ("/quiosco/", "quiosco.js"),
+                            ("/comun/api.js", "ErrorApi")):
         respuesta = api.cliente.get(ruta)
         assert respuesta.status_code == 200 and contiene in respuesta.text, ruta
         assert respuesta.headers["content-security-policy"] == CSP_WEB
@@ -35,6 +36,15 @@ def test_las_pantallas_se_sirven_con_cabeceras_de_seguridad(api):
         assert respuesta.headers["x-frame-options"] == "DENY"
         assert respuesta.headers["cache-control"] == "no-cache"
     assert "javascript" in api.cliente.get("/app/app.js").headers["content-type"]
+
+
+def test_el_portal_se_puede_instalar_y_recibir_avisos(api):
+    manifiesto = api.cliente.get("/mi/manifest.json")
+    assert manifiesto.headers["content-type"].startswith("application/json")
+    assert manifiesto.json()["display"] == "standalone" and manifiesto.json()["scope"] == "/mi/"
+    sw = api.cliente.get("/mi/sw.js")
+    assert "javascript" in sw.headers["content-type"] and "notificationclick" in sw.text
+    assert api.cliente.get("/mi/icono-192.png").headers["content-type"] == "image/png"
 
 
 def test_la_politica_no_permite_scripts_ajenos_ni_en_linea(api):
@@ -107,7 +117,8 @@ def test_avisos_pendientes_para_el_personal(api):
 
     avisos = api.cliente.get(f"{URL}/avisos", headers=api.marta).json()
     assert [(a["codigo_barras"], a["socio_nombre"], a["fecha_limite"]) for a in avisos] == [
-        ("QJ-0001", "Luis Martín Ruiz", "2026-03-13")]  # 3 días para decidir.
+        ("QJ-0001", "Luis Martín Ruiz", "2026-03-12")]  # 3 días para aceptar, contando el 10.
+    assert avisos[0]["estado"] == "POR_DECIDIR" and "suspendido" in avisos[0]["impedimento"]
     ficha = api.cliente.get(f"{URL}/ejemplares/QJ-0001", headers=api.marta).json()
     assert ficha["situacion"] == "APARTADO" and ficha["aviso"]["socio_id"] == api.id_luis and ficha["prestamo"] is None
 
