@@ -182,8 +182,10 @@ services:
     image: caddy:2.11.9-alpine
     profiles: [https]
     restart: unless-stopped
+    # Compose comprueba «:?» aunque el perfil no esté activo: la comprobación del dominio va al arrancar.
+    entrypoint: ["sh", "-c", "test -n \"$$BIBLIOTECA_DOMINIO\" || { echo 'Falta BIBLIOTECA_DOMINIO en .env (nombre o IP por los que se entra)' >&2; exit 1; }; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"]
     environment:
-      BIBLIOTECA_DOMINIO: ${BIBLIOTECA_DOMINIO:?falta BIBLIOTECA_DOMINIO (nombre o IP por los que se entra)}
+      BIBLIOTECA_DOMINIO: ${BIBLIOTECA_DOMINIO:-}
       BIBLIOTECA_TLS: ${BIBLIOTECA_TLS:-internal}
     ports:
       - "${BIBLIOTECA_PUERTO_HTTP:-80}:80"
