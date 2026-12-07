@@ -90,16 +90,17 @@ services:
     restart: unless-stopped
     environment:
       <<: *entorno-app
-      # IPs del proxy (HTTPS) del que se fían las cabeceras X-Forwarded-*. Sin proxy, ninguna externa.
-      FORWARDED_ALLOW_IPS: ${BIBLIOTECA_PROXY_IPS:-127.0.0.1}
+      # IP del proxy HTTPS del que se fían las cabeceras X-Forwarded-* (la fija de «caddy»).
+      FORWARDED_ALLOW_IPS: ${BIBLIOTECA_IP_PROXY:-172.31.254.2}
     depends_on:
       db:
         condition: service_healthy
       migrar:
         condition: service_completed_successfully
-    # Solo en este equipo. Para servirla a la red, ponla detrás de un proxy con HTTPS.
+    # Solo en este equipo. A la red se sirve por HTTPS con el perfil «https» (servicio caddy).
     ports:
       - "127.0.0.1:${BIBLIOTECA_PUERTO:-8000}:8000"
+    networks: [default, frontal]
     <<: *endurecido
 
   avisos:
@@ -171,6 +172,45 @@ services:
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
     security_opt: ["no-new-privileges:true"]
 
+  caddy:
+    # HTTPS para la red de la biblioteca: docker compose --profile https up -d (ver docker/caddy/Caddyfile).
+    # Abre los puertos 80 y 443 en TODAS las interfaces del equipo: limita en el cortafuegos quién llega.
+    image: caddy:2.11.9-alpine
+    profiles: [https]
+    restart: unless-stopped
+    # Compose comprueba «:?» aunque el perfil no esté activo: la comprobación del dominio va al arrancar.
+    entrypoint: ["sh", "-c", "test -n \"$$BIBLIOTECA_DOMINIO\" || { echo 'Falta BIBLIOTECA_DOMINIO en .env (nombre o IP por los que se entra)' >&2; exit 1; }; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"]
+    environment:
+      BIBLIOTECA_DOMINIO: ${BIBLIOTECA_DOMINIO:-}
+      BIBLIOTECA_TLS: ${BIBLIOTECA_TLS:-internal}
+    ports:
+      - "${BIBLIOTECA_PUERTO_HTTP:-80}:80"
+      - "${BIBLIOTECA_PUERTO_HTTPS:-443}:443"
+      - "${BIBLIOTECA_PUERTO_HTTPS:-443}:443/udp"
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificados y, con «internal», la clave de la autoridad propia: no lo borres ni lo compartas.
+      - caddy-datos:/data
+      - caddy-config:/config
+    networks:
+      frontal:
+        ipv4_address: ${BIBLIOTECA_IP_PROXY:-172.31.254.2}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs: [/tmp]
+    # Corre como root dentro del contenedor solo para abrir 80 y 443; sin más capacidades que esa.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
   mailpit:
     # Buzón falso para desarrollo: atrapa todos los emails y los enseña en http://127.0.0.1:8025/.
     # Solo arranca con --profile correo; nunca en producción.
@@ -183,6 +223,20 @@ services:
       - "127.0.0.1:8025:8025"
     security_opt: ["no-new-privileges:true"]
 
+networks:
+  # Solo la API y el proxy: subred fija para que la API se fíe únicamente de la IP del proxy.
+  # Si choca con otra red del equipo, cambia BIBLIOTECA_RED_FRONTAL, BIBLIOTECA_RED_FRONTAL_DINAMICA y
+  # BIBLIOTECA_IP_PROXY (la del proxy dentro de la subred y fuera del tramo dinámico).
+  frontal:
+    ipam:
+      config:
+        # Docker reparte a la API (y a cada «docker compose run api ...») solo IPs de ip_range,
+        # así nunca ocupa la fija del proxy, que queda fuera de ese tramo.
+        - subnet: ${BIBLIOTECA_RED_FRONTAL:-172.31.254.0/27}
+          ip_range: ${BIBLIOTECA_RED_FRONTAL_DINAMICA:-172.31.254.16/28}
+
 volumes:
+  caddy-datos:
+  caddy-config:
   datos-postgres:
   copias:
