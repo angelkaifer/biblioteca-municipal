@@ -6,6 +6,8 @@ Todos los cambios relevantes del proyecto se apuntan aquí. El formato sigue
 
 ## [Sin publicar]
 
+## [1.0.0] - 2026-12-08
+
 Primera versión estable.
 
 ### Añadido
@@ -29,3 +31,6 @@ Primera versión estable.
   el histórico y plazos de conservación configurables.
 - **Operación**: Docker Compose endurecido, HTTPS con Caddy, copias diarias con rotación y
   restauración simulada por defecto.
+
+[Sin publicar]: https://github.com/angelkaifer/biblioteca-municipal/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/angelkaifer/biblioteca-municipal/releases/tag/v1.0.0

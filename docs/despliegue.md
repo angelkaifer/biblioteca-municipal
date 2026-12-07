@@ -29,8 +29,9 @@ docker compose logs -f api
   (p. ej. tenía CRLF): vuelve a sacar el fichero de Git y crea de nuevo el volumen (ver aviso de `down -v`).
 - **Un solo proceso** de uvicorn: el límite de consultas del catálogo público vive en memoria. A la red se sirve
   por HTTPS con el perfil `https` (ver abajo).
-- Imagen publicada por el CI en cada push a `main`: `ghcr.io/angelkaifer/biblioteca-municipal:main`
-  (úsala con `BIBLIOTECA_IMAGEN=... docker compose up -d --no-build`).
+- Imágenes publicadas por el CI: `ghcr.io/angelkaifer/biblioteca-municipal:1.0.0` (cada versión, también
+  `1.0` y `latest`) y `:main` (último cambio). En producción usa una versión fija:
+  `BIBLIOTECA_IMAGEN=ghcr.io/angelkaifer/biblioteca-municipal:1.0.0 docker compose up -d --no-build`.
 
 ## Avisos por email y en el móvil
 

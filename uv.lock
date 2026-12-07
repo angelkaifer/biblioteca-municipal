@@ -329,7 +329,7 @@ wheels = [
 
 [[package]]
 name = "biblioteca-municipal"
-version = "1.0.0.dev0"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
