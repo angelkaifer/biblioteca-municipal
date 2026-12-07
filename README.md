@@ -450,8 +450,9 @@ docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt biblioteca-ra
   quieras que el portal del socio se vea desde fuera.
 - El volumen `caddy-datos` guarda los certificados y la **clave privada de la autoridad propia**: no lo borres
   (habría que volver a instalar la raíz en todos los equipos) ni lo compartas.
-- La red interna entre Caddy y la API es `172.31.254.0/29`; si choca con otra red del equipo, cambia
-  `BIBLIOTECA_RED_FRONTAL`, `BIBLIOTECA_IP_PROXY` y `BIBLIOTECA_IP_API` en `.env`.
+- La red interna entre Caddy y la API es `172.31.254.0/27` (Caddy en `.2`; la API toma una de `.16/28`); si
+  choca con otra red del equipo, cambia `BIBLIOTECA_RED_FRONTAL`, `BIBLIOTECA_RED_FRONTAL_DINAMICA` y
+  `BIBLIOTECA_IP_PROXY` en `.env`.
 
 **Copias de seguridad**
 

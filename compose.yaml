@@ -100,11 +100,7 @@ services:
     # Solo en este equipo. A la red se sirve por HTTPS con el perfil «https» (servicio caddy).
     ports:
       - "127.0.0.1:${BIBLIOTECA_PUERTO:-8000}:8000"
-    networks:
-      default:
-      frontal:
-        # Fija para que no ocupe la del proxy (Docker reparte las libres por orden).
-        ipv4_address: ${BIBLIOTECA_IP_API:-172.31.254.3}
+    networks: [default, frontal]
     <<: *endurecido
 
   avisos:
@@ -229,11 +225,15 @@ services:
 
 networks:
   # Solo la API y el proxy: subred fija para que la API se fíe únicamente de la IP del proxy.
-  # Si choca con otra red del equipo, cambia BIBLIOTECA_RED_FRONTAL, BIBLIOTECA_IP_PROXY y BIBLIOTECA_IP_API.
+  # Si choca con otra red del equipo, cambia BIBLIOTECA_RED_FRONTAL, BIBLIOTECA_RED_FRONTAL_DINAMICA y
+  # BIBLIOTECA_IP_PROXY (la del proxy dentro de la subred y fuera del tramo dinámico).
   frontal:
     ipam:
       config:
-        - subnet: ${BIBLIOTECA_RED_FRONTAL:-172.31.254.0/29}
+        # Docker reparte a la API (y a cada «docker compose run api ...») solo IPs de ip_range,
+        # así nunca ocupa la fija del proxy, que queda fuera de ese tramo.
+        - subnet: ${BIBLIOTECA_RED_FRONTAL:-172.31.254.0/27}
+          ip_range: ${BIBLIOTECA_RED_FRONTAL_DINAMICA:-172.31.254.16/28}
 
 volumes:
   caddy-datos:
