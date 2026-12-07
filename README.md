@@ -73,7 +73,7 @@ bibliotecaMunicipal/
 │   ├── avisos/                   # Proceso de avisos: python -m biblioteca.avisos trabajar | una-vez | prueba | claves-push
 │   └── api/                      # Transporte HTTP (FastAPI). Nadie de dentro lo importa
 │       ├── app.py                # create_app(): rutas, errores, CORS, objetos compartidos
-│       ├── __main__.py           # python -m biblioteca.api crear-bibliotecario
+│       ├── __main__.py           # python -m biblioteca.api crear-personal / restablecer-contrasena
 │       ├── ajustes.py            # Configuración por variables de entorno (pydantic-settings)
 │       ├── dependencias.py       # Unidad de trabajo por petición, cuenta actual, roles
 │       ├── seguridad.py          # argon2 (pwdlib) y JWT (PyJWT)
@@ -242,6 +242,10 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > de baja. **Copia antes la base**. `alembic downgrade 0010` solo funciona si no hay ningún socio anonimizado
 > (sus datos ya no existen): en ese caso, restaura la copia.
 
+> La migración **0012** (personal) añade a `cuentas` el `nombre` del personal y `debe_cambiar_contrasena`, y el
+> rol ADMINISTRADOR. Las cuentas de bibliotecario que ya había **pasan a administrador** (podían hacerlo todo) y
+> toman como nombre lo que va antes de la @ de su email. `alembic downgrade 0011` las devuelve a bibliotecario.
+
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
 
@@ -263,9 +267,12 @@ Diseño aprobado (endpoints, esquemas, roles, errores): https://claude.ai/artifa
 ```bash
 # 1. Configuración: copia .env.example como .env y rellena BIBLIOTECA_JWT_SECRETO
 python -c "import secrets; print(secrets.token_urlsafe(48))"
-# 2. Esquema al día y primer bibliotecario (pide la contraseña sin mostrarla; no hay ninguna por defecto)
+# 2. Esquema al día y primer administrador (pide la contraseña sin mostrarla; no hay ninguna por defecto).
+#    El resto del personal se da de alta en la pantalla Personal.
 alembic upgrade head
-python -m biblioteca.api crear-bibliotecario --email marta@biblioteca.es
+python -m biblioteca.api crear-personal --nombre "Marta Gil" --email marta@biblioteca.es
+# Si el único administrador olvida su contraseña: una provisional desde la consola del servidor
+python -m biblioteca.api restablecer-contrasena --email marta@biblioteca.es
 python -m biblioteca.api sembrar-demo         # opcional: secciones, obras, socios, un retraso, multas, un aviso, actividades y la ruta del trimestre
 # 3. Arrancar en local y abrir http://127.0.0.1:8000/ (interfaz) o /docs (API)
 uvicorn biblioteca.api.app:create_app --factory --reload
@@ -274,10 +281,16 @@ uvicorn biblioteca.api.app:create_app --factory --reload
 - **Solo transporte**: cada endpoint traduce JSON <-> llamada a la `Biblioteca`. Reglas, dominio y base de datos no cambian.
 - **Sesión**: `POST /api/v1/auth/token` (formulario `username`=email, `password`) devuelve un JWT de 30 min.
   Se envía como `Authorization: Bearer …`. Contraseñas solo como hash argon2.
-- **Roles**: el **bibliotecario** gestiona todo; el **socio** ve y gestiona solo lo suyo (ficha, préstamos, avisos,
+- **Roles**: el **administrador** gestiona todo y además al personal (`/api/v1/personal`); el **bibliotecario**,
+  todo menos el personal; el **socio** ve y gestiona solo lo suyo (ficha, préstamos, avisos,
   recibos, renovar, reservar, aceptar o renunciar a su copia apartada, su email y teléfono). Pedir lo de otro da
   403. Aceptar (`POST /avisos/{codigo}/aceptar`) no es un préstamo: el préstamo empieza cuando el personal se la
   entrega en el mostrador (`POST /prestamos`).
+- **Personal sin contraseñas ajenas**: el administrador da de alta, edita (nombre, email, rol), da de baja,
+  reactiva o pone una **contraseña provisional** (`XXXX-XXXX-XXXX`, se muestra una vez). Con ella solo se puede
+  ver la sesión y cambiarla (`403 CAMBIAR_CONTRASENA` en todo lo demás); la web lo pide nada más entrar. Nadie se
+  da de baja ni se cambia el rol a sí mismo, así siempre queda un administrador activo. Dar de baja cierra las
+  sesiones; la cuenta se conserva.
 - **Cuentas de socio sin contraseñas puestas por el personal**: `POST /socios/{id}/codigo-acceso` (personal) da un
   código de un solo uso (`XXXX-XXXX`, 72 h, se guarda solo su hash y anula los anteriores). El socio lo usa en
   `POST /auth/activar` con su carnet y una contraseña nueva: crea la cuenta o, si olvidó la contraseña, la cambia.
@@ -386,7 +399,7 @@ cp .env.example .env            # Windows: copy .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 docker compose up -d --build
 docker compose ps                                                     # api "healthy"
-docker compose run --rm api python -m biblioteca.api crear-bibliotecario --email marta@biblioteca.es
+docker compose run --rm api python -m biblioteca.api crear-personal --nombre "Marta Gil" --email marta@biblioteca.es
 docker compose run --rm api python -m biblioteca.api sembrar-demo     # opcional, solo en base vacía
 docker compose logs -f api
 ```
@@ -481,12 +494,13 @@ Con la API arrancada, http://127.0.0.1:8000/ abre la vista del personal, `/mi/` 
 No hay que instalar Node ni compilar: son ficheros fijos de `web/` que sirve la propia FastAPI y que solo hablan
 con la API (como lo haría una app de móvil).
 
-- **Personal** (`/app/`, cuenta de bibliotecario): **Mostrador** guiado por el código escaneado (prestar con carnet
+- **Personal** (`/app/`, cuenta de bibliotecario o administrador): **Mostrador** guiado por el código escaneado (prestar con carnet
   o DNI, devolver, devolver dañado, renovar, cobrar, entregar o renunciar a una copia apartada, marcar reparada;
   `F2` vuelve al código y `Esc` limpia), **Catálogo** (buscar, catalogar por tipo, copias con sección y signatura
   propuesta, lista de espera, bajas),
   **Secciones** (código del tejuelo, nombre, planta, lugar y orden; una mudanza se edita una vez y la ven todas
-  sus copias; solo se retira una sección vacía), **Socios** (alta, ficha con nivel, préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos**, **Actividades** (programar, duplicar, cancelar con aviso, lista para imprimir,
+  sus copias; solo se retira una sección vacía), **Personal** (solo administradores: altas, bajas, roles y
+  contraseñas provisionales), **Socios** (alta, ficha con nivel, préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos**, **Actividades** (programar, duplicar, cancelar con aviso, lista para imprimir,
   apuntar o dar de baja, asistencia «Vino / No vino» y quien viene sin apuntarse, valoraciones y balance por
   categoría), **Fidelidad** (puntos, topes y niveles), **Temporadas** (rutas con sus retos y el recorrido de premios) e
   **Informes** del día. Las bajas piden escribir el código o el carnet para confirmar.

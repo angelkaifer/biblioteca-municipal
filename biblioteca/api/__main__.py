@@ -1,8 +1,13 @@
 """Comandos de administración de la API.
 
-Crear el primer bibliotecario (no hay contraseñas por defecto)::
+Crear el primer administrador (no hay contraseñas por defecto; el resto del personal se da de
+alta en la pantalla Personal)::
 
-    python -m biblioteca.api crear-bibliotecario --email marta@biblioteca.es
+    python -m biblioteca.api crear-personal --nombre "Marta Gil" --email marta@biblioteca.es
+
+Contraseña provisional para quien la ha olvidado (p. ej. el único administrador)::
+
+    python -m biblioteca.api restablecer-contrasena --email marta@biblioteca.es
 
 Cargar datos de ejemplo (obras, copias, socios y movimientos) en una base vacía::
 
@@ -25,29 +30,47 @@ import csv
 import getpass
 import sys
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Sequence, TypeVar
 
 from ..aplicacion.actividades import ServicioActividades
 from ..aplicacion.cuentas import ServicioCuentas
 from ..aplicacion.datos_demo import ResumenDemo, sembrar
 from ..aplicacion.importacion import InformeImportacion, PerfilImportacion, ServicioImportacion
+from ..aplicacion.personal import ServicioPersonal
 from ..aplicacion.servicio import Biblioteca
 from ..aplicacion.temporadas import ServicioTemporadas
-from ..dominio.errores import NoEncontrado, ReglaIncumplida
+from ..dominio.cuentas import Rol
+from ..dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
 from ..infraestructura.importacion.marc import FORMATOS, fichas_de_fichero
 from ..infraestructura.importacion.perfiles import perfil_desde_json
 from ..infraestructura.sql import UnidadDeTrabajoSql, crear_motor
 from .ajustes import AjustesBase
 from .seguridad import CifradorArgon2
 
+T = TypeVar("T")
 
-def crear_bibliotecario(email: str, url: str | None = None,
-                        pedir: Callable[[str], str] = getpass.getpass) -> int:
-    """Crea una cuenta de bibliotecario pidiendo la contraseña dos veces.
+
+def _con_uow(url: str | None, trabajo: Callable[[UnidadDeTrabajoSql], T]) -> T:
+    """Ejecuta un trabajo sobre la base de datos de la API y la cierra siempre."""
+    motor = crear_motor(url or AjustesBase().database_url)
+    uow = UnidadDeTrabajoSql(motor)
+    try:
+        return trabajo(uow)
+    finally:
+        uow.cerrar()
+        motor.dispose()
+
+
+def crear_personal(email: str, url: str | None = None, *, nombre: str | None = None,
+                   rol: Rol = Rol.ADMINISTRADOR, pedir: Callable[[str], str] = getpass.getpass) -> int:
+    """Crea una cuenta del personal pidiendo la contraseña dos veces.
 
     Args:
         email: Email de la cuenta.
         url: URL de la base de datos. Por defecto, la de DATABASE_URL.
+        nombre: Nombre de la persona. Por defecto, lo que va antes de la @ del email.
+        rol: ADMINISTRADOR (por defecto: la primera cuenta tiene que poder dar de alta al resto)
+            o BIBLIOTECARIO.
         pedir: Cómo se pide la contraseña (por defecto, sin eco en el terminal).
 
     Returns:
@@ -59,16 +82,37 @@ def crear_bibliotecario(email: str, url: str | None = None,
     contrasena = pedir("Contraseña: ")
     if pedir("Repite la contraseña: ") != contrasena:
         raise SystemExit("Las contraseñas no coinciden")
-    motor = crear_motor(url or AjustesBase().database_url)
-    uow = UnidadDeTrabajoSql(motor)
     try:
-        cuenta = ServicioCuentas(uow, CifradorArgon2()).crear_bibliotecario(email, contrasena)
-    except (TypeError, ValueError) as error:
+        cuenta = _con_uow(url, lambda uow: ServicioCuentas(uow, CifradorArgon2()).crear_personal(
+            email, contrasena, rol, nombre))
+    except (TypeError, ValueError, Duplicado) as error:
         raise SystemExit(str(error)) from error
-    finally:
-        uow.cerrar()
-        motor.dispose()
     return cuenta.id
+
+
+def restablecer_contrasena(email: str, url: str | None = None) -> str:
+    """Pone una contraseña provisional a una cuenta del personal (para cuando no queda otro administrador).
+
+    Args:
+        email: Email de la cuenta.
+        url: URL de la base de datos. Por defecto, la de DATABASE_URL.
+
+    Returns:
+        La contraseña provisional, que hay que cambiar al entrar.
+
+    Raises:
+        SystemExit: Si no hay una cuenta del personal activa con ese email.
+    """
+    def trabajo(uow: UnidadDeTrabajoSql) -> str:
+        cuenta = uow.cuentas.por_email(email.strip().lower())
+        if cuenta is None or not cuenta.es_personal:
+            raise SystemExit(f"No hay ninguna cuenta del personal con el email {email}")
+        return ServicioPersonal(uow, CifradorArgon2()).restablecer_contrasena(None, cuenta.id)[0]
+
+    try:
+        return _con_uow(url, trabajo)
+    except ReglaIncumplida as error:
+        raise SystemExit(str(error)) from error
 
 
 def sembrar_demo(url: str | None = None) -> ResumenDemo:
@@ -84,16 +128,12 @@ def sembrar_demo(url: str | None = None) -> ResumenDemo:
         SystemExit: Si la base de datos ya tiene obras o socios.
     """
     ajustes = AjustesBase()
-    motor = crear_motor(url or ajustes.database_url)
-    uow = UnidadDeTrabajoSql(motor)
     try:
-        return sembrar(Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow), actividades=ServicioActividades(uow),
-                       temporadas=ServicioTemporadas(uow))
+        return _con_uow(url, lambda uow: sembrar(Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow),
+                                                 actividades=ServicioActividades(uow),
+                                                 temporadas=ServicioTemporadas(uow)))
     except ReglaIncumplida as error:
         raise SystemExit(str(error)) from error
-    finally:
-        uow.cerrar()
-        motor.dispose()
 
 
 def importar(fichero: Path, perfil: Path | None = None, *, formato: str = "auto", aplicar: bool = False,
@@ -122,20 +162,19 @@ def importar(fichero: Path, perfil: Path | None = None, *, formato: str = "auto"
             raise FileNotFoundError(f"No existe el fichero {fichero}")
     except (OSError, TypeError, ValueError) as error:
         raise SystemExit(str(error)) from error
-    motor = crear_motor(url or ajustes.database_url)
-    uow = UnidadDeTrabajoSql(motor)
-    try:
+
+    def trabajo(uow: UnidadDeTrabajoSql) -> InformeImportacion:
         servicio = ServicioImportacion(uow, Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow))
         return servicio.importar(fichas_de_fichero(fichero, datos_perfil, formato, prefijo), datos_perfil,
                                  aplicar=aplicar, lote=lote)
+
+    try:
+        return _con_uow(url, trabajo)
     except NoEncontrado as error:
         raise SystemExit(str(error)) from error
     except (ValueError, SyntaxError) as error:  # ParseError del XML es un SyntaxError.
         guardado = " Los lotes anteriores al error ya están guardados." if aplicar else ""
         raise SystemExit(f"Fichero no válido: {error}.{guardado}") from error
-    finally:
-        uow.cerrar()
-        motor.dispose()
 
 
 def guardar_rechazos(informe: InformeImportacion, ruta: Path) -> None:
@@ -159,8 +198,13 @@ def main(argumentos: Sequence[str] | None = None) -> None:
     """
     parser = argparse.ArgumentParser(prog="python -m biblioteca.api", description=__doc__.splitlines()[0])
     ordenes = parser.add_subparsers(dest="orden", required=True)
-    crear = ordenes.add_parser("crear-bibliotecario", help="Crea una cuenta de bibliotecario")
+    crear = ordenes.add_parser("crear-personal", help="Crea una cuenta del personal (por defecto, administrador)")
     crear.add_argument("--email", required=True)
+    crear.add_argument("--nombre", help="Nombre de la persona (por defecto, lo que va antes de la @)")
+    crear.add_argument("--rol", choices=("administrador", "bibliotecario"), default="administrador")
+    restablecer = ordenes.add_parser("restablecer-contrasena",
+                                     help="Contraseña provisional para una cuenta del personal")
+    restablecer.add_argument("--email", required=True)
     ordenes.add_parser("sembrar-demo", help="Carga obras, socios y movimientos de ejemplo en una base vacía")
     imp = ordenes.add_parser("importar", help="Importa un catálogo MARC (simula salvo con --aplicar)")
     imp.add_argument("fichero", type=Path)
@@ -171,9 +215,12 @@ def main(argumentos: Sequence[str] | None = None) -> None:
     imp.add_argument("--prefijo", default="", help="Prefijo del origen en el informe, p. ej. bne:")
     imp.add_argument("--rechazos", type=Path, help="CSV con los primeros rechazos y su motivo")
     datos = parser.parse_args(argumentos)
-    if datos.orden == "crear-bibliotecario":
-        id_cuenta = crear_bibliotecario(datos.email)
-        print(f"Cuenta de bibliotecario creada con id {id_cuenta}", file=sys.stderr)
+    if datos.orden == "crear-personal":
+        id_cuenta = crear_personal(datos.email, nombre=datos.nombre, rol=Rol[datos.rol.upper()])
+        print(f"Cuenta de {datos.rol} creada con id {id_cuenta}", file=sys.stderr)
+    elif datos.orden == "restablecer-contrasena":
+        provisional = restablecer_contrasena(datos.email)
+        print(f"Contraseña provisional (cámbiala al entrar): {provisional}")
     elif datos.orden == "sembrar-demo":
         r = sembrar_demo()
         print(f"Datos de ejemplo cargados: {r.secciones} secciones, {r.obras} obras, {r.ejemplares} copias, {r.socios} socios, "

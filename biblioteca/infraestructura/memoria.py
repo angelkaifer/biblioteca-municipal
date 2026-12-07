@@ -581,6 +581,10 @@ class RepositorioCuentasEnMemoria(_ConIds):
         """Ver RepositorioCuentas.de_socio."""
         return next((c for c in self._cuentas.values() if c.socio is not None and c.socio.id == id_socio), None)
 
+    def del_personal(self) -> tuple[Cuenta, ...]:
+        """Ver RepositorioCuentas.del_personal."""
+        return tuple(c for c in self._cuentas.values() if c.es_personal)
+
 
 class RepositorioCodigosAccesoEnMemoria(_ConIds):
     """Códigos de acceso en un diccionario id -> código."""

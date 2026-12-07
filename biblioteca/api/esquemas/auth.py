@@ -27,12 +27,16 @@ class CuentaSalida(Esquema):
     email: str
     rol: nombres(Rol)  # type: ignore[valid-type]
     socio_id: int | None
+    nombre: str | None = Field(None, description="Nombre de la persona del personal (None en las de socio)")
+    debe_cambiar_contrasena: bool = Field(
+        False, description="Tiene una contraseña provisional: hasta cambiarla solo puede ver su sesión y cambiarla")
 
     @classmethod
     def desde(cls, cuenta: Cuenta) -> CuentaSalida:
         """Construye la salida de una cuenta."""
         return cls(id=cuenta.id, email=cuenta.email, rol=cuenta.rol.name,
-                   socio_id=None if cuenta.socio is None else cuenta.socio.id)
+                   socio_id=None if cuenta.socio is None else cuenta.socio.id, nombre=cuenta.nombre,
+                   debe_cambiar_contrasena=cuenta.debe_cambiar_contrasena)
 
 
 class CambioContrasena(Esquema):

@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from biblioteca.api.__main__ import crear_bibliotecario, main
+from biblioteca.api.__main__ import crear_personal, main, restablecer_contrasena
 from biblioteca.api.ajustes import Ajustes
 from biblioteca.dominio.utilidades import hoy
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
@@ -55,13 +55,14 @@ def base(tmp_path):
     return url
 
 
-def test_crear_bibliotecario(base):
+def test_crear_personal(base):
     respuestas = iter(["clave de marta 1", "clave de marta 1"])
-    id_cuenta = crear_bibliotecario("marta@biblioteca.es", base, pedir=lambda _: next(respuestas))
+    id_cuenta = crear_personal("marta@biblioteca.es", base, pedir=lambda _: next(respuestas))
     motor = crear_motor(base)
     uow = UnidadDeTrabajoSql(motor)
     try:
-        assert uow.cuentas.obtener(id_cuenta).email == "marta@biblioteca.es"
+        cuenta = uow.cuentas.obtener(id_cuenta)
+        assert (cuenta.email, cuenta.nombre, cuenta.rol.name) == ("marta@biblioteca.es", "marta", "ADMINISTRADOR")
     finally:
         uow.cerrar()
         motor.dispose()
@@ -70,17 +71,36 @@ def test_crear_bibliotecario(base):
 def test_contrasenas_distintas(base):
     respuestas = iter(["clave de marta 1", "otra clave 1234"])
     with pytest.raises(SystemExit, match="no coinciden"):
-        crear_bibliotecario("marta@biblioteca.es", base, pedir=lambda _: next(respuestas))
+        crear_personal("marta@biblioteca.es", base, pedir=lambda _: next(respuestas))
 
 
 def test_contrasena_corta(base):
     with pytest.raises(SystemExit, match="entre 10 y 128"):
-        crear_bibliotecario("marta@biblioteca.es", base, pedir=lambda _: "corta")
+        crear_personal("marta@biblioteca.es", base, pedir=lambda _: "corta")
+
+
+def test_restablecer_contrasena_desde_la_consola(base):
+    respuestas = iter(["clave de marta 1", "clave de marta 1"])
+    id_cuenta = crear_personal("marta@biblioteca.es", base, nombre="Marta Gil", pedir=lambda _: next(respuestas))
+
+    provisional = restablecer_contrasena("Marta@Biblioteca.es", base)
+
+    assert len(provisional) == 14 and provisional.count("-") == 2
+    motor = crear_motor(base)
+    uow = UnidadDeTrabajoSql(motor)
+    try:
+        cuenta = uow.cuentas.obtener(id_cuenta)
+        assert cuenta.debe_cambiar_contrasena and cuenta.nombre == "Marta Gil"
+    finally:
+        uow.cerrar()
+        motor.dispose()
+    with pytest.raises(SystemExit, match="Ninguna cuenta del personal|ninguna cuenta del personal"):
+        restablecer_contrasena("nadie@biblioteca.es", base)
 
 
 def test_el_comando_exige_email():
     with pytest.raises(SystemExit):
-        main(["crear-bibliotecario"])
+        main(["crear-personal"])
 
 
 def test_sembrar_demo_en_base_vacia_y_no_repetir(base, monkeypatch):

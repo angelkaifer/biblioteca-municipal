@@ -8,7 +8,15 @@ from fastapi import APIRouter, Query, status
 
 from ...aplicacion.servicio import Biblioteca
 from ...dominio.secciones import Seccion
-from ..dependencias import Bib, Bibliotecario, CuentaOpcional, LimitePublico, bibliotecario, cuenta_actual
+from ..dependencias import (
+    Bib,
+    Bibliotecario,
+    CuentaOpcional,
+    LimitePublico,
+    bibliotecario,
+    cuenta_actual,
+    cuenta_de_sesion,
+)
 from ..esquemas.comunes import errores
 from ..esquemas.secciones import SeccionCambios, SeccionCrear, SeccionSalida
 
@@ -29,7 +37,7 @@ def listar_secciones(
     """Secciones activas en su orden: para el quiosco y los desplegables. El personal puede pedirlas todas."""
     if not todas:
         return [SeccionSalida.desde(s) for s in biblioteca.secciones()]
-    bibliotecario(cuenta_actual(cuenta))
+    bibliotecario(cuenta_actual(cuenta_de_sesion(cuenta)))
     copias = biblioteca.copias_por_seccion()
     return [SeccionSalida.desde(s, copias.get(s.codigo, 0)) for s in biblioteca.secciones(incluir_retiradas=True)]
 

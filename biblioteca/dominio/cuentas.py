@@ -28,41 +28,71 @@ class Rol(Enum):
     """Qué puede hacer una cuenta."""
 
     SOCIO = "socio"  # Consulta y gestiona solo lo suyo.
-    BIBLIOTECARIO = "bibliotecario"  # Gestiona todo.
+    BIBLIOTECARIO = "bibliotecario"  # Gestiona la biblioteca (mostrador, catálogo, socios, ajustes).
+    ADMINISTRADOR = "administrador"  # Lo mismo y, además, las cuentas del personal.
+
+    @property
+    def es_personal(self) -> bool:
+        """True para los roles del personal de la biblioteca."""
+        return self is not Rol.SOCIO
+
+
+def nombre_desde_email(email: str) -> str:
+    """Nombre provisional de una cuenta del personal: lo que va antes de la @ de su email.
+
+    Args:
+        email: Email válido.
+
+    Returns:
+        La parte local del email (p. ej. "marta" para "marta@biblioteca.es").
+    """
+    return email.split("@", 1)[0]
 
 
 class Cuenta(EntidadConId):
     """Cuenta de acceso con email, hash de contraseña y rol.
 
-    Una cuenta de socio va siempre ligada a su socio; una de bibliotecario, a ninguno.
+    Una cuenta de socio va siempre ligada a su socio y no lleva nombre (es el del socio); una del
+    personal no lleva socio y sí un nombre para reconocerla en la lista del personal.
 
     Args:
         email: Email con el que se entra; se guarda en minúsculas.
         hash_contrasena: Hash de la contraseña (nunca la contraseña).
         rol: Rol de la cuenta.
-        socio: Socio al que pertenece. Obligatorio para el rol SOCIO, prohibido para
-            BIBLIOTECARIO.
+        socio: Socio al que pertenece. Obligatorio para el rol SOCIO, prohibido para el personal.
+        nombre: Nombre de la persona del personal. Por defecto, lo que va antes de la @ del email.
+            Prohibido en las cuentas de socio.
 
     Raises:
         TypeError: Si algún argumento no es del tipo esperado.
-        ValueError: Si el email no es válido, el hash está vacío o el socio no encaja con el rol.
+        ValueError: Si el email no es válido, el hash está vacío, el nombre no es válido o el socio
+            no encaja con el rol.
     """
 
-    def __init__(self, email: str, hash_contrasena: str, rol: Rol, socio: Socio | None = None) -> None:
+    def __init__(self, email: str, hash_contrasena: str, rol: Rol, socio: Socio | None = None,
+                 nombre: str | None = None) -> None:
         self.email = email
         self.hash_contrasena = hash_contrasena
         self._rol = validar_tipo(rol, Rol, "El rol")
         self._socio = validar_opcional(socio, validar_tipo, Socio, "El socio")
-        # Rol y socio son la identidad de la cuenta: de solo lectura y coherentes entre sí.
+        # Rol y socio son la identidad de la cuenta: coherentes entre sí (ver `cambiar_rol`).
         if (self._rol is Rol.SOCIO) != (self._socio is not None):
-            raise ValueError("Una cuenta de socio necesita su socio y una de bibliotecario no lleva ninguno")
+            raise ValueError("Una cuenta de socio necesita su socio y una del personal no lleva ninguno")
+        if self._rol is Rol.SOCIO:
+            if nombre is not None:
+                raise ValueError("Una cuenta de socio no lleva nombre propio: es el del socio")
+            self._nombre: str | None = None
+        else:
+            self.nombre = nombre_desde_email(self._email) if nombre is None else nombre
         self._activa = True
         self._version_sesion = 1
+        self._debe_cambiar_contrasena = False
         self._id = None  # Lo asigna el repositorio al guardarla (ver EntidadConId).
 
     @classmethod
     def restaurar(cls, email: str, hash_contrasena: str, rol: Rol, socio: Socio | None, *,
-                  activa: bool, version_sesion: int = 1) -> Cuenta:
+                  activa: bool, version_sesion: int = 1, nombre: str | None = None,
+                  debe_cambiar_contrasena: bool = False) -> Cuenta:
         """Reconstruye una cuenta guardada.
 
         Args:
@@ -72,6 +102,8 @@ class Cuenta(EntidadConId):
             socio: Socio de la cuenta, o None.
             activa: Si la cuenta puede entrar.
             version_sesion: Versión de sesión guardada (ver `version_sesion`).
+            nombre: Nombre guardado (solo personal).
+            debe_cambiar_contrasena: Si tiene una contraseña provisional.
 
         Returns:
             La cuenta, sin id (lo asigna el repositorio).
@@ -80,10 +112,67 @@ class Cuenta(EntidadConId):
             TypeError: Si algún argumento no es del tipo esperado.
             ValueError: Si algún dato no es válido.
         """
-        cuenta = cls(email, hash_contrasena, rol, socio)
+        cuenta = cls(email, hash_contrasena, rol, socio, nombre)
         cuenta._activa = validar_tipo(activa, bool, "Activa")
         cuenta._version_sesion = validar_entero(version_sesion, "La versión de sesión", minimo=1)
+        cuenta._debe_cambiar_contrasena = validar_tipo(debe_cambiar_contrasena, bool, "Debe cambiar la contraseña")
         return cuenta
+
+    @property
+    def nombre(self) -> str | None:
+        """Nombre de la persona del personal; None en las cuentas de socio.
+
+        Raises:
+            TypeError: Si se asigna algo que no es texto.
+            ValueError: Si se asigna un texto vacío o demasiado largo, o a una cuenta de socio.
+        """
+        return self._nombre
+
+    @nombre.setter
+    def nombre(self, valor: str) -> None:
+        if self._rol is Rol.SOCIO:
+            raise ValueError("Una cuenta de socio no lleva nombre propio: es el del socio")
+        self._nombre = validar_texto(valor, "El nombre", limites.NOMBRE_PERSONA)
+
+    @property
+    def es_personal(self) -> bool:
+        """True si la cuenta es del personal (bibliotecario o administrador)."""
+        return self._rol.es_personal
+
+    @property
+    def debe_cambiar_contrasena(self) -> bool:
+        """True si entró con una contraseña provisional: hasta cambiarla solo puede hacer eso."""
+        return self._debe_cambiar_contrasena
+
+    def cambiar_rol(self, rol: Rol) -> None:
+        """Cambia el rol de una cuenta del personal (bibliotecario ↔ administrador).
+
+        Args:
+            rol: Rol nuevo, del personal.
+
+        Raises:
+            TypeError: Si no es un Rol.
+            ReglaIncumplida: Si la cuenta es de socio o el rol nuevo es SOCIO.
+        """
+        rol = validar_tipo(rol, Rol, "El rol")
+        if not self.es_personal or not rol.es_personal:
+            raise ReglaIncumplida("Solo se cambia el rol entre cuentas del personal")
+        self._rol = rol
+
+    def poner_contrasena(self, hash_contrasena: str, *, provisional: bool = False) -> None:
+        """Pone una contraseña nueva y cierra todas las sesiones abiertas.
+
+        Args:
+            hash_contrasena: Hash de la contraseña nueva.
+            provisional: True si la ha dado otra persona: hay que cambiarla al entrar.
+
+        Raises:
+            TypeError: Si el hash no es texto o `provisional` no es bool.
+            ValueError: Si el hash está vacío o es demasiado largo.
+        """
+        self.hash_contrasena = hash_contrasena
+        self._debe_cambiar_contrasena = validar_tipo(provisional, bool, "Provisional")
+        self.cerrar_sesiones()
 
     @property
     def email(self) -> str:

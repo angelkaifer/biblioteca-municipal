@@ -13,7 +13,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from ...dominio.cuentas import Cuenta
 from ...dominio.errores import ReglaIncumplida
-from ..dependencias import CuentaActual, Cuentas
+from ..dependencias import Cuentas, CuentaSesion
 from ..errores import ErrorApi, no_autenticado
 from ..esquemas.auth import Activacion, CambioContrasena, CuentaSalida, TokenSalida
 from ..esquemas.comunes import errores
@@ -90,15 +90,15 @@ def activar(datos: Activacion, cuentas: Cuentas, request: Request) -> TokenSalid
 
 
 @router.get("/yo", response_model=CuentaSalida, responses=errores(401))
-def quien_soy(cuenta: CuentaActual) -> CuentaSalida:
+def quien_soy(cuenta: CuentaSesion) -> CuentaSalida:
     """Cuenta de la sesión: quién soy y con qué rol."""
     return CuentaSalida.desde(cuenta)
 
 
 @router.post("/contrasena", response_model=TokenSalida, responses=errores(401, 409, 422))
-def cambiar_contrasena(datos: CambioContrasena, cuenta: CuentaActual, cuentas: Cuentas,
+def cambiar_contrasena(datos: CambioContrasena, cuenta: CuentaSesion, cuentas: Cuentas,
                        request: Request) -> TokenSalida:
-    """Cambiar la propia contraseña (hay que dar la actual).
+    """Cambiar la propia contraseña (hay que dar la actual, también si es provisional).
 
     Cierra todas las sesiones de la cuenta y devuelve una nueva para seguir sin volver a entrar.
     """

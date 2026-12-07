@@ -195,5 +195,5 @@ def test_deudores_y_resumen_calculados_a_mano(esc):
 def test_la_cuenta_de_bibliotecario_no_lleva_socio(esc):
     from biblioteca.dominio.cuentas import Cuenta
 
-    with pytest.raises(ValueError, match="bibliotecario no lleva"):
+    with pytest.raises(ValueError, match="personal no lleva"):
         Cuenta("marta@biblioteca.es", "hash", Rol.BIBLIOTECARIO, esc.ana)

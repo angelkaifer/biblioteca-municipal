@@ -9,7 +9,6 @@ from fastapi import APIRouter, Query, status
 from ...aplicacion.paginacion import LIMITE_MAXIMO, LIMITE_POR_DEFECTO
 from ...aplicacion.puertos import CampoBusqueda, FiltroObras
 from ...aplicacion.servicio import Biblioteca, SituacionEjemplar
-from ...dominio.cuentas import Rol
 from ...dominio.obras import Obra
 from ..dependencias import Bib, Bibliotecario, CuentaOpcional, LimitePublico
 from ..esquemas.comunes import PaginaSalida, errores
@@ -88,7 +87,7 @@ def ejemplares_de_obra(id_obra: int, biblioteca: Bib,
     Para el público se omiten las copias de baja y nunca se dice para quién está apartada una copia.
     """
     obra = biblioteca.obtener_obra(id_obra)
-    personal = cuenta is not None and cuenta.rol is Rol.BIBLIOTECARIO
+    personal = cuenta is not None and cuenta.es_personal
     salida: list[EjemplarSalida | EjemplarPublico] = []
     for ejemplar in biblioteca.ejemplares_de(obra):
         situacion = biblioteca.situacion(ejemplar)
