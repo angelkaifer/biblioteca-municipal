@@ -4,7 +4,7 @@
 # Sin pruebas ni herramientas de desarrollo dentro: solo lo necesario para ejecutar.
 
 # --- Etapa 1: dependencias exactas de uv.lock (con hashes) en un entorno virtual que luego se copia entero ---
-FROM python:3.13-slim AS dependencias
+FROM python:3.15-slim AS dependencias
 COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_PYTHON_DOWNLOADS=never \
@@ -19,7 +19,7 @@ COPY src/ src/
 RUN uv sync --locked --no-dev --no-editable
 
 # --- Etapa 2: ejecución ---
-FROM python:3.13-slim
+FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH=/opt/venv/bin:$PATH
