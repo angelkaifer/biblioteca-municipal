@@ -47,3 +47,17 @@ def test_alta_de_una_bibliotecaria_que_cambia_su_contrasena_al_entrar(pagina: Pa
     expect(pagina.get_by_role("heading", name="Mostrador")).to_be_visible()
     expect(menu.get_by_text("Eva Sanz")).to_be_visible()
     expect(menu.get_by_role("link", name="Personal")).to_be_hidden()  # Es bibliotecaria, no administradora.
+
+
+def test_registro_de_cambios_para_administradores(pagina: Page, servidor: str):
+    entrar(pagina, servidor)  # Su entrada queda apuntada.
+    pagina.get_by_role("navigation", name="Secciones").get_by_role("link", name="Registro").click()
+    expect(pagina.get_by_role("heading", name="Registro de cambios")).to_be_visible()
+    pagina.get_by_label("Operación contiene").fill("auth/token")
+    pagina.get_by_label("Persona").select_option(label="Marta Gil")
+    pagina.get_by_role("button", name="Buscar").click()
+    fila = pagina.locator("tbody tr").first
+    expect(fila).to_contain_text("Marta Gil")
+    expect(fila).to_contain_text("/auth/token")
+    expect(fila).to_contain_text("Hecho (200)")
+    capturar(pagina, "62-personal-registro")

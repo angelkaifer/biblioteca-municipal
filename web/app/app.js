@@ -22,6 +22,7 @@ import * as mensajes from "./pantallas/mensajes.js";
 import * as informes from "./pantallas/informes.js";
 import * as privacidad from "./pantallas/privacidad.js";
 import * as personal from "./pantallas/personal.js";
+import * as auditoria from "./pantallas/auditoria.js";
 
 const RUTAS = [
   [/^\/mostrador(?:\/(?<codigo>[^/]+))?$/, "mostrador", mostrador.mostrar],
@@ -43,6 +44,7 @@ const RUTAS = [
   [/^\/informes$/, "informes", informes.mostrar],
   [/^\/privacidad$/, "privacidad", privacidad.mostrar],
   [/^\/personal$/, "personal", personal.mostrar],
+  [/^\/registro$/, "registro", auditoria.mostrar],
 ];
 
 const ROLES_PERSONAL = ["BIBLIOTECARIO", "ADMINISTRADOR"];

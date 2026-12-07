@@ -40,6 +40,7 @@ class ResultadoPlazos:
         con_deuda: Socios que tocaba anonimizar pero deben dinero (se quedan hasta que paguen o se condone).
         prestamos_desligados: Préstamos antiguos que pasaron a un lector anónimo.
         codigos_borrados: Códigos de acceso caducados hace más de 30 días, borrados.
+        apuntes_borrados: Apuntes del registro de auditoría que pasaron su plazo, borrados.
     """
 
     fecha: date
@@ -48,6 +49,7 @@ class ResultadoPlazos:
     con_deuda: int
     prestamos_desligados: int
     codigos_borrados: int
+    apuntes_borrados: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -339,5 +341,6 @@ class ServicioPrivacidad:
             if antes is not None:
                 desligados = self._uow.privacidad.desligar_historial(antes, _Lectores(self._uow, fecha))
             codigos = self._uow.privacidad.borrar_codigos(inicio_del_dia(fecha) - timedelta(days=DIAS_CODIGOS))
+            apuntes = self._uow.auditoria.borrar_anteriores(inicio_del_dia(ajustes.auditoria_anterior_a(fecha)))
             ajustes.anotar_ejecucion(fecha)
-        return ResultadoPlazos(fecha, bajas, anonimizados, con_deuda, desligados, codigos)
+        return ResultadoPlazos(fecha, bajas, anonimizados, con_deuda, desligados, codigos, apuntes)

@@ -25,11 +25,13 @@ from ..dominio.notificaciones import Canal
 from ..infraestructura.importacion.en_linea import consultas_configuradas
 from ..infraestructura.sql import crear_motor
 from .ajustes import Ajustes
+from .auditoria import instalar_auditoria
 from .dependencias import PREFIJO
 from .errores import registrar_manejadores
 from .limitador import LimitadorIntentos, LimitadorPeticiones
 from .rutas import (
     actividades,
+    auditoria,
     auth,
     ejemplares,
     fidelidad,
@@ -98,11 +100,12 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
                            allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
     registrar_manejadores(app)
+    instalar_auditoria(app, PREFIJO)
     for router in (auth.router, obras.router, obras.materias, obras.vocabularios, secciones.router, ejemplares.router, socios.router,
                    operacion.prestamos, operacion.reservas, operacion.avisos, mensajes.router, mensajes.push, mensajes.del_socio,
                    informes.informes, informes.salud, fidelidad.router, actividades.router, actividades.del_socio,
                    temporadas.router, temporadas.del_socio, importacion.router, privacidad.router,
-                   privacidad.del_socio, personal.router):
+                   privacidad.del_socio, personal.router, auditoria.router):
         app.include_router(router, prefix=PREFIJO)
     montar_web(app)
     return app
