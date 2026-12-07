@@ -860,4 +860,3 @@ class SuscripcionPush(EntidadConId):
 
     def __str__(self) -> str:
         return f"{self._prefijo_id()}push de {self._socio.nombre_completo} en {self._dispositivo}"
-

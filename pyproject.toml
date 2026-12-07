@@ -8,6 +8,7 @@ version = "1.0.0.dev0"
 description = "Gestión de bibliotecas públicas: catálogo, préstamos, socios, avisos, portal del socio y quiosco."
 readme = "README.md"
 license = "EUPL-1.2"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
 authors = [{ name = "Angel Kaifer" }]
 classifiers = [
@@ -53,6 +54,7 @@ dev = [
     "pytest>=9.2",
     "httpx>=0.29.0",
     "ruff>=0.17",
+    "pre-commit>=4",
 ]
 # Pruebas de la interfaz en un navegador real. Tras instalarlo: playwright install chromium
 navegador = ["playwright>=1.50"]

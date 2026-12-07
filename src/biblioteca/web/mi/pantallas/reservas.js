@@ -27,7 +27,7 @@ function elementoReserva(reserva, ctx) {
 export async function mostrarReservas(contenedor, ctx) {
   const id = ctx.socioId;
   const [avisos, reservas] = await Promise.all([api.get(`/socios/${id}/avisos`), api.get(`/socios/${id}/reservas`)]);
-  poner(contenedor, 
+  poner(contenedor,
     h("h1", null, "Reservas"),
     avisos.length ? h("section.tarjeta.pila.destacado", null, h("h2", null, "Para recoger"),
       lista(avisos, (a) => elementoAviso(a, ctx), "")) : null,

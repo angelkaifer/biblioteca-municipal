@@ -13,7 +13,7 @@ export async function mostrarMultas(contenedor, ctx) {
   ]);
   const deuda = Number(socio.multas_pendientes);
   const conCargo = prestamos.filter((p) => p.cargo && Number(p.cargo) > 0).reverse();
-  poner(contenedor, 
+  poner(contenedor,
     h("a.enlace-flecha", { href: "#/cuenta" }, "← Mi cuenta"),
     h("h1", null, "Multas y recibos"),
     h(`section.tarjeta.pila.destacado${deuda > 0 ? ".mal" : ""}`, null,

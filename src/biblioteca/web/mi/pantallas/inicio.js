@@ -41,7 +41,7 @@ export async function mostrarInicio(contenedor, ctx) {
     api.get(`/socios/${id}/temporada`),
   ]);
   const deuda = Number(socio.multas_pendientes);
-  poner(contenedor, 
+  poner(contenedor,
     h("h1.saludo", null, `Hola, ${socio.nombre}`),
     socio.estado === "SUSPENDIDO" ? h("div.mensaje.mal", { role: "alert" }, h("strong", null, "Carnet suspendido"),
       socio.suspendido_hasta ? `Hasta el ${fecha(socio.suspendido_hasta)} no puedes llevarte préstamos.` : "No puedes llevarte préstamos.") : null,
