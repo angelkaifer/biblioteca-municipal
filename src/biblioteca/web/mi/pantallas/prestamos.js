@@ -11,7 +11,7 @@ export const POR_PAGINA = 20;
 
 export async function mostrarPrestamos(contenedor, ctx) {
   const prestamos = await api.get(`/socios/${ctx.socioId}/prestamos`, { activos: true });
-  poner(contenedor, 
+  poner(contenedor,
     h("h1", null, "Préstamos"),
     tarjeta(prestamos.length ? `Tienes ${plural(prestamos.length, "préstamo")}` : null,
       lista(prestamos, (p) => elementoPrestamo(p, ctx), "No tienes nada en préstamo ahora mismo.")),
@@ -40,7 +40,7 @@ export async function mostrarHistorial(contenedor, ctx) {
         h("button", { type: "button", disabled: hasta >= cerrados.length, onclick: () => pintar(hasta) }, "Más antiguos →")) : null);
   };
   pintar(0);
-  poner(contenedor, 
+  poner(contenedor,
     h("a.enlace-flecha", { href: "#/prestamos" }, "← Préstamos"),
     h("h1", null, "Historial"),
     h("p.suave", null, cerrados.length ? `Has devuelto ${plural(cerrados.length, "préstamo")}.` : ""),

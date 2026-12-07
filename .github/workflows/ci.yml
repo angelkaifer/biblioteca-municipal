@@ -37,7 +37,8 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install "uv>=0.11,<0.12"
       - run: uv sync --only-dev
-      - run: uv run --no-sync ruff check --output-format=github .
+      # Mismas comprobaciones que en local antes de cada commit (.pre-commit-config.yaml).
+      - run: uv run --no-sync pre-commit run --all-files --show-diff-on-failure
 
   rapidas:
     name: Pruebas (${{ matrix.almacen }})
