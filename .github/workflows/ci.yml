@@ -137,7 +137,7 @@ jobs:
             echo "BIBLIOTECA_JWT_SECRETO=$(openssl rand -hex 32)"
             echo "BIBLIOTECA_IMAGEN=biblioteca-municipal:ci"
           } > .env
-      - name: Arrancar la pila (db -> migrar -> api)
+      - name: Arrancar la pila (db -> migrar -> api, avisos y copias)
         run: docker compose up -d --no-build --wait --wait-timeout 120
       - name: Comprobar salud, interfaz y rol sin privilegios
         run: |
@@ -150,6 +150,22 @@ jobs:
             echo "::error::biblioteca_app puede crear tablas"; exit 1
           fi
           test "$(docker compose exec -T api id -u)" = "10001"
+      - name: Copia de seguridad y restauración de verdad
+        run: |
+          docker compose run --rm copias copiar
+          docker compose run --rm copias restaurar               # simulación: no toca la base
+          # Un cambio después de la copia que la restauración debe deshacer.
+          docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d biblioteca -v ON_ERROR_STOP=1 -c "TRUNCATE prestamos CASCADE"'
+          docker compose stop api avisos
+          docker compose run --rm copias restaurar --aplicar
+          docker compose start api avisos
+          docker compose up -d --no-build --wait --wait-timeout 60
+          curl -fsS "http://127.0.0.1:8000/api/v1/obras?q=quijote" | grep -q 'Quijote'
+          prestamos=$(docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d biblioteca -tAc "SELECT count(*) FROM prestamos"')
+          test "$prestamos" -gt 0 || { echo "::error::la restauración no trajo los préstamos"; exit 1; }
+          # La API sigue escribiendo con su rol sin privilegios en la base restaurada.
+          docker compose exec -T db sh -c 'PGPASSWORD="$BIBLIOTECA_APP_CLAVE" psql -h 127.0.0.1 -U biblioteca_app -d biblioteca -v ON_ERROR_STOP=1 -c "UPDATE socios SET email = email"'
+          docker compose run --rm copias listar
       - name: Registros (si algo falla)
         if: failure()
         run: docker compose logs --no-color

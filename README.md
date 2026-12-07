@@ -374,10 +374,10 @@ docker compose run --rm -v "$PWD/datos:/datos:ro" api python -m biblioteca.api i
 
 ## Docker
 
-`compose.yaml` levanta cuatro servicios: **db** (Postgres 18, sin puerto hacia fuera), **migrar** (aplica
+`compose.yaml` levanta cinco servicios: **db** (Postgres 18, sin puerto hacia fuera), **migrar** (aplica
 `alembic upgrade head` y termina), **api** (la API con la interfaz web, en `http://127.0.0.1:8000/`) y
 **avisos** (barrido cada 5 minutos y reparto cada minuto de los emails y notificaciones; misma imagen, sin
-puertos). Ambos arrancan solo cuando la base está sana y la migración ha terminado bien. Con
+puertos) y **copias** (copia diaria de la base con rotación, ver abajo). Los de la aplicación arrancan solo cuando la base está sana y la migración ha terminado bien. Con
 `--profile correo` se añade **mailpit**, un buzón falso para desarrollo en `http://127.0.0.1:8025/`.
 
 ```bash
@@ -420,17 +420,48 @@ docker compose logs -f api
 - Dos contenedores `avisos` a la vez no duplican nada: un cerrojo de Postgres deja trabajar solo a uno y la
   clave única de cada aviso impide enviarlo dos veces.
 
-**Copia de seguridad** (hazla antes de actualizar):
+**Copias de seguridad**
+
+El servicio **copias** hace una copia diaria de la base (`pg_dump`, formato propio de Postgres) a partir de
+`BIBLIOTECA_COPIA_HORA` (03:00 por defecto, hora de la biblioteca). Si el equipo estaba apagado a esa hora, la
+copia del día se hace en cuanto arranca. Cada copia se comprueba (`pg_restore --list`) y lleva su suma SHA-256.
+
+- **Rotación**: se guarda la más reciente de cada uno de los últimos 7 días, 4 semanas y 6 meses que tengan copia
+  (`BIBLIOTECA_COPIAS_DIARIAS/SEMANALES/MENSUALES`); el resto se borra. Con los valores por defecto hay unas
+  14 copias y la más antigua tiene unos 6 meses.
+- **Dónde**: en el volumen `copias` de Docker. Para verlas y llevarlas a otro disco, pon una carpeta del equipo en
+  `BIBLIOTECA_CARPETA_COPIAS` (p. ej. `./copias` o `D:/copias-biblioteca`). **Una copia en el mismo disco no
+  protege de que el disco se rompa**: llévala con regularidad a un disco externo o a un NAS.
+- Las copias **contienen datos personales** (RGPD): la carpeta solo la puede leer el usuario `postgres` del
+  contenedor (`chmod 700`). Guarda las copias externas cifradas o bajo llave. Un socio anonimizado sigue en las
+  copias antiguas hasta que la rotación las borra (6 meses por defecto); ver `docs/privacidad.md`.
+- En Linux, si usas una carpeta del equipo, el servicio la pone a nombre del uid 999 (`postgres`) y modo 700.
 
 ```bash
-mkdir -p copias
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d biblioteca -Fc' > copias/biblioteca-$(date +%F).dump
-# Restaurar en una base vacía:
-docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d biblioteca --clean --if-exists' < copias/biblioteca-AAAA-MM-DD.dump
+docker compose run --rm copias copiar          # copia ahora (antes de actualizar, por ejemplo)
+docker compose run --rm copias listar
+docker compose run --rm copias restaurar       # SIMULACIÓN con la última: la restaura en una base temporal,
+                                               # comprueba que trae datos y la borra. No toca nada.
 ```
 
-> **Cuidado**: `docker compose down -v` **borra el volumen con todos los datos** de la biblioteca.
-> Para parar sin perder nada: `docker compose down` (sin `-v`). Haz antes la copia de arriba.
+> **Cuidado: restaurar sustituye los datos actuales** por los de la copia; lo hecho después de la copia se pierde
+> de la base en uso. Haz antes la simulación y una copia nueva (`copiar`). La base anterior **no se borra**: se
+> guarda renombrada (`biblioteca_anterior_FECHA`) por si hay que volver atrás.
+
+```bash
+docker compose run --rm copias copiar                                   # copia del estado actual, por si acaso
+docker compose stop api avisos
+docker compose run --rm copias restaurar biblioteca-AAAAMMDD-HHMMSS.dump --aplicar
+docker compose start api avisos
+# Cuando compruebes que todo va bien, borra la anterior (te dice el nombre exacto):
+docker compose exec db psql -U biblioteca_admin -d postgres -c 'DROP DATABASE "biblioteca_anterior_..."'
+```
+
+El CI hace en cada cambio una copia, la restaura de verdad sobre una base modificada y comprueba que la API
+vuelve a funcionar con los datos de la copia.
+
+> **Cuidado**: `docker compose down -v` **borra los volúmenes**: la base **y las copias** si están en el volumen
+> `copias`. Para parar sin perder nada: `docker compose down` (sin `-v`).
 
 ## Contribuir
 
