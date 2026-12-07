@@ -41,11 +41,16 @@ class _Ficha(Esquema):
     """Campos opcionales de la ficha (comunes al alta)."""
 
     descripcion: str | None = Field(None, max_length=limites.DESCRIPCION_ACTIVIDAD)
-    publico: str = Field("Todos los públicos", min_length=1, max_length=limites.PUBLICO_ACTIVIDAD,
-                         examples=["Adultos", "Familias con niños de 4 a 8 años"])
+    publico: str = Field(
+        "Todos los públicos",
+        min_length=1,
+        max_length=limites.PUBLICO_ACTIVIDAD,
+        examples=["Adultos", "Familias con niños de 4 a 8 años"],
+    )
     edad_minima: int = Field(0, ge=0, le=MAX_EDAD_MINIMA, description="Edad mínima para apuntarse (0 = cualquiera)")
-    accesibilidad: str | None = Field(None, max_length=limites.ACCESIBILIDAD,
-                                      examples=["Sala accesible en silla de ruedas; bucle magnético"])
+    accesibilidad: str | None = Field(
+        None, max_length=limites.ACCESIBILIDAD, examples=["Sala accesible en silla de ruedas; bucle magnético"]
+    )
     aforo: int | None = Field(None, ge=1, le=MAX_AFORO, description="Plazas; vacío = sin límite")
     con_inscripcion: bool = Field(True, description="False = no hace falta apuntarse, basta con venir")
     horas_cierre: int = Field(2, ge=0, le=MAX_HORAS_CIERRE, description="Horas antes del comienzo en que se cierran")
@@ -88,8 +93,11 @@ class ActividadCambio(Esquema):
 
     def a_cambios(self) -> dict[str, Any]:
         """Cambios para ServicioActividades.modificar."""
-        return {campo: valor for campo, valor in self.model_dump(exclude_unset=True).items()
-                if valor is not None or campo in self.ANULABLES}
+        return {
+            campo: valor
+            for campo, valor in self.model_dump(exclude_unset=True).items()
+            if valor is not None or campo in self.ANULABLES
+        }
 
 
 class NuevaSesion(Esquema):
@@ -102,8 +110,9 @@ class NuevaSesion(Esquema):
 class Cancelacion(Esquema):
     """Motivo de la cancelación, que se envía a los apuntados."""
 
-    motivo: str = Field(min_length=1, max_length=limites.MOTIVO_CANCELACION,
-                        examples=["La autora no puede venir por enfermedad"])
+    motivo: str = Field(
+        min_length=1, max_length=limites.MOTIVO_CANCELACION, examples=["La autora no puede venir por enfermedad"]
+    )
 
 
 class PlazasSalida(Esquema):
@@ -146,23 +155,39 @@ class ActividadSalida(Esquema):
     motivo_cerrada: str | None = Field(description="Por qué no se puede apuntar, si no se puede")
     plazas: PlazasSalida
     valoraciones: int
-    media: Decimal | None = Field(description="Media de estrellas; solo a partir de 3 valoraciones",
-                                  examples=["4.3"])
+    media: Decimal | None = Field(description="Media de estrellas; solo a partir de 3 valoraciones", examples=["4.3"])
 
     @classmethod
     def desde(cls, actividad: Actividad, plazas: Plazas, opinion: Opinion, ahora: datetime) -> ActividadSalida:
         """Convierte una actividad con su ocupación y su valoración."""
         motivo = actividad.motivo_para_no_inscribir(ahora)
         a = actividad
-        return cls(id=a.id, titulo=a.titulo, categoria=a.categoria, descripcion=a.descripcion,
-                   inicio=a.inicio.astimezone(ZONA_HORARIA), fin=a.fin.astimezone(ZONA_HORARIA), dia=a.dia,
-                   lugar=a.lugar, publico=a.publico, edad_minima=a.edad_minima, accesibilidad=a.accesibilidad,
-                   con_inscripcion=a.con_inscripcion, horas_cierre=a.horas_cierre,
-                   cierre_inscripcion=a.cierre_inscripcion.astimezone(ZONA_HORARIA),
-                   puntos_asistencia=a.puntos_asistencia, estado=a.estado.name,
-                   motivo_cancelacion=a.motivo_cancelacion, empezada=a.empezada(ahora), terminada=a.terminada(ahora), inscripcion_abierta=motivo is None, motivo_cerrada=motivo,
-                   plazas=PlazasSalida.desde(plazas), valoraciones=opinion.valoraciones,
-                   media=opinion.media if opinion.publica else None)
+        return cls(
+            id=a.id,
+            titulo=a.titulo,
+            categoria=a.categoria,
+            descripcion=a.descripcion,
+            inicio=a.inicio.astimezone(ZONA_HORARIA),
+            fin=a.fin.astimezone(ZONA_HORARIA),
+            dia=a.dia,
+            lugar=a.lugar,
+            publico=a.publico,
+            edad_minima=a.edad_minima,
+            accesibilidad=a.accesibilidad,
+            con_inscripcion=a.con_inscripcion,
+            horas_cierre=a.horas_cierre,
+            cierre_inscripcion=a.cierre_inscripcion.astimezone(ZONA_HORARIA),
+            puntos_asistencia=a.puntos_asistencia,
+            estado=a.estado.name,
+            motivo_cancelacion=a.motivo_cancelacion,
+            empezada=a.empezada(ahora),
+            terminada=a.terminada(ahora),
+            inscripcion_abierta=motivo is None,
+            motivo_cerrada=motivo,
+            plazas=PlazasSalida.desde(plazas),
+            valoraciones=opinion.valoraciones,
+            media=opinion.media if opinion.publica else None,
+        )
 
 
 class InscripcionCrear(Esquema):
@@ -189,9 +214,19 @@ class InscripcionSalida(Esquema):
     @classmethod
     def desde(cls, i: Inscripcion, puesto: int | None = None) -> InscripcionSalida:
         """Convierte una inscripción."""
-        return cls(id=i.id, actividad_id=i.actividad.id, socio_id=i.socio.id, socio_nombre=i.socio.nombre_completo,
-                   estado=i.estado.name, creada=i.creada, plaza_desde=i.plaza_desde, desde_espera=i.desde_espera,
-                   baja_el=i.baja_el, asistio=i.asistio, puesto_espera=puesto)
+        return cls(
+            id=i.id,
+            actividad_id=i.actividad.id,
+            socio_id=i.socio.id,
+            socio_nombre=i.socio.nombre_completo,
+            estado=i.estado.name,
+            creada=i.creada,
+            plaza_desde=i.plaza_desde,
+            desde_espera=i.desde_espera,
+            baja_el=i.baja_el,
+            asistio=i.asistio,
+            puesto_espera=puesto,
+        )
 
 
 class Asistencia(Esquema):
@@ -205,8 +240,9 @@ class ValoracionCrear(Esquema):
 
     socio_id: int = Field(ge=1)
     estrellas: int = Field(ge=1, le=5)
-    comentario: str | None = Field(None, max_length=limites.COMENTARIO_VALORACION,
-                                   description="Solo lo lee el personal")
+    comentario: str | None = Field(
+        None, max_length=limites.COMENTARIO_VALORACION, description="Solo lo lee el personal"
+    )
 
 
 class ValoracionSalida(Esquema):
@@ -221,8 +257,13 @@ class ValoracionSalida(Esquema):
     @classmethod
     def desde(cls, v: Valoracion) -> ValoracionSalida:
         """Convierte una valoración."""
-        return cls(socio_id=v.socio.id, socio_nombre=v.socio.nombre_completo, estrellas=v.estrellas,
-                   comentario=v.comentario, fecha=v.fecha)
+        return cls(
+            socio_id=v.socio.id,
+            socio_nombre=v.socio.nombre_completo,
+            estrellas=v.estrellas,
+            comentario=v.comentario,
+            fecha=v.fecha,
+        )
 
 
 class MiActividadSalida(Esquema):
@@ -251,5 +292,11 @@ class ResumenCategoriaSalida(Esquema):
     @classmethod
     def desde(cls, r: ResumenCategoria) -> ResumenCategoriaSalida:
         """Convierte una fila del resumen (el personal ve la media aunque haya pocas valoraciones)."""
-        return cls(categoria=r.categoria, actividades=r.actividades, inscritos=r.inscritos, asistentes=r.asistentes,
-                   valoraciones=r.opinion.valoraciones, media=r.opinion.media)
+        return cls(
+            categoria=r.categoria,
+            actividades=r.actividades,
+            inscritos=r.inscritos,
+            asistentes=r.asistentes,
+            valoraciones=r.opinion.valoraciones,
+            media=r.opinion.media,
+        )

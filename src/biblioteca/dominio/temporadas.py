@@ -55,12 +55,15 @@ class TipoReto(Enum):
 
 
 # Cómo se nombra cada tipo de obra en las frases de los retos: (singular, plural).
-NOMBRES_TIPO_OBRA = {"libro": ("libro", "libros"), "revista": ("revista", "revistas"),
-                     "audiovisual": ("película o audiovisual", "películas o audiovisuales")}
+NOMBRES_TIPO_OBRA = {
+    "libro": ("libro", "libros"),
+    "revista": ("revista", "revistas"),
+    "audiovisual": ("película o audiovisual", "películas o audiovisuales"),
+}
 
 
 def _cuantas(n: int, singular: str, plural: str) -> str:
-    """"1 obra", "3 obras"."""
+    """ "1 obra", "3 obras"."""
     return f"{n} {singular if n == 1 else plural}"
 
 
@@ -194,8 +197,11 @@ class PremioRuta:
 
     def __post_init__(self) -> None:
         validar_entero(self.retos, "Los retos del premio", minimo=1, maximo=MAX_RETOS)
-        object.__setattr__(self, "descripcion",
-                           validar_texto(self.descripcion, "La descripción del premio", limites.DESCRIPCION_PREMIO))
+        object.__setattr__(
+            self,
+            "descripcion",
+            validar_texto(self.descripcion, "La descripción del premio", limites.DESCRIPCION_PREMIO),
+        )
         validar_entero(self.puntos, "Los puntos del premio", minimo=0, maximo=MAX_PUNTOS_PREMIO)
 
 
@@ -226,8 +232,16 @@ class Temporada(EntidadConId, Editable):
 
     CAMPOS_EDITABLES = frozenset({"nombre", "inicio", "fin", "rutas", "premios", "puntos_final"})
 
-    def __init__(self, nombre: str, inicio: date, fin: date, rutas: Iterable[Ruta], *,
-                 premios: Iterable[PremioRuta] = PREMIOS_DE_FABRICA, puntos_final: int = 50) -> None:
+    def __init__(
+        self,
+        nombre: str,
+        inicio: date,
+        fin: date,
+        rutas: Iterable[Ruta],
+        *,
+        premios: Iterable[PremioRuta] = PREMIOS_DE_FABRICA,
+        puntos_final: int = 50,
+    ) -> None:
         self._id = None
         self.nombre = nombre
         self.inicio = inicio

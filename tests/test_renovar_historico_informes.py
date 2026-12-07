@@ -28,8 +28,11 @@ def test_renovado_no_genera_multa_en_el_nuevo_plazo(esc):
         (lambda e: e.bib.renovar(e.qj1, date(2026, 1, 20)), date(2026, 1, 25), "ya se renovó"),
         (lambda e: None, date(2026, 2, 1), "venció el 31/01/2026"),
         (lambda e: None, date(2026, 1, 9), "anterior a la salida"),
-        (lambda e: (e.bib.prestar(e.luis, e.qj2, date(2026, 1, 10)), e.bib.reservar(e.eva, e.quijote)),
-         date(2026, 1, 20), "lista de espera"),
+        (
+            lambda e: (e.bib.prestar(e.luis, e.qj2, date(2026, 1, 10)), e.bib.reservar(e.eva, e.quijote)),
+            date(2026, 1, 20),
+            "lista de espera",
+        ),
         (lambda e: e.ana.cargar_multa(Decimal("1")), date(2026, 1, 20), "multas pendientes"),
         (lambda e: e.ana.suspender(date(2026, 1, 31)), date(2026, 1, 20), "suspendido"),
     ],

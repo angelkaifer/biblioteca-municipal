@@ -74,8 +74,13 @@ class ConsultaBne(ConsultaIsbn):
 
     def buscar(self, isbn: str) -> FichaImportada | None:
         """Ver ConsultaIsbn.buscar."""
-        parametros = {"version": "1.2", "operation": "searchRetrieve", "recordSchema": "marcxml",
-                      "maximumRecords": "1", "query": f"alma.isbn={re.sub(r'[^0-9Xx]', '', isbn)}"}
+        parametros = {
+            "version": "1.2",
+            "operation": "searchRetrieve",
+            "recordSchema": "marcxml",
+            "maximumRecords": "1",
+            "query": f"alma.isbn={re.sub(r'[^0-9Xx]', '', isbn)}",
+        }
         cuerpo = self._cliente.obtener(f"{self._base}?{urllib.parse.urlencode(parametros)}")
         if cuerpo is None:
             return None
@@ -117,13 +122,16 @@ class ConsultaOpenLibrary(ConsultaIsbn):
             return [str(x["name"]).strip() for x in datos.get(clave, []) if isinstance(x, dict) and x.get("name")]
 
         return FichaImportada(
-            origen=f"openlibrary:{limpio}", titulo=str(datos["title"]).strip(),
+            origen=f"openlibrary:{limpio}",
+            titulo=str(datos["title"]).strip(),
             subtitulo=str(datos["subtitle"]).strip() if datos.get("subtitle") else None,
-            anio=int(anio.group()) if anio else None, isbn=limpio,
+            anio=int(anio.group()) if anio else None,
+            isbn=limpio,
             paginas=paginas if isinstance(paginas, int) and paginas > 0 else None,
             editorial=(nombres("publishers") or [None])[0],
             contribuciones=tuple((n, RolAutoria.AUTOR) for n in nombres("authors")),
-            materias=tuple(nombres("subjects")[:10]))
+            materias=tuple(nombres("subjects")[:10]),
+        )
 
 
 FUENTES = {"bne": ConsultaBne, "openlibrary": ConsultaOpenLibrary}

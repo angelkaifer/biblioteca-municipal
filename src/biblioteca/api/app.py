@@ -53,9 +53,12 @@ from .web import montar_web
 SEGUNDOS_CATALOGO = 300  # El catálogo del quiosco se recalcula como mucho cada 5 minutos.
 
 
-def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
-               canales: Mapping[Canal, CanalAviso] | None = None,
-               consultas: Sequence[ConsultaIsbn] | None = None) -> FastAPI:
+def create_app(
+    ajustes: Ajustes | None = None,
+    motor: Engine | None = None,
+    canales: Mapping[Canal, CanalAviso] | None = None,
+    consultas: Sequence[ConsultaIsbn] | None = None,
+) -> FastAPI:
     """Crea la aplicación con sus rutas, manejadores de error y objetos compartidos.
 
     Args:
@@ -92,24 +95,54 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
     app.state.motor = motor
     app.state.cifrador = CifradorArgon2()
     app.state.canales = dict(canales) if canales is not None else crear_canales(ajustes, push=False)
-    app.state.consultas_isbn = (tuple(consultas) if consultas is not None else tuple(
-        consultas_configuradas(ajustes.fuentes_isbn, ajustes.contacto_fuentes, ajustes.tiempo_fuentes)))
+    app.state.consultas_isbn = (
+        tuple(consultas)
+        if consultas is not None
+        else tuple(consultas_configuradas(ajustes.fuentes_isbn, ajustes.contacto_fuentes, ajustes.tiempo_fuentes))
+    )
     app.state.limitador = LimitadorPeticiones(ajustes.limite_publico_por_minuto)
     app.state.intentos_cuenta = LimitadorIntentos(ajustes.intentos_por_cuenta)
     app.state.intentos_ip = LimitadorIntentos(ajustes.intentos_por_ip)
     app.state.cache_catalogo = CacheTemporal(SEGUNDOS_CATALOGO)
 
     if ajustes.lista_origenes_cors:  # Solo los orígenes indicados; nunca "*" con credenciales.
-        app.add_middleware(CORSMiddleware, allow_origins=ajustes.lista_origenes_cors,
-                           allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"])
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=ajustes.lista_origenes_cors,
+            allow_methods=["GET", "POST", "PATCH", "DELETE"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
 
     registrar_manejadores(app)
     instalar_auditoria(app, PREFIJO)
-    for router in (auth.router, obras.router, obras.materias, obras.vocabularios, obras.catalogo, secciones.router, ejemplares.router, socios.router,
-                   operacion.prestamos, operacion.reservas, operacion.avisos, mensajes.router, mensajes.push, mensajes.del_socio,
-                   informes.informes, informes.salud, fidelidad.router, actividades.router, actividades.del_socio,
-                   temporadas.router, temporadas.del_socio, importacion.router, privacidad.router,
-                   privacidad.del_socio, personal.router, auditoria.router):
+    for router in (
+        auth.router,
+        obras.router,
+        obras.materias,
+        obras.vocabularios,
+        obras.catalogo,
+        secciones.router,
+        ejemplares.router,
+        socios.router,
+        operacion.prestamos,
+        operacion.reservas,
+        operacion.avisos,
+        mensajes.router,
+        mensajes.push,
+        mensajes.del_socio,
+        informes.informes,
+        informes.salud,
+        fidelidad.router,
+        actividades.router,
+        actividades.del_socio,
+        temporadas.router,
+        temporadas.del_socio,
+        importacion.router,
+        privacidad.router,
+        privacidad.del_socio,
+        personal.router,
+        auditoria.router,
+    ):
         app.include_router(router, prefix=PREFIJO)
     montar_web(app)
     return app

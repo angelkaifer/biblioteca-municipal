@@ -32,8 +32,12 @@ vocabularios = APIRouter(prefix="/vocabularios", tags=["Catálogo"])
 catalogo = APIRouter(prefix="/catalogo", tags=["Catálogo"])
 
 
-@catalogo.get("", response_model=CatalogoLocal, dependencies=[LimitePublico],
-              responses={304: {"description": "El quiosco ya tiene esta versión (``If-None-Match``)"}})
+@catalogo.get(
+    "",
+    response_model=CatalogoLocal,
+    dependencies=[LimitePublico],
+    responses={304: {"description": "El quiosco ya tiene esta versión (``If-None-Match``)"}},
+)
 def catalogo_completo(request: Request, biblioteca: Bib) -> Response:
     """Todo el catálogo en una respuesta, para que el quiosco siga buscando si se cae el servidor.
 
@@ -41,7 +45,8 @@ def catalogo_completo(request: Request, biblioteca: Bib) -> Response:
     ``ETag``: con ``If-None-Match`` y sin cambios responde 304 sin cuerpo.
     """
     texto, etag = request.app.state.cache_catalogo.obtener(
-        lambda: CatalogoLocal.desde(biblioteca.catalogo_con_copias()).model_dump_json())
+        lambda: CatalogoLocal.desde(biblioteca.catalogo_con_copias()).model_dump_json()
+    )
     return respuesta_con_etag(request, texto, etag)
 
 
@@ -84,12 +89,16 @@ def listar_obras(
 
     El texto se busca sin distinguir mayúsculas. Solo se admite un criterio de texto a la vez.
     """
-    criterios = {CampoBusqueda.TODO: q, CampoBusqueda.TITULO: titulo, CampoBusqueda.AUTOR: autor,
-                 CampoBusqueda.MATERIA: materia}
+    criterios = {
+        CampoBusqueda.TODO: q,
+        CampoBusqueda.TITULO: titulo,
+        CampoBusqueda.AUTOR: autor,
+        CampoBusqueda.MATERIA: materia,
+    }
     pedidos = {campo: texto for campo, texto in criterios.items() if texto is not None}
     if len(pedidos) > 1:
         raise ValueError("Busca por un solo criterio de texto a la vez: q, título, autor o materia")
-    (campo, texto), = pedidos.items() if pedidos else ((CampoBusqueda.TODO, None),)
+    ((campo, texto),) = pedidos.items() if pedidos else ((CampoBusqueda.TODO, None),)
     filtro = FiltroObras(texto, campo, tipo, disponibles, orden == "recientes")
     pagina = biblioteca.filtrar_obras(filtro, desde, limite)
     return PaginaSalida.desde_pagina(pagina, lambda o: salida_obra(biblioteca, o))
@@ -101,10 +110,13 @@ def ver_obra(id_obra: int, biblioteca: Bib) -> ObraSalida:
     return salida_obra(biblioteca, biblioteca.obtener_obra(id_obra))
 
 
-@router.get("/{id_obra}/ejemplares", response_model=list[EjemplarSalida | EjemplarPublico],
-            dependencies=[LimitePublico], responses=errores(404))
-def ejemplares_de_obra(id_obra: int, biblioteca: Bib,
-                       cuenta: CuentaOpcional) -> list[EjemplarSalida | EjemplarPublico]:
+@router.get(
+    "/{id_obra}/ejemplares",
+    response_model=list[EjemplarSalida | EjemplarPublico],
+    dependencies=[LimitePublico],
+    responses=errores(404),
+)
+def ejemplares_de_obra(id_obra: int, biblioteca: Bib, cuenta: CuentaOpcional) -> list[EjemplarSalida | EjemplarPublico]:
     """Copias de una obra: dónde están y si están libres. El personal ve además su ficha completa.
 
     Para el público se omiten las copias de baja y nunca se dice para quién está apartada una copia.
@@ -121,8 +133,7 @@ def ejemplares_de_obra(id_obra: int, biblioteca: Bib,
     return salida
 
 
-@router.post("", response_model=ObraSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 409, 422))
+@router.post("", response_model=ObraSalida, status_code=status.HTTP_201_CREATED, responses=errores(401, 403, 409, 422))
 def catalogar(datos: ObraCrear, biblioteca: Bib, _: Bibliotecario) -> ObraSalida:
     """Catalogar un libro, revista o audiovisual (el campo ``tipo`` decide qué datos pide)."""
     obra = datos.a_dominio()

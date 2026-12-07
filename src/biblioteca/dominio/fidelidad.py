@@ -80,8 +80,11 @@ class Beneficios:
         Returns:
             True si ninguno de sus valores es menor.
         """
-        return (self.prestamos_extra >= otros.prestamos_extra and self.renovaciones_extra >= otros.renovaciones_extra
-                and self.dias_extra_recoger >= otros.dias_extra_recoger)
+        return (
+            self.prestamos_extra >= otros.prestamos_extra
+            and self.renovaciones_extra >= otros.renovaciones_extra
+            and self.dias_extra_recoger >= otros.dias_extra_recoger
+        )
 
     def textos(self) -> tuple[str, ...]:
         """Los beneficios en frases cortas, para mostrarlos al socio.
@@ -161,14 +164,33 @@ class AjustesFidelidad(Editable):
             coherentes (ver ``niveles``).
     """
 
-    CAMPOS_EDITABLES = frozenset({
-        "puntos_por_anio", "tope_anios", "puntos_devolucion", "puntos_reserva", "puntos_valoracion", "tope_semanal",
-        "meses_uso", "anios_por_sello", "niveles",
-    })
+    CAMPOS_EDITABLES = frozenset(
+        {
+            "puntos_por_anio",
+            "tope_anios",
+            "puntos_devolucion",
+            "puntos_reserva",
+            "puntos_valoracion",
+            "tope_semanal",
+            "meses_uso",
+            "anios_por_sello",
+            "niveles",
+        }
+    )
 
-    def __init__(self, *, puntos_por_anio: int = 25, tope_anios: int = 20, puntos_devolucion: int = 10,
-                 puntos_reserva: int = 5, puntos_valoracion: int = 5, tope_semanal: int = 100, meses_uso: int = 12, anios_por_sello: int = 5,
-                 niveles: Iterable[NivelFidelidad] = NIVELES_DE_FABRICA) -> None:
+    def __init__(
+        self,
+        *,
+        puntos_por_anio: int = 25,
+        tope_anios: int = 20,
+        puntos_devolucion: int = 10,
+        puntos_reserva: int = 5,
+        puntos_valoracion: int = 5,
+        tope_semanal: int = 100,
+        meses_uso: int = 12,
+        anios_por_sello: int = 5,
+        niveles: Iterable[NivelFidelidad] = NIVELES_DE_FABRICA,
+    ) -> None:
         self.puntos_por_anio = puntos_por_anio
         self.tope_anios = tope_anios
         self.puntos_devolucion = puntos_devolucion
@@ -333,8 +355,11 @@ class AjustesFidelidad(Editable):
             ValueError: Si es un motivo sin cantidad fija.
         """
         validar_tipo(motivo, MotivoPuntos, "El motivo")
-        fijos = {MotivoPuntos.DEVOLUCION: self._puntos_devolucion, MotivoPuntos.RESERVA: self._puntos_reserva,
-                 MotivoPuntos.VALORACION: self._puntos_valoracion}
+        fijos = {
+            MotivoPuntos.DEVOLUCION: self._puntos_devolucion,
+            MotivoPuntos.RESERVA: self._puntos_reserva,
+            MotivoPuntos.VALORACION: self._puntos_valoracion,
+        }
         if motivo not in fijos:
             raise ValueError(f"«{motivo.etiqueta}» no tiene una cantidad fija")
         return fijos[motivo]
@@ -434,9 +459,18 @@ class MovimientoPuntos:
 
     DE_PRESTAMO = frozenset({MotivoPuntos.DEVOLUCION, MotivoPuntos.RESERVA})
 
-    def __init__(self, socio: Socio, fecha: date, motivo: MotivoPuntos, puntos: int,
-                 prestamo: Prestamo | None = None, inscripcion: Inscripcion | None = None, *,
-                 temporada: Temporada | None = None, casilla: int | None = None) -> None:
+    def __init__(
+        self,
+        socio: Socio,
+        fecha: date,
+        motivo: MotivoPuntos,
+        puntos: int,
+        prestamo: Prestamo | None = None,
+        inscripcion: Inscripcion | None = None,
+        *,
+        temporada: Temporada | None = None,
+        casilla: int | None = None,
+    ) -> None:
         self._socio = validar_tipo(socio, Socio, "El socio")
         self._fecha = validar_fecha(fecha, "La fecha")
         self._motivo = validar_tipo(motivo, MotivoPuntos, "El motivo")

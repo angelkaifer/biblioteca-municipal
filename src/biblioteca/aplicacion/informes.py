@@ -63,8 +63,9 @@ def deudores(socios: Iterable[Socio]) -> tuple[Socio, ...]:
         Deudores ordenados por deuda (empates por apellidos y nombre).
     """
     # Empates por deuda resueltos por apellidos y nombre para que el informe sea determinista.
-    return tuple(sorted((s for s in socios if s.tiene_multas),
-                        key=lambda s: (-s.multas_pendientes, s.apellidos, s.nombre)))
+    return tuple(
+        sorted((s for s in socios if s.tiene_multas), key=lambda s: (-s.multas_pendientes, s.apellidos, s.nombre))
+    )
 
 
 def por_caducidad(avisos: Iterable[AvisoReserva]) -> tuple[AvisoReserva, ...]:
@@ -96,8 +97,10 @@ def informe_prestados(activos: Iterable[Prestamo]) -> str:
     return _lista(
         "Ejemplares prestados ahora:",
         "No hay ejemplares prestados.",
-        [f"{p.ejemplar} -> {p.socio.nombre_completo} (límite {p.fecha_limite:%d/%m/%Y})"
-         for p in por_vencimiento(activos)],
+        [
+            f"{p.ejemplar} -> {p.socio.nombre_completo} (límite {p.fecha_limite:%d/%m/%Y})"
+            for p in por_vencimiento(activos)
+        ],
     )
 
 
@@ -126,8 +129,7 @@ def informe_avisos(avisos: Iterable[AvisoReserva]) -> str:
     Returns:
         Informe en texto, o un mensaje si no hay avisos.
     """
-    return _lista("Avisos de reserva pendientes:", "No hay avisos pendientes.",
-                  [str(a) for a in por_caducidad(avisos)])
+    return _lista("Avisos de reserva pendientes:", "No hay avisos pendientes.", [str(a) for a in por_caducidad(avisos)])
 
 
 def informe_multa_total(historico: Iterable[Prestamo], pagos: Iterable[Pago] = ()) -> str:

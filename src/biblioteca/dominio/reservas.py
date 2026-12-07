@@ -95,8 +95,9 @@ class AvisoReserva:
         self._aceptado_el: date | None = None
 
     @classmethod
-    def restaurar(cls, ejemplar: Ejemplar, socio: Socio, fecha: date, *, fecha_limite: date,
-                  aceptado_el: date | None = None) -> AvisoReserva:
+    def restaurar(
+        cls, ejemplar: Ejemplar, socio: Socio, fecha: date, *, fecha_limite: date, aceptado_el: date | None = None
+    ) -> AvisoReserva:
         """Reconstruye un aviso guardado, con los plazos que se le dieron entonces.
 
         Args:
@@ -202,12 +203,17 @@ class AvisoReserva:
             raise ReglaIncumplida("La aceptación no puede ser anterior al aviso")
         if self.caducado(fecha):
             raise ReglaIncumplida(f"El plazo para aceptar {self._ejemplar} acabó el {self._fecha_limite:%d/%m/%Y}")
-        return AvisoReserva.restaurar(self._ejemplar, self._socio, self._fecha,
-                                      fecha_limite=fecha + timedelta(days=dias), aceptado_el=fecha)
+        return AvisoReserva.restaurar(
+            self._ejemplar, self._socio, self._fecha, fecha_limite=fecha + timedelta(days=dias), aceptado_el=fecha
+        )
 
     def __str__(self) -> str:
         if self.aceptado:
-            return (f"{self._ejemplar} apartado para {self._socio.nombre_completo}: aceptado el "
-                    f"{self._aceptado_el:%d/%m/%Y}, puede recogerlo hasta el {self._fecha_limite:%d/%m/%Y}")
-        return (f"{self._ejemplar} apartado para {self._socio.nombre_completo}: tiene hasta el "
-                f"{self._fecha_limite:%d/%m/%Y} para aceptarlo")
+            return (
+                f"{self._ejemplar} apartado para {self._socio.nombre_completo}: aceptado el "
+                f"{self._aceptado_el:%d/%m/%Y}, puede recogerlo hasta el {self._fecha_limite:%d/%m/%Y}"
+            )
+        return (
+            f"{self._ejemplar} apartado para {self._socio.nombre_completo}: tiene hasta el "
+            f"{self._fecha_limite:%d/%m/%Y} para aceptarlo"
+        )

@@ -18,8 +18,10 @@ CARPETA_WEB = Path(__file__).resolve().parents[1] / "web"
 SECCIONES = ("app", "mi", "quiosco", "comun")
 
 # Solo scripts, estilos y datos del propio servidor: corta la inyección de código de terceros.
-CSP_WEB = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
-           "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+CSP_WEB = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+    "font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
 CABECERAS_COMUNES = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -47,8 +49,7 @@ def montar_web(app: FastAPI, carpeta: Path = CARPETA_WEB) -> None:
         return RedirectResponse("/app/" if hay_web else "/docs")
 
     @app.middleware("http")
-    async def cabeceras_de_seguridad(request: Request,
-                                     siguiente: Callable[[Request], Awaitable[Response]]) -> Response:
+    async def cabeceras_de_seguridad(request: Request, siguiente: Callable[[Request], Awaitable[Response]]) -> Response:
         respuesta = await siguiente(request)
         for nombre, valor in CABECERAS_COMUNES.items():
             respuesta.headers.setdefault(nombre, valor)

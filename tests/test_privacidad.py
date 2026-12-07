@@ -115,10 +115,18 @@ def test_fechas_de_corte_calculadas_a_mano():
     assert not ajustes.toca_aplicar(HOY) and ajustes.toca_aplicar(HOY + timedelta(days=1))
 
 
-@pytest.mark.parametrize("cambio", [{"meses_anonimizar_baja": 73}, {"meses_anonimizar_baja": -1},
-                                    {"meses_historial": 11}, {"meses_historial": 241},
-                                    {"anios_carnet_caducado": 0}, {"texto_informativo": " "},
-                                    {"contacto_dpd": "x" * 301}])
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        {"meses_anonimizar_baja": 73},
+        {"meses_anonimizar_baja": -1},
+        {"meses_historial": 11},
+        {"meses_historial": 241},
+        {"anios_carnet_caducado": 0},
+        {"texto_informativo": " "},
+        {"contacto_dpd": "x" * 301},
+    ],
+)
 def test_plazos_fuera_de_margen(cambio):
     with pytest.raises(ValueError):
         AjustesPrivacidad().editar(**cambio)
@@ -140,13 +148,21 @@ def test_un_menor_de_14_no_se_inscribe_sin_tutor_ni_se_le_quita(esc):
 def test_tutor_releido_de_la_base_de_datos(esc):
     if isinstance(esc.bib._uow, UnidadDeTrabajoEnMemoria):
         pytest.skip("Solo tiene sentido releer en un almacén SQL")
-    leo = f.socio("Leo", nacimiento=date(2016, 3, 1), tutor=Tutor("Marta Gil", "20000000M", "Madre",
-                                                                    Contacto("marta@ejemplo.es", "600 777 888")))
+    leo = f.socio(
+        "Leo",
+        nacimiento=date(2016, 3, 1),
+        tutor=Tutor("Marta Gil", "20000000M", "Madre", Contacto("marta@ejemplo.es", "600 777 888")),
+    )
     esc.bib.registrar_socio(leo)
     otra = releer(esc.bib)
     leido = otra.socios.obtener(leo.id).tutor
     assert (leido.nombre, str(leido.documento), leido.relacion, leido.contacto.email, leido.contacto.telefono) == (
-        "Marta Gil", "20000000M", "Madre", "marta@ejemplo.es", "600777888")
+        "Marta Gil",
+        "20000000M",
+        "Madre",
+        "marta@ejemplo.es",
+        "600777888",
+    )
     otra.cerrar()
 
 
@@ -164,11 +180,21 @@ def con_rastros(esc):
     cuentas.crear_cuenta_socio(esc.ana, "clave-segura-1", "ana@ejemplo.es")
     cuentas.dar_codigo_acceso(esc.ana, ahora=a_las(HOY - timedelta(days=1)))
     with uow:
-        uow.notificaciones.agregar(Notificacion(esc.ana, TipoAviso.CARGO, Canal.EMAIL, "cargo:ana:email",
-                                                {"nombre": "Ana"}, "socio@ejemplo.es", a_las(HOY - timedelta(days=2))))
+        uow.notificaciones.agregar(
+            Notificacion(
+                esc.ana,
+                TipoAviso.CARGO,
+                Canal.EMAIL,
+                "cargo:ana:email",
+                {"nombre": "Ana"},
+                "socio@ejemplo.es",
+                a_las(HOY - timedelta(days=2)),
+            )
+        )
     avisos = ServicioAvisos(uow, {}, nombre_biblioteca="Biblioteca del barrio", url_publica="https://b.es")
-    avisos.suscribir(esc.ana, "https://push.ejemplo.es/ana", "p256dh-ana", "auth-ana", "Móvil de Ana",
-                     a_las(HOY - timedelta(days=3)))
+    avisos.suscribir(
+        esc.ana, "https://push.ejemplo.es/ana", "p256dh-ana", "auth-ana", "Móvil de Ana", a_las(HOY - timedelta(days=3))
+    )
     act = ServicioActividades(uow)
     dia = HOY - timedelta(days=3)
     taller = act.crear("Taller de encuadernación", "Taller", a_las(dia, 17), a_las(dia, 19), "Sala 1")
@@ -203,7 +229,11 @@ def test_anonimizar_a_peticion_borra_rastros_y_conserva_la_historia(esc, priv, c
         otra = releer(bib)
         leida = otra.socios.obtener(ana.id)
         assert (leida.nombre, leida.apellidos, leida.documento, leida.tipo()) == (
-            NOMBRE_ANONIMO, f"nº {ana.numero_carnet}", None, TipoSocio.ADULTO)
+            NOMBRE_ANONIMO,
+            f"nº {ana.numero_carnet}",
+            None,
+            TipoSocio.ADULTO,
+        )
         assert otra.actividades.valoraciones()[0].comentario is None
         otra.cerrar()
 
@@ -265,8 +295,13 @@ def test_plazos_calculados_a_mano(esc, priv, plazos):
     uow = esc.bib._uow
     assert plazos["Deudor"].multas_pendientes > 0
     resultado = priv.aplicar_plazos(HOY)
-    assert (resultado.bajas_por_caducidad, resultado.anonimizados, resultado.con_deuda,
-            resultado.prestamos_desligados, resultado.codigos_borrados) == (0, 1, 1, 2, 1)
+    assert (
+        resultado.bajas_por_caducidad,
+        resultado.anonimizados,
+        resultado.con_deuda,
+        resultado.prestamos_desligados,
+        resultado.codigos_borrados,
+    ) == (0, 1, 1, 2, 1)
     assert plazos["Baja"].anonimizado and not plazos["Reciente"].anonimizado
     assert not plazos["Deudor"].anonimizado
     lectora = [p.fecha_devolucion for p in uow.prestamos.de_socio(plazos["Lectora"].id)]
@@ -316,12 +351,19 @@ def test_baja_por_carnet_caducado_solo_con_aviso_previo(esc, priv):
         bib.registrar_socio(socio)
     priv.cambiar_ajustes(anios_carnet_caducado=2)
     assert [(s.nombre, d) for s, d in priv.socios_por_dar_de_baja(HOY)] == [
-        ("Caducado", HOY), ("Manana", date(2026, 12, 8))]
+        ("Caducado", HOY),
+        ("Manana", date(2026, 12, 8)),
+    ]
     # Avisos en pausa: no se da de baja a nadie sin haberle avisado.
     assert priv.aplicar_plazos(HOY).bajas_por_caducidad == 0
-    avisos = ServicioAvisos(bib._uow, {Canal.EMAIL: CanalEnMemoria(Canal.EMAIL)},
-                            nombre_biblioteca="Biblioteca del barrio", url_publica="https://b.es",
-                            plazos_privacidad=priv.aplicar_plazos, por_dar_de_baja=priv.socios_por_dar_de_baja)
+    avisos = ServicioAvisos(
+        bib._uow,
+        {Canal.EMAIL: CanalEnMemoria(Canal.EMAIL)},
+        nombre_biblioteca="Biblioteca del barrio",
+        url_publica="https://b.es",
+        plazos_privacidad=priv.aplicar_plazos,
+        por_dar_de_baja=priv.socios_por_dar_de_baja,
+    )
     avisos.cambiar_ajustes(activo=True, hoy=HOY - timedelta(days=29))
     assert priv.aplicar_plazos(HOY, forzar=True).bajas_por_caducidad == 0  # Activos hace 29 días: aún no.
     avisos.barrer(a_las(HOY, 9))
@@ -339,8 +381,12 @@ def test_los_avisos_de_un_menor_van_a_su_tutor(esc):
     leo = f.socio("Leo", nacimiento=date(2016, 3, 1), tutor=f.tutor(email="madre@ejemplo.es"))
     esc.bib.registrar_socio(leo)
     esc.bib.prestar(leo, esc.qj1, HOY)
-    avisos = ServicioAvisos(esc.bib._uow, {Canal.EMAIL: CanalEnMemoria(Canal.EMAIL)},
-                            nombre_biblioteca="Biblioteca del barrio", url_publica="https://b.es")
+    avisos = ServicioAvisos(
+        esc.bib._uow,
+        {Canal.EMAIL: CanalEnMemoria(Canal.EMAIL)},
+        nombre_biblioteca="Biblioteca del barrio",
+        url_publica="https://b.es",
+    )
     avisos.cambiar_ajustes(activo=True, hoy=HOY)
     avisos.barrer(a_las(HOY + timedelta(days=19), 9))  # Vence el 28/12 (21 días): aviso 2 días antes.
     (n,) = esc.bib._uow.notificaciones.listar()

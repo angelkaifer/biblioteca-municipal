@@ -23,9 +23,15 @@ from biblioteca.infraestructura.importacion.marc import (
 from biblioteca.infraestructura.importacion.perfiles import perfil_desde_json
 
 MUESTRA = Path(__file__).parent / "datos" / "importacion" / "muestra.xml"
-PERFIL = PerfilImportacion(nombre="Red de prueba", campo_copias="949", subcampo_signatura="b",
-                           subcampo_ubicacion="c", subcampo_biblioteca="d", bibliotecas=frozenset({"Central"}),
-                           secciones={"Narrativa adultos": "N"})
+PERFIL = PerfilImportacion(
+    nombre="Red de prueba",
+    campo_copias="949",
+    subcampo_signatura="b",
+    subcampo_ubicacion="c",
+    subcampo_biblioteca="d",
+    bibliotecas=frozenset({"Central"}),
+    secciones={"Narrativa adultos": "N"},
+)
 
 
 def a_iso2709(registro: RegistroMarc) -> bytes:
@@ -63,26 +69,42 @@ def test_marcxml_lee_los_seis_registros_de_la_muestra():
 def test_ficha_completa_con_puntuacion_isbd_limpia():
     ficha = ficha_desde_marc(registros()[0], PERFIL, prefijo="red:")
     assert ficha == FichaImportada(
-        origen="red:rec1", titulo="Don Quijote de la Mancha", subtitulo="edición de Francisco Rico", anio=2015,
-        isbn="9788437604947", paginas=1376, editorial="Cátedra", idioma="es",
+        origen="red:rec1",
+        titulo="Don Quijote de la Mancha",
+        subtitulo="edición de Francisco Rico",
+        anio=2015,
+        isbn="9788437604947",
+        paginas=1376,
+        editorial="Cátedra",
+        idioma="es",
         # El editor literario ("ed. lit.") no es autoría; la materia repetida en minúsculas sale una vez.
-        contribuciones=(("Cervantes Saavedra, Miguel de", RolAutoria.AUTOR),), materias=("Novela española",),
-        copias=(CopiaImportada("BC001", "N CER don", "Narrativa adultos", "Central"),
-                CopiaImportada("BC002", "I CER don", "Infantil", "Central"),
-                CopiaImportada("BC003", None, "Narrativa adultos", "Sucursal Norte")))
+        contribuciones=(("Cervantes Saavedra, Miguel de", RolAutoria.AUTOR),),
+        materias=("Novela española",),
+        copias=(
+            CopiaImportada("BC001", "N CER don", "Narrativa adultos", "Central"),
+            CopiaImportada("BC002", "I CER don", "Infantil", "Central"),
+            CopiaImportada("BC003", None, "Narrativa adultos", "Sucursal Norte"),
+        ),
+    )
 
 
 def test_ficha_con_260_isbn10_roles_por_codigo_y_paginas_en_ingles():
     ficha = ficha_desde_marc(registros()[1], PERFIL)
     assert (ficha.anio, ficha.isbn, ficha.paginas, ficha.editorial, ficha.idioma) == (
-        1985, "0306406152", 250, "Plenum Press", "en")
+        1985,
+        "0306406152",
+        250,
+        "Plenum Press",
+        "en",
+    )
     assert ficha.contribuciones == (("Smith, John", RolAutoria.AUTOR), ("Pérez, Ana", RolAutoria.TRADUCTOR))
 
 
 def test_registros_que_no_son_libros_o_sin_titulo_se_rechazan_con_motivo():
     leidos = registros()
     assert ficha_desde_marc(leidos[3]) == RegistroRechazado(
-        "rec4", "Publicación seriada (revistas): aún no se importa", "Revista de prueba")
+        "rec4", "Publicación seriada (revistas): aún no se importa", "Revista de prueba"
+    )
     assert ficha_desde_marc(leidos[5]) == RegistroRechazado("rec6", "Sin título")
 
 
@@ -90,17 +112,27 @@ def test_sin_perfil_de_copias_no_hay_copias():
     assert ficha_desde_marc(registros()[0]).copias == ()
 
 
-@pytest.mark.parametrize(("extension", "paginas"), [
-    ("xii, 250 pages", 250), ("2 v. (350, 420 p.)", 420), ("315 págs.", 315), ("1 recurso en línea", None),
-    ("0 p.", None)])
+@pytest.mark.parametrize(
+    ("extension", "paginas"),
+    [
+        ("xii, 250 pages", 250),
+        ("2 v. (350, 420 p.)", 420),
+        ("315 págs.", 315),
+        ("1 recurso en línea", None),
+        ("0 p.", None),
+    ],
+)
 def test_paginas_desde_la_extension(extension, paginas):
-    registro = RegistroMarc("00000nam a2200000 i 4500", {}, [("245", "10", [("a", "T")]), ("300", "  ", [("a", extension)])])
+    registro = RegistroMarc(
+        "00000nam a2200000 i 4500", {}, [("245", "10", [("a", "T")]), ("300", "  ", [("a", extension)])]
+    )
     assert ficha_desde_marc(registro).paginas == paginas
 
 
 def test_anio_del_008_si_no_hay_264_ni_260():
-    registro = RegistroMarc("00000nam a2200000 i 4500", {"008": "150101s1999    sp " + " " * 17 + "spa d"},
-                            [("245", "10", [("a", "T")])])
+    registro = RegistroMarc(
+        "00000nam a2200000 i 4500", {"008": "150101s1999    sp " + " " * 17 + "spa d"}, [("245", "10", [("a", "T")])]
+    )
     assert ficha_desde_marc(registro).anio == 1999
 
 
@@ -124,8 +156,10 @@ def test_iso2709_mal_formado():
 
 
 def test_xml_con_entidades_se_rechaza_sin_expandirlas():
-    bomba = (b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
-             b'<collection><record><leader>&b;</leader></record></collection>')
+    bomba = (
+        b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
+        b"<collection><record><leader>&b;</leader></record></collection>"
+    )
     with pytest.raises(ValueError):  # defusedxml: EntitiesForbidden es un ValueError.
         list(leer_marcxml(io.BytesIO(bomba)))
 
@@ -149,11 +183,14 @@ def test_formato_por_extension_o_por_contenido_tambien_en_gz(tmp_path):
 # ------------------------------------------------------------ ISBN y perfil
 
 
-@pytest.mark.parametrize(("entrada", "isbn13"), [
-    ("84-376-0494-X", "9788437604947"),  # Control X (=10): 8·10+4·9+3·8+7·7+6·6+0·5+4·4+9·3+4·2+10 = 286 = 11·26.
-    ("0-306-40615-2", "9780306406157"),
-    ("978-84-376-0494-7", "9788437604947"),
-])
+@pytest.mark.parametrize(
+    ("entrada", "isbn13"),
+    [
+        ("84-376-0494-X", "9788437604947"),  # Control X (=10): 8·10+4·9+3·8+7·7+6·6+0·5+4·4+9·3+4·2+10 = 286 = 11·26.
+        ("0-306-40615-2", "9780306406157"),
+        ("978-84-376-0494-7", "9788437604947"),
+    ],
+)
 def test_isbn10_se_convierte_a_13(entrada, isbn13):
     assert isbn_de(entrada).valor == isbn13
 
@@ -181,11 +218,25 @@ def test_perfil_no_valido(datos):
 
 def test_perfil_desde_json(tmp_path):
     ruta = tmp_path / "perfil.json"
-    ruta.write_text(json.dumps({"_nota": "comentario", "nombre": "Red", "campo_copias": "949",
-                                "bibliotecas": ["Central"], "secciones": {"Infantil": "I"}}), encoding="utf-8")
+    ruta.write_text(
+        json.dumps(
+            {
+                "_nota": "comentario",
+                "nombre": "Red",
+                "campo_copias": "949",
+                "bibliotecas": ["Central"],
+                "secciones": {"Infantil": "I"},
+            }
+        ),
+        encoding="utf-8",
+    )
     perfil = perfil_desde_json(ruta)
     assert (perfil.nombre, perfil.campo_copias, perfil.bibliotecas, dict(perfil.secciones)) == (
-        "Red", "949", frozenset({"Central"}), {"infantil": "I"})
+        "Red",
+        "949",
+        frozenset({"Central"}),
+        {"infantil": "I"},
+    )
     ruta.write_text('{"campo_copia": "949"}', encoding="utf-8")
     with pytest.raises(ValueError, match="campo_copia"):
         perfil_desde_json(ruta)

@@ -46,7 +46,8 @@ def test_programar_apuntarse_y_pasar_lista(pagina: Page, movil: Page, servidor: 
     club.get_by_role("button", name="Apuntarme a la lista de espera").click()
     expect(movil.get_by_text("Estás el 1.º en la lista de espera").first).to_be_visible()
     expect(movil.get_by_role("link", name="Añadir a mi calendario").first).to_have_attribute(
-        "href", re.compile(r"/api/v1/actividades/\d+/calendario\.ics$"))
+        "href", re.compile(r"/api/v1/actividades/\d+/calendario\.ics$")
+    )
     capturar(movil, "48-portal-actividades")
 
     pagina.reload()

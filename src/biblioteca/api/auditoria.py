@@ -54,9 +54,16 @@ def apunte_de(request: Request, estado: int, prefijo: str) -> ApunteAuditoria:
     objeto = ", ".join(f"{k}={v}" for k, v in sorted(request.path_params.items()))
     cuenta_id, rol = getattr(request.state, CLAVE_CUENTA, (None, None))
     ip = request.client.host if request.client else None
-    return ApunteAuditoria(ahora_utc(), request.method, ruta[:limites.RUTA_AUDITORIA],
-                           objeto[:limites.OBJETO_AUDITORIA], estado, cuenta_id, rol,
-                           None if ip is None else ip[:limites.IP])
+    return ApunteAuditoria(
+        ahora_utc(),
+        request.method,
+        ruta[: limites.RUTA_AUDITORIA],
+        objeto[: limites.OBJETO_AUDITORIA],
+        estado,
+        cuenta_id,
+        rol,
+        None if ip is None else ip[: limites.IP],
+    )
 
 
 def instalar_auditoria(app: FastAPI, prefijo: str) -> None:
@@ -82,6 +89,7 @@ def instalar_auditoria(app: FastAPI, prefijo: str) -> None:
             try:
                 await run_in_threadpool(guardar, apunte_de(request, respuesta.status_code, prefijo))
             except Exception:  # El registro nunca tumba una respuesta que ya se dio.
-                registro.exception("No se ha podido guardar el apunte de auditoría de %s %s",
-                                   request.method, request.url.path)
+                registro.exception(
+                    "No se ha podido guardar el apunte de auditoría de %s %s", request.method, request.url.path
+                )
         return respuesta

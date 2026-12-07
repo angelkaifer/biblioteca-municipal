@@ -66,9 +66,13 @@ def test_obra_ya_guardada_no_se_agrega_otra_vez(uow, datos):
 
 @pytest.mark.parametrize(
     ("texto", "en", "esperado"),
-    [("QUIJOTE", CampoBusqueda.TITULO, "quijote"), ("primera", CampoBusqueda.TITULO, "quijote"),
-     ("cervantes", CampoBusqueda.AUTOR, "quijote"), ("divulg", CampoBusqueda.MATERIA, "muy"),
-     ("nada", CampoBusqueda.TITULO, None)],
+    [
+        ("QUIJOTE", CampoBusqueda.TITULO, "quijote"),
+        ("primera", CampoBusqueda.TITULO, "quijote"),
+        ("cervantes", CampoBusqueda.AUTOR, "quijote"),
+        ("divulg", CampoBusqueda.MATERIA, "muy"),
+        ("nada", CampoBusqueda.TITULO, None),
+    ],
 )
 def test_buscar_obras(uow, datos, texto, en, esperado):
     quijote, muy, *_ = datos
@@ -209,8 +213,11 @@ def test_aviso_aceptado_y_plazos_releidos(uow, datos):
     otra = f.UnidadDeTrabajoSql(uow._motor)
     try:
         leido = otra.avisos.de_ejemplar("QJ-1")
-        assert (leido.fecha, leido.aceptado_el, leido.fecha_limite) == (date(2026, 1, 1), date(2026, 1, 3),
-                                                                        date(2026, 1, 7))
+        assert (leido.fecha, leido.aceptado_el, leido.fecha_limite) == (
+            date(2026, 1, 1),
+            date(2026, 1, 3),
+            date(2026, 1, 7),
+        )
         assert (otra.avisos.ajustes().dias_para_aceptar, otra.avisos.ajustes().dias_para_recoger) == (5, 3)
     finally:
         otra.cerrar()
@@ -338,8 +345,15 @@ INSTANTE = datetime(2026, 12, 20, 8, 30, tzinfo=timezone.utc)
 
 
 def _notificacion(socio, clave, creada=INSTANTE, canal=Canal.EMAIL):
-    return Notificacion(socio, TipoAviso.VENCE_PRONTO, canal, clave, {"titulo": "El Quijote", "_copia": "QJ-1"},
-                        "socio@ejemplo.es", creada)
+    return Notificacion(
+        socio,
+        TipoAviso.VENCE_PRONTO,
+        canal,
+        clave,
+        {"titulo": "El Quijote", "_copia": "QJ-1"},
+        "socio@ejemplo.es",
+        creada,
+    )
 
 
 def test_notificaciones_clave_unica_y_pendientes_por_hora(uow, datos):
@@ -422,7 +436,11 @@ def test_ajustes_y_plantillas_de_avisos(uow, datos):
         try:
             leidos = otra.config_avisos.ajustes()
             assert (leidos.activo, leidos.activo_desde, leidos.hora_envio, leidos.pie) == (
-                True, date(2026, 12, 1), 8, "Biblioteca del barrio")
+                True,
+                date(2026, 12, 1),
+                8,
+                "Biblioteca del barrio",
+            )
             leida = otra.config_avisos.plantilla(TipoAviso.CARGO)
             assert (leida.asunto, leida.activa) == ("Cargo de {importe}", False)
         finally:

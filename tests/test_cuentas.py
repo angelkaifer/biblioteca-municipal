@@ -31,8 +31,9 @@ def test_crear_bibliotecario_y_autenticar(cuentas):
     assert cuentas.autenticar(" MARTA@biblioteca.es ", CLAVE) is marta
 
 
-@pytest.mark.parametrize("email, clave", [("marta@biblioteca.es", "otra contraseña"),
-                                          ("nadie@biblioteca.es", CLAVE), (None, CLAVE)])
+@pytest.mark.parametrize(
+    "email, clave", [("marta@biblioteca.es", "otra contraseña"), ("nadie@biblioteca.es", CLAVE), (None, CLAVE)]
+)
 def test_autenticar_falla_sin_decir_por_que(cuentas, email, clave):
     cuentas.crear_personal("marta@biblioteca.es", CLAVE)
     assert cuentas.autenticar(email, clave) is None
@@ -110,10 +111,18 @@ def test_formato_del_codigo():
     assert len({nuevo_codigo() for _ in range(200)}) == 200
 
 
-@pytest.mark.parametrize("tecleado, limpio", [
-    ("k7m2-q9xd", "K7M2Q9XD"), (" K7M2 Q9XD ", "K7M2Q9XD"), ("K7M2Q9XD", "K7M2Q9XD"),
-    ("K7M2-Q9X", None), ("K7M2-Q9X0", None), (None, None), ("K7M2-Q9XDA", None),
-])
+@pytest.mark.parametrize(
+    "tecleado, limpio",
+    [
+        ("k7m2-q9xd", "K7M2Q9XD"),
+        (" K7M2 Q9XD ", "K7M2Q9XD"),
+        ("K7M2Q9XD", "K7M2Q9XD"),
+        ("K7M2-Q9X", None),
+        ("K7M2-Q9X0", None),
+        (None, None),
+        ("K7M2-Q9XDA", None),
+    ],
+)
 def test_normalizar_codigo(tecleado, limpio):
     assert normalizar_codigo(tecleado) == limpio
 
@@ -143,8 +152,9 @@ def test_el_codigo_caduca_a_las_72_horas(esc, cuentas):
     claro, _ = cuentas.dar_codigo_acceso(esc.ana, ahora=AHORA)
     with pytest.raises(ReglaIncumplida, match="no son válidos"):
         cuentas.activar_con_codigo(esc.ana.numero_carnet, claro, CLAVE, ahora=AHORA + timedelta(hours=72))
-    cuenta = cuentas.activar_con_codigo(esc.ana.numero_carnet, claro, CLAVE,
-                                        ahora=AHORA + timedelta(hours=71, minutes=59))
+    cuenta = cuentas.activar_con_codigo(
+        esc.ana.numero_carnet, claro, CLAVE, ahora=AHORA + timedelta(hours=71, minutes=59)
+    )
     assert cuenta.socio is esc.ana
 
 
@@ -157,8 +167,10 @@ def test_dar_otro_codigo_anula_el_anterior(esc, cuentas):
     cuentas.activar_con_codigo(esc.ana.numero_carnet, segundo, CLAVE, ahora=AHORA + timedelta(minutes=6))
 
 
-@pytest.mark.parametrize("carnet, codigo", [("000099", "K7M2-Q9XD"), ("abc", "K7M2-Q9XD"), ("-1", "K7M2-Q9XD"),
-                                            (None, "K7M2-Q9XD"), ("000001", "nada")])
+@pytest.mark.parametrize(
+    "carnet, codigo",
+    [("000099", "K7M2-Q9XD"), ("abc", "K7M2-Q9XD"), ("-1", "K7M2-Q9XD"), (None, "K7M2-Q9XD"), ("000001", "nada")],
+)
 def test_mismo_error_sin_dar_pistas(esc, cuentas, carnet, codigo):
     cuentas.dar_codigo_acceso(esc.ana, ahora=AHORA)
     with pytest.raises(ReglaIncumplida, match="^El número de carnet o el código de acceso no son válidos$"):
@@ -212,10 +224,14 @@ def test_cambiar_la_contrasena_cierra_las_sesiones(esc, cuentas):
     assert cuenta.version_sesion == 2
 
 
-@pytest.mark.parametrize("creado, horas, error", [
-    (datetime(2026, 3, 10, 9, 0), 72, ValueError),  # Sin zona horaria: ambiguo.
-    (AHORA, 0, ValueError), ("2026-03-10", 72, TypeError),
-])
+@pytest.mark.parametrize(
+    "creado, horas, error",
+    [
+        (datetime(2026, 3, 10, 9, 0), 72, ValueError),  # Sin zona horaria: ambiguo.
+        (AHORA, 0, ValueError),
+        ("2026-03-10", 72, TypeError),
+    ],
+)
 def test_codigo_de_acceso_no_valido(creado, horas, error):
     with pytest.raises(error):
         CodigoAcceso(f.socio(), "hash", creado, horas)

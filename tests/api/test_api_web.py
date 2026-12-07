@@ -13,6 +13,7 @@ URL = "/api/v1"
 
 # ---------------------------------------------------------------- ficheros y cabeceras
 
+
 def test_la_raiz_abre_la_vista_del_personal(api):
     respuesta = api.cliente.get("/", follow_redirects=False)
     assert respuesta.status_code == 307 and respuesta.headers["location"] == "/app/"
@@ -27,8 +28,12 @@ def test_sin_carpeta_web_la_raiz_lleva_a_la_documentacion(tmp_path):
 
 
 def test_las_pantallas_se_sirven_con_cabeceras_de_seguridad(api):
-    for ruta, contiene in (("/app/", "pantalla-entrar"), ("/mi/", "formulario-activar"), ("/quiosco/", "quiosco.js"),
-                            ("/comun/api.js", "ErrorApi")):
+    for ruta, contiene in (
+        ("/app/", "pantalla-entrar"),
+        ("/mi/", "formulario-activar"),
+        ("/quiosco/", "quiosco.js"),
+        ("/comun/api.js", "ErrorApi"),
+    ):
         respuesta = api.cliente.get(ruta)
         assert respuesta.status_code == 200 and contiene in respuesta.text, ruta
         assert respuesta.headers["content-security-policy"] == CSP_WEB
@@ -64,6 +69,7 @@ def test_no_se_sirven_ficheros_fuera_de_web(api):
 
 # ---------------------------------------------------------------- datos públicos
 
+
 def test_datos_de_la_biblioteca_con_la_fecha_de_madrid(api):
     respuesta = api.cliente.get(f"{URL}/biblioteca")
     assert respuesta.json() == {"nombre": "Biblioteca del barrio", "municipio": "Madrid", "hoy": HOY.isoformat()}
@@ -71,9 +77,18 @@ def test_datos_de_la_biblioteca_con_la_fecha_de_madrid(api):
 
 def test_materias_publicas_con_cuantas_obras_tiene_cada_una(api):
     # El Quijote: Novela y Clásicos. Se añade otra novela: Novela pasa a 2.
-    api.cliente.post(f"{URL}/obras", headers=api.marta, json={
-        "tipo": "libro", "titulo": "La Regenta", "anio": 1884, "isbn": "978-84-206-3301-5", "paginas": 800,
-        "materias": ["Novela"]})
+    api.cliente.post(
+        f"{URL}/obras",
+        headers=api.marta,
+        json={
+            "tipo": "libro",
+            "titulo": "La Regenta",
+            "anio": 1884,
+            "isbn": "978-84-206-3301-5",
+            "paginas": 800,
+            "materias": ["Novela"],
+        },
+    )
     respuesta = api.cliente.get(f"{URL}/materias")
     assert respuesta.status_code == 200
     assert respuesta.json() == [{"materia": "Clásicos", "obras": 1}, {"materia": "Novela", "obras": 2}]
@@ -81,13 +96,16 @@ def test_materias_publicas_con_cuantas_obras_tiene_cada_una(api):
 
 # ---------------------------------------------------------------- consultas del personal
 
+
 def test_buscar_socio_por_documento(api):
     documento = api.cliente.get(f"{URL}/socios/{api.id_eva}", headers=api.marta).json()["documento"]
     encontrado = api.cliente.get(f"{URL}/socios", params={"documento": documento.lower()}, headers=api.marta).json()
     assert encontrado["total"] == 1 and encontrado["elementos"][0]["id"] == api.id_eva
     nadie = api.cliente.get(f"{URL}/socios", params={"documento": "00000000T"}, headers=api.marta).json()
     assert nadie["total"] == 0 and nadie["elementos"] == []
-    problema(api.cliente.get(f"{URL}/socios", params={"documento": "12345678A"}, headers=api.marta), 422, "DATO_INVALIDO")
+    problema(
+        api.cliente.get(f"{URL}/socios", params={"documento": "12345678A"}, headers=api.marta), 422, "DATO_INVALIDO"
+    )
     problema(api.cliente.get(f"{URL}/socios", params={"documento": documento}, headers=api.ana), 403, "PROHIBIDO")
 
 
@@ -117,7 +135,8 @@ def test_avisos_pendientes_para_el_personal(api):
 
     avisos = api.cliente.get(f"{URL}/avisos", headers=api.marta).json()
     assert [(a["codigo_barras"], a["socio_nombre"], a["fecha_limite"]) for a in avisos] == [
-        ("QJ-0001", "Luis Martín Ruiz", "2026-03-12")]  # 3 días para aceptar, contando el 10.
+        ("QJ-0001", "Luis Martín Ruiz", "2026-03-12")
+    ]  # 3 días para aceptar, contando el 10.
     assert avisos[0]["estado"] == "POR_DECIDIR" and "suspendido" in avisos[0]["impedimento"]
     ficha = api.cliente.get(f"{URL}/ejemplares/QJ-0001", headers=api.marta).json()
     assert ficha["situacion"] == "APARTADO" and ficha["aviso"]["socio_id"] == api.id_luis and ficha["prestamo"] is None

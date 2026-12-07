@@ -55,8 +55,13 @@ def crear_token(cuenta: Cuenta, secreto: str, minutos: int, ahora: datetime | No
         El token JWT.
     """
     emitido = ahora or datetime.now(timezone.utc)
-    datos = {"sub": str(cuenta.id), "rol": cuenta.rol.name, "ver": cuenta.version_sesion, "iat": emitido,
-             "exp": emitido + timedelta(minutes=minutos)}
+    datos = {
+        "sub": str(cuenta.id),
+        "rol": cuenta.rol.name,
+        "ver": cuenta.version_sesion,
+        "iat": emitido,
+        "exp": emitido + timedelta(minutes=minutos),
+    }
     return jwt.encode(datos, secreto, algorithm=ALGORITMO)
 
 

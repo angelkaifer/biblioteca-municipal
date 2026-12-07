@@ -82,8 +82,15 @@ class ServicioPersonal:
         cuenta = self._cuentas.crear_personal(email, provisional, rol, nombre, provisional=True)
         return provisional, cuenta
 
-    def cambiar(self, por: Cuenta, id_cuenta: int, *, nombre: str | None = None, email: str | None = None,
-                rol: Rol | None = None) -> Cuenta:
+    def cambiar(
+        self,
+        por: Cuenta,
+        id_cuenta: int,
+        *,
+        nombre: str | None = None,
+        email: str | None = None,
+        rol: Rol | None = None,
+    ) -> Cuenta:
         """Cambia el nombre, el email o el rol de una cuenta del personal.
 
         Args:

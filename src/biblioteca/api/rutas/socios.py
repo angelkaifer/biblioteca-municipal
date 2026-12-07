@@ -32,8 +32,7 @@ TIPO_OBRA = {Libro: "libro", Revista: "revista", Audiovisual: "audiovisual"}
 router = APIRouter(prefix="/socios", tags=["Socios y pagos"])
 
 
-@router.post("", response_model=SocioSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 409, 422))
+@router.post("", response_model=SocioSalida, status_code=status.HTTP_201_CREATED, responses=errores(401, 403, 409, 422))
 def inscribir(datos: SocioCrear, biblioteca: Bib, _: Bibliotecario) -> SocioSalida:
     """Inscribir a un socio. Para que use el portal, dale después un código de acceso."""
     socio = datos.a_dominio()
@@ -43,7 +42,8 @@ def inscribir(datos: SocioCrear, biblioteca: Bib, _: Bibliotecario) -> SocioSali
 
 @router.get("", response_model=PaginaSalida[SocioSalida], responses=errores(401, 403, 422))
 def listar_socios(
-    biblioteca: Bib, _: Bibliotecario,
+    biblioteca: Bib,
+    _: Bibliotecario,
     documento: Annotated[str | None, Query(max_length=20, description="DNI o NIE exacto")] = None,
     limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_POR_DEFECTO,
     desde: Annotated[int, Query(ge=0)] = 0,
@@ -89,8 +89,9 @@ def dar_de_baja(id_socio: int, biblioteca: Bib, _: Bibliotecario) -> SocioSalida
 
 
 @router.get("/{id_socio}/prestamos", response_model=list[PrestamoSalida], responses=errores(401, 403, 404))
-def prestamos_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual,
-                        activos: bool = False) -> list[PrestamoSalida]:
+def prestamos_del_socio(
+    id_socio: int, biblioteca: Bib, cuenta: CuentaActual, activos: bool = False
+) -> list[PrestamoSalida]:
     """Préstamos del socio: todos, o solo los abiertos con ``activos=true``.
 
     Los abiertos dicen si se pueden renovar ahora (``motivo_no_renovar`` vacío) o por qué no.
@@ -98,8 +99,7 @@ def prestamos_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual,
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
     prestamos = biblioteca.prestamos_activos_de(socio) if activos else biblioteca.prestamos_de(socio)
-    return [PrestamoSalida.desde(p, biblioteca.motivo_para_no_renovar(p) if p.activo else None)
-            for p in prestamos]
+    return [PrestamoSalida.desde(p, biblioteca.motivo_para_no_renovar(p) if p.activo else None) for p in prestamos]
 
 
 @router.get("/{id_socio}/avisos", response_model=list[AvisoSalida], responses=errores(401, 403, 404))
@@ -118,18 +118,32 @@ def pagos_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual) -> lis
     return [PagoSalida.desde(p) for p in biblioteca.pagos_de(socio)]
 
 
-@router.post("/{id_socio}/pagos", response_model=PagoSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 404, 409, 422))
+@router.post(
+    "/{id_socio}/pagos",
+    response_model=PagoSalida,
+    status_code=status.HTTP_201_CREATED,
+    responses=errores(401, 403, 404, 409, 422),
+)
 def cobrar(id_socio: int, datos: PagoCrear, biblioteca: Bib, _: Bibliotecario) -> PagoSalida:
     """Cobrar deuda (total o parcial). No se puede cobrar más de lo que debe."""
     socio = biblioteca.obtener_socio(id_socio)
     return PagoSalida.desde(biblioteca.pagar_multa(socio, datos.importe, concepto=datos.concepto))
 
 
-@router.post("/{id_socio}/codigo-acceso", response_model=CodigoAccesoSalida, status_code=status.HTTP_201_CREATED,
-             responses=errores(401, 403, 404, 409))
-def dar_codigo_acceso(id_socio: int, biblioteca: Bib, cuentas: Cuentas, avisos: Avisos, cuenta: Bibliotecario,
-                      datos: CodigoAccesoEntrada | None = None) -> CodigoAccesoSalida:
+@router.post(
+    "/{id_socio}/codigo-acceso",
+    response_model=CodigoAccesoSalida,
+    status_code=status.HTTP_201_CREATED,
+    responses=errores(401, 403, 404, 409),
+)
+def dar_codigo_acceso(
+    id_socio: int,
+    biblioteca: Bib,
+    cuentas: Cuentas,
+    avisos: Avisos,
+    cuenta: Bibliotecario,
+    datos: CodigoAccesoEntrada | None = None,
+) -> CodigoAccesoSalida:
     """Crear un código de acceso de un solo uso (72 h) para que el socio active su cuenta o
     recupere su contraseña en el portal. Anula los anteriores. Solo se muestra esta vez.
 
@@ -152,8 +166,16 @@ def reservas_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual) -> 
     """Listas de espera del socio, con su puesto en cada una."""
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
-    return [ReservaDeSocioSalida(obra_id=r.obra.id, titulo=r.obra.titulo, tipo=TIPO_OBRA[type(r.obra)],
-                                 posicion=r.posicion, en_cola=r.en_cola) for r in biblioteca.reservas_de(socio)]
+    return [
+        ReservaDeSocioSalida(
+            obra_id=r.obra.id,
+            titulo=r.obra.titulo,
+            tipo=TIPO_OBRA[type(r.obra)],
+            posicion=r.posicion,
+            en_cola=r.en_cola,
+        )
+        for r in biblioteca.reservas_de(socio)
+    ]
 
 
 @router.get("/{id_socio}/condiciones", response_model=CondicionesSalida, responses=errores(401, 403, 404))
@@ -162,11 +184,16 @@ def condiciones_del_socio(id_socio: int, biblioteca: Bib, cuenta: CuentaActual) 
     socio = biblioteca.obtener_socio(id_socio)
     exigir_propio(cuenta, socio)
     condiciones, plazos = biblioteca.condiciones(socio), biblioteca.plazos_reserva
-    return CondicionesSalida(limite_prestamos=condiciones.limite_prestamos,
-                             prestamos_abiertos=len(biblioteca.prestamos_activos_de(socio)),
-                             renovaciones=condiciones.renovaciones, dias_para_aceptar=plazos.dias_para_aceptar,
-                             dias_para_recoger=plazos.dias_para_recoger + condiciones.dias_extra_recoger, motivo=condiciones.motivo,
-                             nivel=condiciones.nivel, plazos=PLAZOS)
+    return CondicionesSalida(
+        limite_prestamos=condiciones.limite_prestamos,
+        prestamos_abiertos=len(biblioteca.prestamos_activos_de(socio)),
+        renovaciones=condiciones.renovaciones,
+        dias_para_aceptar=plazos.dias_para_aceptar,
+        dias_para_recoger=plazos.dias_para_recoger + condiciones.dias_extra_recoger,
+        motivo=condiciones.motivo,
+        nivel=condiciones.nivel,
+        plazos=PLAZOS,
+    )
 
 
 @router.get("/{id_socio}/fidelidad", response_model=PuntuacionSalida, responses=errores(401, 403, 404))

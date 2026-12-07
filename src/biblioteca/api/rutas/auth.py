@@ -48,8 +48,12 @@ def _exigir_intentos(claves: Claves) -> None:
     """
     espera = max(limitador.espera(clave) for limitador, clave in claves)
     if espera:
-        raise ErrorApi(429, "DEMASIADOS_INTENTOS", "Demasiados intentos fallidos; espera un poco y vuelve a probar",
-                       {"Retry-After": str(espera)})
+        raise ErrorApi(
+            429,
+            "DEMASIADOS_INTENTOS",
+            "Demasiados intentos fallidos; espera un poco y vuelve a probar",
+            {"Retry-After": str(espera)},
+        )
 
 
 def _anotar_fallo(claves: Claves) -> None:
@@ -59,8 +63,9 @@ def _anotar_fallo(claves: Claves) -> None:
 
 
 @router.post("/token", response_model=TokenSalida, responses=errores(401, 422, 429))
-def entrar(cuentas: Cuentas, request: Request,
-           formulario: Annotated[OAuth2PasswordRequestForm, Depends()]) -> TokenSalida:
+def entrar(
+    cuentas: Cuentas, request: Request, formulario: Annotated[OAuth2PasswordRequestForm, Depends()]
+) -> TokenSalida:
     """Entrar: formulario OAuth2 con ``username`` (el email) y ``password``."""
     claves = _claves(request, "email:" + formulario.username)
     _exigir_intentos(claves)
@@ -82,8 +87,9 @@ def activar(datos: Activacion, cuentas: Cuentas, request: Request) -> TokenSalid
     claves = _claves(request, "carnet:" + datos.numero_carnet.lstrip("0"))
     _exigir_intentos(claves)
     try:
-        cuenta = cuentas.activar_con_codigo(datos.numero_carnet, datos.codigo.get_secret_value(),
-                                            datos.contrasena.get_secret_value(), datos.email)
+        cuenta = cuentas.activar_con_codigo(
+            datos.numero_carnet, datos.codigo.get_secret_value(), datos.contrasena.get_secret_value(), datos.email
+        )
     except ReglaIncumplida:
         _anotar_fallo(claves)
         raise
@@ -99,8 +105,9 @@ def quien_soy(cuenta: CuentaSesion) -> CuentaSalida:
 
 
 @router.post("/contrasena", response_model=TokenSalida, responses=errores(401, 409, 422))
-def cambiar_contrasena(datos: CambioContrasena, cuenta: CuentaSesion, cuentas: Cuentas,
-                       request: Request) -> TokenSalida:
+def cambiar_contrasena(
+    datos: CambioContrasena, cuenta: CuentaSesion, cuentas: Cuentas, request: Request
+) -> TokenSalida:
     """Cambiar la propia contraseña (hay que dar la actual, también si es provisional).
 
     Cierra todas las sesiones de la cuenta y devuelve una nueva para seguir sin volver a entrar.

@@ -25,7 +25,9 @@ def test_pantalla_privacidad_con_plazos_y_texto(pagina: Page, servidor: str):
     pagina.get_by_role("button", name="Guardar").click()
     expect(pagina.get_by_text("Guardado")).to_be_visible()
     expect(pagina.get_by_text("Delegado de protección de datos: dpd@ayuntamiento.es")).to_be_visible()
-    expect(pagina.get_by_label("Meses de historial de préstamos ligado al socio (vacío = sin límite)")).to_have_value("48")
+    expect(pagina.get_by_label("Meses de historial de préstamos ligado al socio (vacío = sin límite)")).to_have_value(
+        "48"
+    )
     capturar(pagina, "56-personal-privacidad")
 
 
