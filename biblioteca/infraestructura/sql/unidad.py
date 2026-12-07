@@ -18,6 +18,7 @@ from sqlalchemy import Connection, Engine
 from ...dominio.entidad import EntidadConId
 from .repositorios import (
     RepositorioActividadesSql,
+    RepositorioAuditoriaSql,
     RepositorioAvisosSql,
     RepositorioCodigosAccesoSql,
     RepositorioConfigAvisosSql,
@@ -71,6 +72,7 @@ class UnidadDeTrabajoSql:
         self.suscripciones_push = RepositorioSuscripcionesPushSql(self)
         self.config_avisos = RepositorioConfigAvisosSql(self)
         self.privacidad = RepositorioPrivacidadSql(self)
+        self.auditoria = RepositorioAuditoriaSql(self)
         self._por_tipo: dict[str, _RepositorioSql] = {
             r.TIPO: r for r in (self.obras, self.secciones, self.ejemplares, self.socios, self.prestamos, self.avisos,
                                 self.pagos, self.fidelidad, self.actividades, self.temporadas, self.cuentas, self.codigos_acceso, self.notificaciones,

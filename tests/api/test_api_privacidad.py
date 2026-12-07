@@ -75,5 +75,5 @@ def test_anonimizar_pide_el_carnet_y_es_irreversible(api):
 def test_aplicar_plazos_a_mano(api):
     resultado = api.cliente.post(f"{P}/privacidad/aplicar", headers=api.marta).json()
     assert resultado == {"fecha": HOY.isoformat(), "bajas_por_caducidad": 0, "anonimizados": 0, "con_deuda": 0,
-                         "prestamos_desligados": 0, "codigos_borrados": 0}
+                         "prestamos_desligados": 0, "codigos_borrados": 0, "apuntes_borrados": 0}
     problema(api.cliente.post(f"{P}/privacidad/aplicar", headers=api.ana), 403, "PROHIBIDO")

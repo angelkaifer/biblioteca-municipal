@@ -50,3 +50,6 @@ NOMBRE_TUTOR = 200
 RELACION = 40  # «madre», «padre», «tutora legal»...
 TEXTO_PRIVACIDAD = 8000  # Información de primera capa y segunda capa resumida.
 CONTACTO_DPD = 300
+RUTA_AUDITORIA = 200  # Plantilla de la ruta de la API (p. ej. /api/v1/socios/{id_socio}/anonimizar).
+OBJETO_AUDITORIA = 200  # Parámetros de la ruta (p. ej. id_socio=5).
+IP = 45  # Una IPv6 completa con IPv4 incrustada.

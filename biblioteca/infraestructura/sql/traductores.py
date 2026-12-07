@@ -11,6 +11,7 @@ from decimal import Decimal
 from typing import Any, Mapping
 
 from ...dominio.actividades import Actividad, EstadoActividad, EstadoInscripcion, Inscripcion, Valoracion
+from ...dominio.auditoria import ApunteAuditoria
 from ...dominio.contacto import Contacto, Direccion
 from ...dominio.cuentas import CodigoAcceso, Cuenta, Rol
 from ...dominio.ejemplares import Ejemplar, EstadoFisico
@@ -273,9 +274,37 @@ def socio_desde(fila: Mapping[str, Any]) -> Socio:
     return socio
 
 
+# ===================== Auditoría =====================
+def fila_apunte(apunte: ApunteAuditoria) -> Fila:
+    """Fila de auditoria (sin el id).
+
+    Args:
+        apunte: Apunte de auditoría.
+
+    Returns:
+        La fila.
+    """
+    return {"instante": apunte.instante, "metodo": apunte.metodo, "ruta": apunte.ruta, "objeto": apunte.objeto,
+            "estado": apunte.estado, "cuenta_id": apunte.cuenta_id,
+            "rol": None if apunte.rol is None else apunte.rol.name, "ip": apunte.ip}
+
+
+def apunte_desde(fila: Mapping[str, Any]) -> ApunteAuditoria:
+    """Reconstruye un apunte de auditoría.
+
+    Args:
+        fila: Fila de auditoria.
+
+    Returns:
+        El apunte.
+    """
+    return ApunteAuditoria(_utc(fila["instante"]), fila["metodo"], fila["ruta"], fila["objeto"], fila["estado"],
+                           fila["cuenta_id"], None if fila["rol"] is None else Rol[fila["rol"]], fila["ip"])
+
+
 # ===================== Protección de datos =====================
 CAMPOS_PRIVACIDAD = ("meses_anonimizar_baja", "meses_historial", "anios_carnet_caducado", "texto_informativo",
-                     "contacto_dpd", "ultima_ejecucion")
+                     "contacto_dpd", "ultima_ejecucion", "meses_auditoria")
 
 
 def fila_ajustes_privacidad(ajustes: AjustesPrivacidad) -> Fila:

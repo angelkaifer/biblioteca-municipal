@@ -35,12 +35,20 @@ from sqlalchemy import (
 
 from ...dominio import limites
 from ...dominio.actividades import EstadoActividad, EstadoInscripcion
+from ...dominio.auditoria import METODOS
 from ...dominio.cuentas import Rol
 from ...dominio.ejemplares import EstadoFisico
 from ...dominio.fidelidad import MAX_NOMBRE_NIVEL, MotivoPuntos
 from ...dominio.notificaciones import Canal, EstadoAviso, Notificacion, TipoAviso
 from ...dominio.obras import TIPOS_OBRA, FormatoAudiovisual, RolAutoria
-from ...dominio.privacidad import MAX_ANIOS_CADUCADO, MAX_MESES_ANONIMIZAR, MAX_MESES_HISTORIAL, MIN_MESES_HISTORIAL
+from ...dominio.privacidad import (
+    MAX_ANIOS_CADUCADO,
+    MAX_MESES_ANONIMIZAR,
+    MAX_MESES_AUDITORIA,
+    MAX_MESES_HISTORIAL,
+    MIN_MESES_AUDITORIA,
+    MIN_MESES_HISTORIAL,
+)
 from ...dominio.socios import EstadoSocio, TipoSocio
 from ...dominio.temporadas import TipoReto
 
@@ -324,12 +332,15 @@ ajustes_privacidad = Table(
     Column("texto_informativo", String(limites.TEXTO_PRIVACIDAD)),  # NULL = el de por defecto.
     Column("contacto_dpd", String(limites.CONTACTO_DPD)),
     Column("ultima_ejecucion", Date),
+    Column("meses_auditoria", Integer, nullable=False, server_default="24"),
     CheckConstraint("id = 1", name="una_fila"),
     CheckConstraint(f"meses_anonimizar_baja BETWEEN 0 AND {MAX_MESES_ANONIMIZAR}", name="meses_anonimizar_baja"),
     CheckConstraint(f"meses_historial IS NULL OR meses_historial BETWEEN {MIN_MESES_HISTORIAL} AND "
                     f"{MAX_MESES_HISTORIAL}", name="meses_historial"),
     CheckConstraint(f"anios_carnet_caducado IS NULL OR anios_carnet_caducado BETWEEN 1 AND {MAX_ANIOS_CADUCADO}",
                     name="anios_carnet_caducado"),
+    CheckConstraint(f"meses_auditoria BETWEEN {MIN_MESES_AUDITORIA} AND {MAX_MESES_AUDITORIA}",
+                    name="meses_auditoria"),
 )
 
 # ===================== Plan de fidelidad =====================
@@ -553,6 +564,25 @@ codigos_acceso = Table(
 
 
 # ===================== Avisos al socio =====================
+# Registro de auditoría: una fila por operación que cambia algo. Sin clave ajena a cuentas: el apunte
+# sobrevive aunque la cuenta se borre al anonimizar a un socio.
+auditoria = Table(
+    "auditoria", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("instante", DateTime(timezone=True), nullable=False, index=True),
+    Column("metodo", String(6), nullable=False),
+    Column("ruta", String(limites.RUTA_AUDITORIA), nullable=False),
+    Column("objeto", String(limites.OBJETO_AUDITORIA), nullable=False),
+    Column("estado", Integer, nullable=False),
+    Column("cuenta_id", Integer, index=True),
+    Column("rol", String(15)),
+    Column("ip", String(limites.IP)),
+    CheckConstraint(f"metodo IN ({', '.join(repr(m) for m in sorted(METODOS))})", name="metodo"),
+    CheckConstraint("estado BETWEEN 100 AND 599", name="estado"),
+    CheckConstraint(_valores("rol", Rol), name="rol"),  # NULL también pasa: sin sesión.
+    CheckConstraint("(cuenta_id IS NULL) = (rol IS NULL)", name="cuenta_rol"),
+)
+
 notificaciones = Table(
     "notificaciones", metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),

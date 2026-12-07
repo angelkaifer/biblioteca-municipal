@@ -18,6 +18,8 @@ MAX_MESES_ANONIMIZAR = 72  # Seis años: el plazo más largo de prescripción qu
 MIN_MESES_HISTORIAL = 12  # Menos dejaría sin datos el nivel de fidelidad y las estadísticas del año.
 MAX_MESES_HISTORIAL = 240
 MAX_ANIOS_CADUCADO = 20
+MIN_MESES_AUDITORIA = 6  # Menos no deja ver qué pasó en un problema que se descubre tarde.
+MAX_MESES_AUDITORIA = 120
 DIAS_CODIGOS = 30  # Un código de acceso se borra cuando lleva este tiempo caducado (se usara o no).
 DIAS_AVISO_INACTIVIDAD = 30  # Antelación del aviso antes de la baja por carnet caducado.
 
@@ -45,6 +47,7 @@ class AjustesPrivacidad(Editable):
         anios_carnet_caducado: Años con el carnet caducado tras los que se le da de baja. None = nunca.
         texto_informativo: Información al socio (art. 13 RGPD). None = el texto por defecto.
         contacto_dpd: Cómo contactar con el delegado de protección de datos. Opcional.
+        meses_auditoria: Meses que se guarda el registro de auditoría (quién cambió qué).
         ultima_ejecucion: Último día en que se aplicaron los plazos (lo anota el programa).
 
     Raises:
@@ -53,16 +56,18 @@ class AjustesPrivacidad(Editable):
     """
 
     CAMPOS_EDITABLES = frozenset({"meses_anonimizar_baja", "meses_historial", "anios_carnet_caducado",
-                                  "texto_informativo", "contacto_dpd"})
+                                  "texto_informativo", "contacto_dpd", "meses_auditoria"})
 
     def __init__(self, meses_anonimizar_baja: int = 12, meses_historial: int | None = 36,
                  anios_carnet_caducado: int | None = None, texto_informativo: str | None = None,
-                 contacto_dpd: str | None = None, ultima_ejecucion: date | None = None) -> None:
+                 contacto_dpd: str | None = None, ultima_ejecucion: date | None = None,
+                 meses_auditoria: int = 24) -> None:
         self.meses_anonimizar_baja = meses_anonimizar_baja
         self.meses_historial = meses_historial
         self.anios_carnet_caducado = anios_carnet_caducado
         self.texto_informativo = texto_informativo
         self.contacto_dpd = contacto_dpd
+        self.meses_auditoria = meses_auditoria
         self._ultima_ejecucion = validar_opcional(ultima_ejecucion, validar_fecha, "La última ejecución")
 
     @property
@@ -124,6 +129,21 @@ class AjustesPrivacidad(Editable):
     def texto_informativo(self, valor: str | None) -> None:
         self._texto_informativo = validar_opcional(valor, validar_texto, "El texto informativo",
                                                    limites.TEXTO_PRIVACIDAD)
+
+    @property
+    def meses_auditoria(self) -> int:
+        """Meses que se guarda cada apunte del registro de auditoría.
+
+        Raises:
+            TypeError: Si se asigna algo que no es un entero.
+            ValueError: Si no está entre 6 y 120.
+        """
+        return self._meses_auditoria
+
+    @meses_auditoria.setter
+    def meses_auditoria(self, valor: int) -> None:
+        self._meses_auditoria = validar_entero(valor, "Los meses del registro de auditoría",
+                                               minimo=MIN_MESES_AUDITORIA, maximo=MAX_MESES_AUDITORIA)
 
     @property
     def texto(self) -> str:
@@ -200,6 +220,19 @@ class AjustesPrivacidad(Editable):
         if self._meses_historial is None:
             return None
         return sumar_meses(validar_fecha(fecha, "La fecha"), -self._meses_historial)
+
+    def auditoria_anterior_a(self, fecha: date) -> date:
+        """Apuntes de auditoría de antes de este día se borran.
+
+        Con 24 meses, el 07/12/2026 se borran los de antes del 07/12/2024.
+
+        Args:
+            fecha: Día de referencia.
+
+        Returns:
+            La fecha de corte (excluida).
+        """
+        return sumar_meses(validar_fecha(fecha, "La fecha"), -self._meses_auditoria)
 
     def caducidad_para_baja(self, fecha: date) -> date | None:
         """Carnets que caducaron este día o antes llevan ya el plazo sin renovar.

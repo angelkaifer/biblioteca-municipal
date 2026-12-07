@@ -17,6 +17,7 @@ from typing import Any, Mapping, Sequence, TypeVar
 
 from ..aplicacion.puertos import CampoBusqueda, FiltroObras
 from ..dominio.actividades import Actividad, Inscripcion, Valoracion
+from ..dominio.auditoria import ApunteAuditoria, FiltroAuditoria
 from ..dominio.cuentas import CodigoAcceso, Cuenta
 from ..dominio.ejemplares import Ejemplar
 from ..dominio.entidad import EntidadConId
@@ -791,8 +792,42 @@ class RepositorioPrivacidadEnMemoria(_RepositorioEnMemoria):
         return len(viejos)
 
 
+class RepositorioAuditoriaEnMemoria(_RepositorioEnMemoria):
+    """Apuntes de auditoría en una lista, en orden de llegada."""
+
+    def __init__(self) -> None:
+        self._apuntes: list[ApunteAuditoria] = []
+
+    def agregar(self, apunte: ApunteAuditoria) -> None:
+        """Ver RepositorioAuditoria.agregar."""
+        self._apuntes.append(apunte)
+
+    def _filtrados(self, filtro: FiltroAuditoria) -> list[ApunteAuditoria]:
+        """Los que cumplen el filtro, el más reciente primero."""
+        return [a for a in reversed(self._apuntes)
+                if (filtro.cuenta_id is None or a.cuenta_id == filtro.cuenta_id)
+                and (filtro.ruta is None or filtro.ruta.casefold() in a.ruta.casefold())
+                and (filtro.desde is None or a.instante >= filtro.desde)
+                and (filtro.hasta is None or a.instante < filtro.hasta)
+                and (not filtro.solo_hechos or a.hecho)]
+
+    def listar(self, filtro: FiltroAuditoria, desde: int = 0, limite: int | None = None) -> tuple[ApunteAuditoria, ...]:
+        """Ver RepositorioAuditoria.listar."""
+        return _trozo(self._filtrados(filtro), desde, limite)
+
+    def contar(self, filtro: FiltroAuditoria) -> int:
+        """Ver RepositorioAuditoria.contar."""
+        return len(self._filtrados(filtro))
+
+    def borrar_anteriores(self, instante: datetime) -> int:
+        """Ver RepositorioAuditoria.borrar_anteriores."""
+        antes = len(self._apuntes)
+        self._apuntes = [a for a in self._apuntes if a.instante >= instante]
+        return antes - len(self._apuntes)
+
+
 class UnidadDeTrabajoEnMemoria:
-    """Unidad de trabajo sobre los diecisiete repositorios en memoria.
+    """Unidad de trabajo sobre los dieciocho repositorios en memoria.
 
     Al abrir la transacción más externa se hace una foto de cada repositorio; deshacer
     vuelve a ella y confirmar la descarta.
@@ -816,6 +851,7 @@ class UnidadDeTrabajoEnMemoria:
         self.suscripciones_push = RepositorioSuscripcionesPushEnMemoria()
         self.config_avisos = RepositorioConfigAvisosEnMemoria()
         self.privacidad = RepositorioPrivacidadEnMemoria(self)
+        self.auditoria = RepositorioAuditoriaEnMemoria()
         self.obras.tiene_copia_libre = self._tiene_copia_libre  # type: ignore[method-assign]
         self._profundidad = 0
         self._fotos: dict[str, dict[str, Any]] | None = None

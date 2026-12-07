@@ -13,6 +13,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from ...dominio.cuentas import Cuenta
 from ...dominio.errores import ReglaIncumplida
+from ..auditoria import anotar_cuenta
 from ..dependencias import Cuentas, CuentaSesion
 from ..errores import ErrorApi, no_autenticado
 from ..esquemas.auth import Activacion, CambioContrasena, CuentaSalida, TokenSalida
@@ -68,6 +69,7 @@ def entrar(cuentas: Cuentas, request: Request,
         _anotar_fallo(claves)
         raise no_autenticado("Email o contraseña incorrectos")
     claves[0][0].olvidar(claves[0][1])
+    anotar_cuenta(request, cuenta)
     return _token(request, cuenta)
 
 
@@ -86,6 +88,7 @@ def activar(datos: Activacion, cuentas: Cuentas, request: Request) -> TokenSalid
         _anotar_fallo(claves)
         raise
     claves[0][0].olvidar(claves[0][1])
+    anotar_cuenta(request, cuenta)
     return _token(request, cuenta)
 
 

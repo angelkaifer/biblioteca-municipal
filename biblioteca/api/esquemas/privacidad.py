@@ -12,7 +12,9 @@ from ...dominio import limites
 from ...dominio.privacidad import (
     MAX_ANIOS_CADUCADO,
     MAX_MESES_ANONIMIZAR,
+    MAX_MESES_AUDITORIA,
     MAX_MESES_HISTORIAL,
+    MIN_MESES_AUDITORIA,
     MIN_MESES_HISTORIAL,
     TEXTO_INFORMATIVO_POR_DEFECTO,
     AjustesPrivacidad,
@@ -43,6 +45,7 @@ class AjustesPrivacidadSalida(Esquema):
     texto_informativo: str | None = Field(description="null = se usa el texto por defecto")
     texto_por_defecto: str
     contacto_dpd: str | None
+    meses_auditoria: int = Field(description="Meses que se guarda el registro de auditoría")
     ultima_ejecucion: date | None
 
     @classmethod
@@ -51,7 +54,7 @@ class AjustesPrivacidadSalida(Esquema):
         return cls(meses_anonimizar_baja=ajustes.meses_anonimizar_baja, meses_historial=ajustes.meses_historial,
                    anios_carnet_caducado=ajustes.anios_carnet_caducado, texto_informativo=ajustes.texto_informativo,
                    texto_por_defecto=TEXTO_INFORMATIVO_POR_DEFECTO, contacto_dpd=ajustes.contacto_dpd,
-                   ultima_ejecucion=ajustes.ultima_ejecucion)
+                   meses_auditoria=ajustes.meses_auditoria, ultima_ejecucion=ajustes.ultima_ejecucion)
 
 
 class AjustesPrivacidadCambio(Esquema):
@@ -62,6 +65,7 @@ class AjustesPrivacidadCambio(Esquema):
     anios_carnet_caducado: int | None = Field(None, ge=1, le=MAX_ANIOS_CADUCADO)
     texto_informativo: str | None = Field(None, max_length=limites.TEXTO_PRIVACIDAD)
     contacto_dpd: str | None = Field(None, max_length=limites.CONTACTO_DPD)
+    meses_auditoria: int | None = Field(None, ge=MIN_MESES_AUDITORIA, le=MAX_MESES_AUDITORIA)
 
     def a_cambios(self) -> dict[str, Any]:
         """Cambios enviados (un texto vacío vale como null)."""
@@ -114,13 +118,15 @@ class ResultadoPlazosSalida(Esquema):
     con_deuda: int
     prestamos_desligados: int
     codigos_borrados: int
+    apuntes_borrados: int
 
     @classmethod
     def desde(cls, resultado: ResultadoPlazos) -> ResultadoPlazosSalida:
         """Esquema a partir del resultado."""
         return cls(fecha=resultado.fecha, bajas_por_caducidad=resultado.bajas_por_caducidad,
                    anonimizados=resultado.anonimizados, con_deuda=resultado.con_deuda,
-                   prestamos_desligados=resultado.prestamos_desligados, codigos_borrados=resultado.codigos_borrados)
+                   prestamos_desligados=resultado.prestamos_desligados, codigos_borrados=resultado.codigos_borrados,
+                   apuntes_borrados=resultado.apuntes_borrados)
 
 
 class AnonimizarEntrada(Esquema):

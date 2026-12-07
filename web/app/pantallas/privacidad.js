@@ -26,6 +26,8 @@ export async function mostrar(contenedor, ctx) {
         { type: "number", min: 12, max: 240, step: 1, value: a.meses_historial ?? "" }),
       campo("Años con el carnet caducado hasta la baja (vacío = nunca)", "anios_carnet_caducado",
         { type: "number", min: 1, max: 20, step: 1, value: a.anios_carnet_caducado ?? "" }),
+      campo("Meses que se guarda el registro de auditoría", "meses_auditoria",
+        { type: "number", min: 6, max: 120, step: 1, value: a.meses_auditoria, required: true }),
       campo("Contacto del delegado de protección de datos", "contacto_dpd",
         { value: a.contacto_dpd || "", maxlength: 300, placeholder: "dpd@ayuntamiento.es" })),
     campo("Texto informativo para el socio (vacío = el de por defecto)", "texto_informativo",
@@ -37,6 +39,7 @@ export async function mostrar(contenedor, ctx) {
         meses_anonimizar_baja: Number(datos.meses_anonimizar_baja),
         meses_historial: numeroOVacio(datos.meses_historial),
         anios_carnet_caducado: numeroOVacio(datos.anios_carnet_caducado),
+        meses_auditoria: Number(datos.meses_auditoria),
         contacto_dpd: datos.contacto_dpd || null, texto_informativo: datos.texto_informativo || null,
       });
       avisar("Guardado");
@@ -45,12 +48,14 @@ export async function mostrar(contenedor, ctx) {
 
   const aplicar = boton("Aplicar los plazos ahora", async () => {
     const hecho = await dialogoFormulario("Aplicar los plazos ahora",
-      h("p", null, "Se anonimiza a quien toca, se desliga el historial antiguo y se borran los códigos caducados. "
+      h("p", null, "Se anonimiza a quien toca, se desliga el historial antiguo y se borran los códigos caducados "
+        + "y los apuntes de auditoría antiguos. "
         + "No se puede deshacer. Se hace sola cada día: úsalo solo si acabas de acortar un plazo."),
       () => api.post("/privacidad/aplicar"), { textoBoton: "Aplicar", peligro: true });
     if (!hecho) return;
     avisar(`${hecho.anonimizados} anonimizados, ${hecho.prestamos_desligados} préstamos desligados, `
-      + `${hecho.codigos_borrados} códigos borrados, ${hecho.bajas_por_caducidad} bajas por carnet caducado`);
+      + `${hecho.codigos_borrados} códigos y ${hecho.apuntes_borrados} apuntes de auditoría borrados, `
+      + `${hecho.bajas_por_caducidad} bajas por carnet caducado`);
     recargar();
   });
 
