@@ -1,4 +1,4 @@
-"""Interfaz web: ficheros fijos de ``web/`` servidos junto a la API, con cabeceras de seguridad.
+"""Interfaz web: ficheros fijos de ``biblioteca/web/`` servidos junto a la API, con cabeceras de seguridad.
 
 - ``/app/``: vista del bibliotecario. ``/mi/``: portal del socio. ``/quiosco/``: catálogo público.
   ``/comun/``: piezas compartidas (cliente de la API, formatos, estilos).
@@ -14,7 +14,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-CARPETA_WEB = Path(__file__).resolve().parents[2] / "web"
+CARPETA_WEB = Path(__file__).resolve().parents[1] / "web"
 SECCIONES = ("app", "mi", "quiosco", "comun")
 
 # Solo scripts, estilos y datos del propio servidor: corta la inyección de código de terceros.

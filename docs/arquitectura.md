@@ -31,7 +31,7 @@ flowchart LR
 | `dominio/` | Entidades (`Obra`, `Ejemplar`, `Socio`, `Prestamo`…), objetos de valor inmutables, validaciones y reglas propias de cada clase | nada |
 | `aplicacion/` | Casos de uso (`Biblioteca`, `ServicioCuentas`, `ServicioAvisos`, `ServicioPrivacidad`…) y los contratos del almacén (`puertos.py`: repositorios y unidad de trabajo) | dominio |
 | `infraestructura/` | Implementaciones de los contratos: SQLAlchemy 2.0 Core con mapa de identidad, almacén en memoria, canales SMTP y Web Push, lector MARC 21 y fuentes ISBN | aplicación, dominio |
-| `api/` | Transporte HTTP: rutas FastAPI, esquemas Pydantic, JWT y argon2, errores RFC 9457, límites de peticiones, auditoría y ficheros de `web/` | aplicación, dominio |
+| `api/` | Transporte HTTP: rutas FastAPI, esquemas Pydantic, JWT y argon2, errores RFC 9457, límites de peticiones, auditoría y ficheros de `biblioteca/web/` | aplicación, dominio |
 | `avisos/` | Proceso aparte que barre el estado y reparte avisos por email y push con reintentos | aplicación, infraestructura |
 
 `tests/test_capas.py` comprueba que ninguna capa importa a otra de fuera.
@@ -40,22 +40,22 @@ flowchart LR
 
 ```
 .
-├── biblioteca/
+├── src/biblioteca/
 │   ├── dominio/            # Entidades, objetos de valor, validaciones y reglas
 │   ├── aplicacion/         # Casos de uso y contratos (puertos.py)
-│   ├── infraestructura/    # sql/ (tablas, repositorios, unidad de trabajo, migraciones), memoria, canales, importación
+│   ├── infraestructura/    # sql/ (tablas, repositorios, unidad de trabajo), memoria, canales, importación
 │   ├── api/                # FastAPI: app.py, rutas/, esquemas/, seguridad, auditoría, CLI (__main__.py)
-│   └── avisos/             # Proceso de avisos (python -m biblioteca.avisos)
-├── web/
-│   ├── comun/              # Cliente de la API, formatos, DOM seguro, estilos y service worker común
-│   ├── app/                # Vista del personal: mostrador (con cola sin conexión), catálogo, socios, gestión
-│   ├── mi/                 # Portal del socio (PWA con notificaciones push)
-│   └── quiosco/            # Catálogo público con copia local para buscar sin servidor
-├── migraciones/            # Alembic (0001…0013)
+│   ├── avisos/             # Proceso de avisos (python -m biblioteca.avisos)
+│   ├── migraciones/        # Alembic (0001…0013)
+│   └── web/
+│       ├── comun/          # Cliente de la API, formatos, DOM seguro, estilos y service worker común
+│       ├── app/            # Vista del personal: mostrador (con cola sin conexión), catálogo, socios, gestión
+│       ├── mi/             # Portal del socio (PWA con notificaciones push)
+│       └── quiosco/        # Catálogo público con copia local para buscar sin servidor
 ├── docker/                 # Postgres (rol mínimo), Caddy (HTTPS) y copias de seguridad
 ├── tests/                  # Pytest: dominio, repositorios, API, migraciones y navegador (Playwright)
 ├── docs/                   # Documentación
-├── compose.yaml · Dockerfile · alembic.ini · pyproject.toml
+├── compose.yaml · Dockerfile · alembic.ini · pyproject.toml · uv.lock
 └── .github/                # CI (GitHub Actions) y Dependabot
 ```
 

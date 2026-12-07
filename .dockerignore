@@ -2,9 +2,8 @@
 *
 !pyproject.toml
 !uv.lock
+!README.md
 !alembic.ini
-!migraciones/
-!biblioteca/
-!web/
+!src/
 **/__pycache__
 **/*.py[cod]
