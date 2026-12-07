@@ -9,7 +9,7 @@ psycopg[binary]>=3.2,<4
 # API HTTP: FastAPI + servidor uvicorn; configuración por entorno con pydantic-settings.
 fastapi>=0.115,<1
 uvicorn[standard]>=0.55.0
-pydantic-settings>=2.4,<3
+pydantic-settings>=2.16.4,<3
 python-multipart>=0.0.34  # Formulario de login OAuth2 (/auth/token).
 # Seguridad: tokens JWT y hash de contraseñas con argon2 (recomendados por la documentación de FastAPI).
 pyjwt>=2.9,<3
