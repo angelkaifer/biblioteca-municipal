@@ -32,6 +32,7 @@ bibliotecaMunicipal/
 │   │   ├── condiciones.py        # Condiciones del socio, PoliticaSocio y PoliticaPorTipo
 │   │   ├── fidelidad.py          # Plan de fidelidad: niveles, puntos, puntuación y PoliticaFidelidad
 │   │   ├── actividades.py        # Actividad, Inscripcion (plaza, espera, baja, asistencia) y Valoracion
+│   │   ├── temporadas.py         # Temporada, Ruta, Reto (TipoReto), PremioRuta, avance de los retos y Sello
 │   │   ├── limites.py            # Longitudes máximas de los textos (dominio y tablas)
 │   │   ├── identificadores.py    # Isbn, Issn, Ean, Documento (DNI/NIE) con dígito de control
 │   │   ├── contacto.py           # Direccion y Contacto (objetos de valor)
@@ -45,11 +46,13 @@ bibliotecaMunicipal/
 │   │   ├── notificaciones.py     # Avisos al socio: Notificacion, PlantillaAviso, AjustesAvisos, SuscripcionPush
 │   │   └── historico.py          # Historico: inmutable, iterable, ordenable por retraso
 │   ├── aplicacion/               # Casos de uso. Depende del dominio y de los contratos
-│   │   ├── puertos.py            # Contratos (Protocol): 15 repositorios y UnidadDeTrabajo
+│   │   ├── puertos.py            # Contratos (Protocol): 16 repositorios y UnidadDeTrabajo
 │   │   ├── servicio.py           # Biblioteca: reglas de negocio sobre el almacén que recibe
 │   │   ├── cuentas.py            # ServicioCuentas: alta, autenticación, contraseñas, códigos de acceso (Cifrador inyectado)
 │   │   ├── avisos.py             # ServicioAvisos: barrido, reparto con reintentos, código por email, plantillas (CanalAviso)
 │   │   ├── actividades.py        # ServicioActividades: programación, inscripciones, asistencia con puntos, valoraciones
+│   │   ├── temporadas.py         # ServicioTemporadas y revisar_ruta (premios y sello al cumplir retos, en la misma transacción)
+│   │   ├── comprobaciones.py     # Comprobaciones comunes de los servicios (socio registrado)
 │   │   ├── paginacion.py         # Pagina y límites (máx. 100 por página)
 │   │   ├── datos_demo.py         # Datos de ejemplo con fechas relativas a hoy (solo en base vacía, sin cuentas)
 │   │   └── informes.py           # Informes como funciones puras: datos ordenados y texto
@@ -152,6 +155,15 @@ Audiovisual 3 días y 1,00 €/día (15 €). Tipos de socio por edad: Infantil 
   suma los puntos de la actividad (20 por defecto); desmarcarla apunta una **anulación** en negativo. Solo quien
   vino **valora** (1 a 5 estrellas y un comentario que solo lee el personal), hasta 30 días después: 5 puntos. La
   media se publica a partir de 3 valoraciones. No venir con plaza cuenta como **inasistencia**, sin sanción.
+- **Temporadas** (ruta de retos trimestral): cada temporada tiene una o varias **rutas** por tramo de edad (el socio
+  sigue la primera que encaje con su edad el primer día) con 1 a 12 **retos** de un catálogo cerrado que el programa
+  comprueba solo: tema nuevo (no llevado el año anterior), tipo de obra, sección, obra anterior a un año, asistencias,
+  valoraciones y devoluciones a tiempo (a cero si alguna llega tarde). El **recorrido** da premios al cumplir cierto
+  número de retos (de fábrica: 1 sello «Primer paso», 2 cartón, 3 +20 puntos, 4 marcapáginas, 5 +30) y completar la
+  ruta da el **sello de temporada** (se queda para siempre), el certificado imprimible y 50 puntos. Los puntos de la
+  ruta no cuentan para el tope semanal. Se revisa al prestar, devolver, marcar asistencia y valorar; cada casilla se
+  apunta una sola vez y lo ganado no se quita. El avance se calcula; solo se guardan sellos y puntos. Empezada una
+  temporada, solo cambian el nombre y el fin.
 - **Pagos**: `biblioteca.pagar_multa(socio, importe, fecha, concepto)` cobra y guarda el recibo.
 
 ## Ejecutar
@@ -214,6 +226,10 @@ alembic upgrade head --sql                        # solo muestra el SQL, sin toc
 > (con el motivo nuevo ANULACION, el único negativo), `ajustes_fidelidad.puntos_valoracion` y cinco tipos de aviso.
 > **Copia antes la base**. `alembic downgrade 0008` la deshace y borra actividades y sus puntos.
 
+> La migración **0010** añade `temporadas`, `rutas_temporada`, `retos`, `premios_ruta`, `sellos_temporada` y
+> `movimientos_puntos.temporada_id` + `casilla` (motivo nuevo RUTA). **Copia antes la base**. `alembic downgrade 0009`
+> la deshace y borra temporadas, sellos y puntos de la ruta.
+
 > **Cuidado**: `alembic downgrade base` borra todas las tablas y sus datos. Haz antes una copia
 > del fichero `.db` (o `pg_dump` en Postgres) y prueba con `--sql` qué va a ejecutar.
 
@@ -237,7 +253,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 # 2. Esquema al día y primer bibliotecario (pide la contraseña sin mostrarla; no hay ninguna por defecto)
 alembic upgrade head
 python -m biblioteca.api crear-bibliotecario --email marta@biblioteca.es
-python -m biblioteca.api sembrar-demo         # opcional: secciones, obras, socios, un retraso, multas y un aviso de ejemplo
+python -m biblioteca.api sembrar-demo         # opcional: secciones, obras, socios, un retraso, multas, un aviso, actividades y la ruta del trimestre
 # 3. Arrancar en local y abrir http://127.0.0.1:8000/ (interfaz) o /docs (API)
 uvicorn biblioteca.api.app:create_app --factory --reload
 ```
@@ -275,6 +291,9 @@ uvicorn biblioteca.api.app:create_app --factory --reload
   (`POST /actividades/{id}/inscripciones`), se da de baja (`DELETE .../inscripciones/{socio}`), valora
   (`POST /actividades/{id}/valoraciones`) y ve las suyas en `GET /socios/{id}/actividades`. Las horas sin zona se
   entienden en hora de Madrid.
+- **Temporadas**: `GET /temporadas/actual` es público (rutas con la frase de cada reto, premios). El personal usa
+  `GET/POST /temporadas`, `GET/PATCH /temporadas/{id}` y el vocabulario `GET /temporadas/tipos-reto`. El socio ve su
+  progreso, el sello de la temporada y todos sus sellos en `GET /socios/{id}/temporada`.
 - **Errores** en formato Problem Details con `codigo` estable: 404 `NO_ENCONTRADO`, 409 `REGLA_INCUMPLIDA` /
   `DUPLICADO` / `CONFLICTO`, 422 `DATO_INVALIDO`, 401, 403, 429, 500 (el detalle técnico solo va al log).
 - **Fechas**: el cliente nunca envía la fecha de una operación; "hoy" es el del servidor en Madrid.
@@ -410,12 +429,12 @@ con la API (como lo haría una app de móvil).
   **Secciones** (código del tejuelo, nombre, planta, lugar y orden; una mudanza se edita una vez y la ven todas
   sus copias; solo se retira una sección vacía), **Socios** (alta, ficha con nivel, préstamos, avisos y recibos, **código de acceso** al portal, suspender, baja), **Avisos**, **Actividades** (programar, duplicar, cancelar con aviso, lista para imprimir,
   apuntar o dar de baja, asistencia «Vino / No vino» y quien viene sin apuntarse, valoraciones y balance por
-  categoría), **Fidelidad** (puntos, topes y niveles) e
+  categoría), **Fidelidad** (puntos, topes y niveles), **Temporadas** (rutas con sus retos y el recorrido de premios) e
   **Informes** del día. Las bajas piden escribir el código o el carnet para confirmar.
 - **Portal del socio** (`/mi/`, cuenta de socio): pensado
   para el móvil, con pestañas abajo. El socio **activa su cuenta con el código** que le dan en el mostrador (o
   recupera así la contraseña). **Inicio** con lo urgente primero (copias apartadas, préstamos con «Renovar» o el
-  motivo por el que no se puede, multa pendiente, **Tu nivel** y sus condiciones; «Tus puntos y cómo funciona» lleva al desglose, sellos, apuntes y
+  motivo por el que no se puede, multa pendiente, **Tu nivel**, la **ruta de la temporada** y sus condiciones; «Tu ruta» muestra los retos, el recorrido, los sellos de temporada y el certificado para imprimir; «Tus puntos y cómo funciona» lleva al desglose, sellos, apuntes y
   niveles), **Préstamos** e **Historial** (de 20 en 20),
   **Reservas** (copias para recoger con «Ya no la quiero» y listas de espera con su puesto), **Buscar** (ficha con
   dónde está y «Avísame cuando esté libre»), **Actividades** (las suyas, con «Darme de baja», «Añadir a mi calendario» y «Valorar»;

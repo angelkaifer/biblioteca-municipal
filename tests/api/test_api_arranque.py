@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from biblioteca.api.__main__ import crear_bibliotecario, main
 from biblioteca.api.ajustes import Ajustes
+from biblioteca.dominio.utilidades import hoy
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
 
 
@@ -91,7 +92,7 @@ def test_sembrar_demo_en_base_vacia_y_no_repetir(base, monkeypatch):
     # Préstamos abiertos: Quijote (Luis, con retraso), Cien años (Ana), El principito (Leo).
     # Alien vuelve con Eva en la cola, pero Eva debe dinero: se le aparta con aviso.
     assert (resumen.secciones, resumen.obras, resumen.ejemplares, resumen.socios, resumen.prestamos_abiertos,
-            resumen.avisos, resumen.actividades) == (8, 20, 30, 6, 3, 1, 5)
+            resumen.avisos, resumen.actividades, resumen.temporadas) == (8, 20, 30, 6, 3, 1, 5, 1)
     motor = crear_motor(base)
     uow = UnidadDeTrabajoSql(motor)
     try:
@@ -103,7 +104,12 @@ def test_sembrar_demo_en_base_vacia_y_no_repetir(base, monkeypatch):
         assert bib.obtener_seccion("5").nombre == "Ciencias"
         # La tertulia de hace una semana: Ana vino (+20) y la valoró (+5).
         ana = bib.buscar_socio_por_documento("12345678Z")
-        assert [m.motivo.name for m in bib.movimientos_de(ana)][-2:] == ["ASISTENCIA", "VALORACION"]
+        assert [m.motivo.name for m in bib.movimientos_de(ana) if m.motivo.name != "RUTA"][-2:] == [
+            "ASISTENCIA", "VALORACION"]
+        # La ruta del trimestre de hoy, con su ruta infantil y la general.
+        temporada = uow.temporadas.en_curso(hoy())
+        assert [r.nombre for r in temporada.rutas] == ["Ruta infantil", "Ruta general"]
+        assert temporada.inicio <= hoy() <= temporada.fin and temporada.inicio.day == 1
     finally:
         uow.cerrar()
         motor.dispose()

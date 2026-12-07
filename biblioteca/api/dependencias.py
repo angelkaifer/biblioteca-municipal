@@ -20,6 +20,7 @@ from ..aplicacion.avisos import ServicioAvisos
 from ..aplicacion.cuentas import ServicioCuentas
 from ..aplicacion.importacion import ServicioImportacion
 from ..aplicacion.servicio import Biblioteca
+from ..aplicacion.temporadas import ServicioTemporadas
 from ..avisos.arranque import crear_servicio
 from ..dominio.cuentas import Cuenta, Rol
 from ..dominio.errores import NoEncontrado
@@ -82,9 +83,15 @@ def servicio_importacion(uow: UoW, bib: Annotated[Biblioteca, Depends(biblioteca
     return ServicioImportacion(uow, bib, request.app.state.consultas_isbn)
 
 
+def servicio_temporadas(uow: UoW) -> ServicioTemporadas:
+    """Servicio de temporadas sobre la unidad de trabajo de la petición."""
+    return ServicioTemporadas(uow)
+
+
 Bib = Annotated[Biblioteca, Depends(biblioteca)]
 Importacion = Annotated[ServicioImportacion, Depends(servicio_importacion)]
 Actividades = Annotated[ServicioActividades, Depends(servicio_actividades)]
+Temporadas = Annotated[ServicioTemporadas, Depends(servicio_temporadas)]
 Cuentas = Annotated[ServicioCuentas, Depends(servicio_cuentas)]
 Avisos = Annotated[ServicioAvisos, Depends(servicio_avisos)]
 

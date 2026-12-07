@@ -32,6 +32,7 @@ from .repositorios import (
     RepositorioSeccionesSql,
     RepositorioSociosSql,
     RepositorioSuscripcionesPushSql,
+    RepositorioTemporadasSql,
     _RepositorioSql,
 )
 
@@ -62,6 +63,7 @@ class UnidadDeTrabajoSql:
         self.pagos = RepositorioPagosSql(self)
         self.fidelidad = RepositorioFidelidadSql(self)
         self.actividades = RepositorioActividadesSql(self)
+        self.temporadas = RepositorioTemporadasSql(self)
         self.cuentas = RepositorioCuentasSql(self)
         self.codigos_acceso = RepositorioCodigosAccesoSql(self)
         self.notificaciones = RepositorioNotificacionesSql(self)
@@ -69,7 +71,7 @@ class UnidadDeTrabajoSql:
         self.config_avisos = RepositorioConfigAvisosSql(self)
         self._por_tipo: dict[str, _RepositorioSql] = {
             r.TIPO: r for r in (self.obras, self.secciones, self.ejemplares, self.socios, self.prestamos, self.avisos,
-                                self.pagos, self.fidelidad, self.actividades, self.cuentas, self.codigos_acceso, self.notificaciones,
+                                self.pagos, self.fidelidad, self.actividades, self.temporadas, self.cuentas, self.codigos_acceso, self.notificaciones,
                                 self.suscripciones_push, self.config_avisos)
         }
 

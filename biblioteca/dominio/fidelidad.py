@@ -28,6 +28,7 @@ from .condiciones import MAX_DIAS_EXTRA_RECOGER, Condiciones, PoliticaSocio
 from .entidad import Editable
 from .prestamos import MAX_RENOVACIONES, Prestamo
 from .socios import Socio
+from .temporadas import Temporada
 from .utilidades import anios_cumplidos, sumar_meses
 from .validaciones import (
     validar_coleccion,
@@ -143,6 +144,7 @@ class MotivoPuntos(Enum):
     ASISTENCIA = "Asistencia"
     VALORACION = "Valoración"
     ANULACION = "Asistencia anulada"  # Se desmarcó una asistencia: sus puntos, en negativo.
+    RUTA = "Ruta de temporada"  # Premio del recorrido o ruta completada. No cuenta para el tope semanal.
 
     @property
     def etiqueta(self) -> str:
@@ -393,10 +395,15 @@ class AjustesFidelidad(Editable):
         antiguedad = min(anios, self._tope_anios) * self._puntos_por_anio
         desde = self.inicio_uso(fecha)
         por_semana: dict[tuple[int, int], int] = defaultdict(int)
+        ruta = 0  # Los premios de temporada no cuentan para el tope semanal.
         for movimiento in validar_coleccion(movimientos, MovimientoPuntos, "Los movimientos"):
-            if desde <= movimiento.fecha <= fecha:
+            if not desde <= movimiento.fecha <= fecha:
+                continue
+            if movimiento.motivo is MotivoPuntos.RUTA:
+                ruta += movimiento.puntos
+            else:
                 por_semana[movimiento.fecha.isocalendar()[:2]] += movimiento.puntos
-        uso = sum(max(0, min(puntos, self._tope_semanal)) for puntos in por_semana.values())
+        uso = sum(max(0, min(puntos, self._tope_semanal)) for puntos in por_semana.values()) + ruta
         nivel = self.nivel_de(antiguedad + uso)
         sellos = tuple(range(self._anios_por_sello, anios + 1, self._anios_por_sello))
         return Puntuacion(fecha, anios, antiguedad, uso, desde, nivel, self.siguiente(nivel), sellos)
@@ -414,6 +421,8 @@ class MovimientoPuntos:
         puntos: Cuántos: positivos, salvo en ANULACION, que van en negativo.
         prestamo: Préstamo que los originó (devolución o reserva).
         inscripcion: Inscripción que los originó (asistencia, valoración o anulación).
+        temporada: Temporada del premio (ruta); va con ``casilla``.
+        casilla: Retos cumplidos con los que se ganó el premio (ruta).
 
     Raises:
         TypeError: Si algún dato no es del tipo esperado.
@@ -421,12 +430,13 @@ class MovimientoPuntos:
             corresponde al motivo o es de otro socio.
     """
 
-    __slots__ = ("_socio", "_fecha", "_motivo", "_puntos", "_prestamo", "_inscripcion")
+    __slots__ = ("_socio", "_fecha", "_motivo", "_puntos", "_prestamo", "_inscripcion", "_temporada", "_casilla")
 
     DE_PRESTAMO = frozenset({MotivoPuntos.DEVOLUCION, MotivoPuntos.RESERVA})
 
     def __init__(self, socio: Socio, fecha: date, motivo: MotivoPuntos, puntos: int,
-                 prestamo: Prestamo | None = None, inscripcion: Inscripcion | None = None) -> None:
+                 prestamo: Prestamo | None = None, inscripcion: Inscripcion | None = None, *,
+                 temporada: Temporada | None = None, casilla: int | None = None) -> None:
         self._socio = validar_tipo(socio, Socio, "El socio")
         self._fecha = validar_fecha(fecha, "La fecha")
         self._motivo = validar_tipo(motivo, MotivoPuntos, "El motivo")
@@ -445,6 +455,12 @@ class MovimientoPuntos:
         origen = prestamo or inscripcion
         if origen is not None and origen.socio is not socio:
             raise ValueError("El préstamo es de otro socio" if prestamo else "La inscripción es de otro socio")
+        self._temporada = validar_opcional(temporada, validar_tipo, Temporada, "La temporada")
+        self._casilla = validar_opcional(casilla, validar_entero, "La casilla", minimo=1)
+        if (motivo is MotivoPuntos.RUTA) != (temporada is not None and casilla is not None):
+            raise ValueError("Los puntos de la ruta llevan su temporada y su casilla; los demás, ninguna")
+        if motivo is MotivoPuntos.RUTA and origen is not None:
+            raise ValueError("Los puntos de la ruta no salen de un préstamo ni de una actividad")
 
     @property
     def socio(self) -> Socio:
@@ -477,12 +493,24 @@ class MovimientoPuntos:
         return self._inscripcion
 
     @property
+    def temporada(self) -> Temporada | None:
+        """Temporada del premio de la ruta, o None."""
+        return self._temporada
+
+    @property
+    def casilla(self) -> int | None:
+        """Retos cumplidos del premio de la ruta, o None."""
+        return self._casilla
+
+    @property
     def detalle(self) -> str:
         """Texto para el socio, p. ej. "Devolución a tiempo: «Platero y yo»"."""
         if self._prestamo is not None:
             return f"{self._motivo.etiqueta}: «{self._prestamo.obra.titulo}»"
         if self._inscripcion is not None:
             return f"{self._motivo.etiqueta}: «{self._inscripcion.actividad.titulo}»"
+        if self._temporada is not None:
+            return f"{self._temporada.nombre}: {self._casilla} retos cumplidos"
         return self._motivo.etiqueta
 
     def __str__(self) -> str:

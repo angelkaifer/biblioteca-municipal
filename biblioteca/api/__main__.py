@@ -32,6 +32,7 @@ from ..aplicacion.cuentas import ServicioCuentas
 from ..aplicacion.datos_demo import ResumenDemo, sembrar
 from ..aplicacion.importacion import InformeImportacion, PerfilImportacion, ServicioImportacion
 from ..aplicacion.servicio import Biblioteca
+from ..aplicacion.temporadas import ServicioTemporadas
 from ..dominio.errores import NoEncontrado, ReglaIncumplida
 from ..infraestructura.importacion.marc import FORMATOS, fichas_de_fichero
 from ..infraestructura.importacion.perfiles import perfil_desde_json
@@ -86,7 +87,8 @@ def sembrar_demo(url: str | None = None) -> ResumenDemo:
     motor = crear_motor(url or ajustes.database_url)
     uow = UnidadDeTrabajoSql(motor)
     try:
-        return sembrar(Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow), actividades=ServicioActividades(uow))
+        return sembrar(Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow), actividades=ServicioActividades(uow),
+                       temporadas=ServicioTemporadas(uow))
     except ReglaIncumplida as error:
         raise SystemExit(str(error)) from error
     finally:
@@ -175,7 +177,7 @@ def main(argumentos: Sequence[str] | None = None) -> None:
     elif datos.orden == "sembrar-demo":
         r = sembrar_demo()
         print(f"Datos de ejemplo cargados: {r.secciones} secciones, {r.obras} obras, {r.ejemplares} copias, {r.socios} socios, "
-              f"{r.prestamos_abiertos} préstamos abiertos, {r.avisos} aviso(s) y {r.actividades} actividades", file=sys.stderr)
+              f"{r.prestamos_abiertos} préstamos abiertos, {r.avisos} aviso(s), {r.actividades} actividades y {r.temporadas} temporada", file=sys.stderr)
     elif datos.orden == "importar":
         informe = importar(datos.fichero, datos.perfil, formato=datos.formato, aplicar=datos.aplicar,
                            lote=datos.lote, prefijo=datos.prefijo)
