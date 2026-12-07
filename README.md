@@ -21,6 +21,7 @@ bibliotecaMunicipal/
 │   ├── app/                  # Personal: index.html, app.js (sesión y router #/…), ui.js, pantallas/
 │   │   └── pantallas/        # mostrador, catalogo, secciones, socios, avisos, mensajes, informes (+ comunes.js)
 │   │   sin-conexion.js / sw.js  # cola del mostrador sin conexión y aplicación guardada en el navegador
+│   ├── quiosco/catalogo-local.js  # copia local del catálogo (IndexedDB) para buscar sin servidor
 │   └── quiosco/              # Catálogo público: búsqueda con filtros, novedades, ficha, letra grande, inactividad
 ├── biblioteca/
 │   ├── __init__.py               # API pública: from biblioteca import Biblioteca, Libro, Socio...
@@ -566,6 +567,10 @@ con la API (como lo haría una app de móvil).
   copia. Botón **«A+ Letra más grande»** (letra un 25 % mayor; pasa a «Letra normal»). A los 50 s sin tocarlo pregunta «¿Sigues ahí?» y a los 60 s
   vuelve al inicio y quita la letra grande. En el PC de
   la entrada, ábrelo en modo kiosco del navegador, p. ej. `chrome --kiosk http://servidor:8000/quiosco/`.
+  **Sin conexión con el servidor** sigue buscando en su **copia local del catálogo** (`GET /api/v1/catalogo`, sin
+  disponibilidad ni datos de personas, guardada en IndexedDB y renovada cada 30 min con ETag/304; el servidor la
+  calcula como mucho cada 5 min). Avisa de que no sabe qué está prestado y dice dónde suele estar cada obra. Con
+  HTTPS o en `localhost` guarda también la aplicación, así que arranca aunque el navegador se reinicie sin red.
 - **Seguridad**: el token vive en `sessionStorage` (se borra al cerrar la pestaña) y al caducar se vuelve a pedir la
   contraseña sin perder la pantalla. Los datos se pintan siempre como texto, nunca como HTML, y la cabecera
   `Content-Security-Policy` solo permite scripts del propio servidor.

@@ -4,22 +4,45 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Request, Response, status
 
 from ...aplicacion.paginacion import LIMITE_MAXIMO, LIMITE_POR_DEFECTO
 from ...aplicacion.puertos import CampoBusqueda, FiltroObras
 from ...aplicacion.servicio import Biblioteca, SituacionEjemplar
 from ...dominio.obras import Obra
+from ..cache import respuesta_con_etag
 from ..dependencias import Bib, Bibliotecario, CuentaOpcional, LimitePublico
 from ..esquemas.comunes import PaginaSalida, errores
 from ..esquemas.ejemplares import EjemplarPublico, EjemplarSalida
-from ..esquemas.obras import Disponibilidad, MateriaSalida, ObraCambios, ObraCrear, ObraSalida, VocabulariosSalida
+from ..esquemas.obras import (
+    CatalogoLocal,
+    Disponibilidad,
+    MateriaSalida,
+    ObraCambios,
+    ObraCrear,
+    ObraSalida,
+    VocabulariosSalida,
+)
 from ..esquemas.socios import SocioResumen
 from .ejemplares import ficha_ejemplar
 
 router = APIRouter(prefix="/obras", tags=["Catálogo"])
 materias = APIRouter(prefix="/materias", tags=["Catálogo"])
 vocabularios = APIRouter(prefix="/vocabularios", tags=["Catálogo"])
+catalogo = APIRouter(prefix="/catalogo", tags=["Catálogo"])
+
+
+@catalogo.get("", response_model=CatalogoLocal, dependencies=[LimitePublico],
+              responses={304: {"description": "El quiosco ya tiene esta versión (``If-None-Match``)"}})
+def catalogo_completo(request: Request, biblioteca: Bib) -> Response:
+    """Todo el catálogo en una respuesta, para que el quiosco siga buscando si se cae el servidor.
+
+    Sin disponibilidad ni datos de personas. Se calcula como mucho cada pocos minutos y lleva
+    ``ETag``: con ``If-None-Match`` y sin cambios responde 304 sin cuerpo.
+    """
+    texto, etag = request.app.state.cache_catalogo.obtener(
+        lambda: CatalogoLocal.desde(biblioteca.catalogo_con_copias()).model_dump_json())
+    return respuesta_con_etag(request, texto, etag)
 
 
 @materias.get("", response_model=list[MateriaSalida], dependencies=[LimitePublico])

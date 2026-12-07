@@ -26,6 +26,7 @@ from ..infraestructura.importacion.en_linea import consultas_configuradas
 from ..infraestructura.sql import crear_motor
 from .ajustes import Ajustes
 from .auditoria import instalar_auditoria
+from .cache import CacheTemporal
 from .dependencias import PREFIJO
 from .errores import registrar_manejadores
 from .limitador import LimitadorIntentos, LimitadorPeticiones
@@ -48,6 +49,8 @@ from .rutas import (
 )
 from .seguridad import CifradorArgon2
 from .web import montar_web
+
+SEGUNDOS_CATALOGO = 300  # El catálogo del quiosco se recalcula como mucho cada 5 minutos.
 
 
 def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
@@ -94,6 +97,7 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
     app.state.limitador = LimitadorPeticiones(ajustes.limite_publico_por_minuto)
     app.state.intentos_cuenta = LimitadorIntentos(ajustes.intentos_por_cuenta)
     app.state.intentos_ip = LimitadorIntentos(ajustes.intentos_por_ip)
+    app.state.cache_catalogo = CacheTemporal(SEGUNDOS_CATALOGO)
 
     if ajustes.lista_origenes_cors:  # Solo los orígenes indicados; nunca "*" con credenciales.
         app.add_middleware(CORSMiddleware, allow_origins=ajustes.lista_origenes_cors,
@@ -101,7 +105,7 @@ def create_app(ajustes: Ajustes | None = None, motor: Engine | None = None,
 
     registrar_manejadores(app)
     instalar_auditoria(app, PREFIJO)
-    for router in (auth.router, obras.router, obras.materias, obras.vocabularios, secciones.router, ejemplares.router, socios.router,
+    for router in (auth.router, obras.router, obras.materias, obras.vocabularios, obras.catalogo, secciones.router, ejemplares.router, socios.router,
                    operacion.prestamos, operacion.reservas, operacion.avisos, mensajes.router, mensajes.push, mensajes.del_socio,
                    informes.informes, informes.salud, fidelidad.router, actividades.router, actividades.del_socio,
                    temporadas.router, temporadas.del_socio, importacion.router, privacidad.router,

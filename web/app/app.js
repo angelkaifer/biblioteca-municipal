@@ -10,12 +10,13 @@
  * apunta las operaciones y se envían al volver.
  */
 
-import { api, alCaducarLaSesion, entrar, sesion } from "../comun/api.js";
+import { api, alCaducarLaSesion, entrar, sesion, sinServidor } from "../comun/api.js";
 import { cambiarContrasena } from "../comun/contrasena.js";
 import { fecha, h, poner } from "../comun/formato.js";
+import { guardarParaSinConexion } from "../comun/guardar-aplicacion.js";
 import { avisar, cajaError } from "../comun/ui.js";
 import * as mostrador from "./pantallas/mostrador.js";
-import { cola, conexion, hoyEnLaBiblioteca, sinServidor, sincronizar } from "./sin-conexion.js";
+import { cola, conexion, hoyEnLaBiblioteca, sincronizar } from "./sin-conexion.js";
 import * as catalogo from "./pantallas/catalogo.js";
 import * as secciones from "./pantallas/secciones.js";
 import * as socios from "./pantallas/socios.js";
@@ -123,24 +124,6 @@ function pintarEstadoConexion() {
   estado.hidden = !partes.length;
   estado.textContent = partes.join(" · ");
   estado.classList.toggle("mal", !conexion.conectado || conflictos > 0);
-}
-
-/**
- * Guarda la aplicación para abrirla sin servidor: registra el service worker y le pasa
- * los ficheros ya cargados (HTML, módulos, estilos). Solo en HTTPS o localhost.
- */
-async function guardarParaSinConexion() {
-  if (!("serviceWorker" in navigator)) return;
-  try {
-    const registro = await navigator.serviceWorker.register("sw.js");
-    await navigator.serviceWorker.ready;
-    const ficheros = [location.href.split("#")[0], ...performance.getEntriesByType("resource").map((r) => r.name)]
-      .filter((url) => url.startsWith(location.origin) && !new URL(url).pathname.startsWith("/api/"));
-    (registro.active || navigator.serviceWorker.controller)?.postMessage({ guardar: ficheros });
-  } catch {
-    // Sin service worker (p. ej. HTTP en la red local): el mostrador sin conexión sigue
-    // funcionando mientras la pestaña esté abierta.
-  }
 }
 
 /** Aviso para un socio que entra por la puerta del personal: le lleva a su portal. */

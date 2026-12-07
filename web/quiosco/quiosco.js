@@ -7,12 +7,16 @@
  *   ``campo`` solo lo ponen los atajos (tema, autor); lo que se escribe busca en título, autor y tema a la vez.
  * - A los 50 segundos sin tocar la pantalla pregunta "¿Sigues ahí?"; a los 60 vuelve al inicio
  *   y quita la letra grande, para que la siguiente persona encuentre el quiosco limpio.
+ * - Sin conexión con el servidor busca en la copia local del catálogo (catalogo-local.js) y dice
+ *   dónde suele estar cada obra, pero no si está prestada.
  */
 
-import { api } from "../comun/api.js";
+import { api, sinServidor } from "../comun/api.js";
 import { datosActividad } from "../comun/actividades.js";
 import { sitio, sitiosDe } from "../comun/catalogo.js";
-import { SITUACIONES, TIPOS_OBRA, autoria, chapa, h, poner } from "../comun/formato.js";
+import { SITUACIONES, TIPOS_OBRA, autoria, chapa, h, hora, poner } from "../comun/formato.js";
+import { guardarParaSinConexion } from "../comun/guardar-aplicacion.js";
+import * as local from "./catalogo-local.js";
 
 const AVISO_MS = 50_000;
 const CUENTA_ATRAS_S = 10;
@@ -32,6 +36,39 @@ function mensajeError(error) {
 }
 
 const avisoError = (error) => h("div.mensaje.mal.aviso-grande", { role: "alert" }, mensajeError(error));
+
+// ---------------------------------------------------------------- sin conexión
+
+const avisoConexion = document.getElementById("aviso-conexion");
+
+/** Muestra u oculta el aviso de que se busca en la copia local. */
+function marcarConexion(conectado) {
+  avisoConexion.hidden = conectado;
+  if (!conectado) {
+    poner(avisoConexion, h("strong", null, "Sin conexión con el catálogo en línea. "),
+      `Buscamos en la copia guardada a las ${hora(local.guardadoEl())}: te decimos dónde suele estar cada obra, `,
+      "pero no si está prestada. Pregunta en el mostrador.");
+  }
+}
+
+/**
+ * Pregunta a la API y, si no hay servidor pero sí copia local, responde con la copia.
+ * @param {() => Promise<any>} enLinea Consulta a la API.
+ * @param {() => any} sinConexion La misma consulta en la copia local.
+ * @returns {Promise<{datos: any, enLinea: boolean}>}
+ * @throws {ErrorApi} Si falla por otra razón o no hay copia local.
+ */
+async function consultar(enLinea, sinConexion) {
+  try {
+    const datos = await enLinea();
+    marcarConexion(true);
+    return { datos, enLinea: true };
+  } catch (error) {
+    if (!sinServidor(error) || !local.hayCopia()) throw error;
+    marcarConexion(false);
+    return { datos: sinConexion(), enLinea: false };
+  }
+}
 
 /** Enlace interno a resultados: solo guarda en la dirección los filtros con valor. */
 function irABuscar({ texto = "", campo = "", tipo = "", disponibles = false }) {
@@ -86,20 +123,27 @@ function buscador(actual = { texto: "", campo: "", tipo: "", disponibles: false 
   return { formulario, entrada };
 }
 
-function tarjetaObra(obra) {
+/** Chapa de disponibilidad; la copia local no la sabe. */
+function chapaDisponibilidad(obra) {
+  if (!obra.disponibilidad) return chapa(obra.sitios.length ? "Pregunta si está libre" : "Sin copias", "apagado");
   const { disponibles, total } = obra.disponibilidad;
+  return disponibles ? chapa(`${disponibles} disponible${disponibles > 1 ? "s" : ""}`, "ok")
+    : chapa(total ? "Todas prestadas" : "Sin copias", "aviso");
+}
+
+function tarjetaObra(obra) {
   return h("button.resultado", { type: "button", onclick: () => { location.hash = `#/obra/${obra.id}`; } },
     h("span.titulo", null, obra.titulo),
     h("span.suave", null, [autoria(obra), obra.anio].filter(Boolean).join(" · ")),
-    h("span", null, chapa(TIPOS_OBRA[obra.tipo] || obra.tipo, "info"), " ",
-      disponibles ? chapa(`${disponibles} disponible${disponibles > 1 ? "s" : ""}`, "ok")
-        : chapa(total ? "Todas prestadas" : "Sin copias", "aviso")));
+    h("span", null, chapa(TIPOS_OBRA[obra.tipo] || obra.tipo, "info"), " ", chapaDisponibilidad(obra)));
 }
 
 /** Rellena ``zona`` con una fila de tarjetas; si falla o no hay nada, la deja vacía (es un extra). */
 async function filaDeObras(zona, titulo, params, excluir = null) {
   try {
-    const pagina = await api.get("/obras", params);
+    const { autor, materia, limite } = params;
+    const { datos: pagina } = await consultar(() => api.get("/obras", params),
+      () => local.buscar({ texto: autor || materia, campo: autor ? "autor" : "materia" }, limite));
     const obras = pagina.elementos.filter((o) => o.id !== excluir).slice(0, RELACIONADAS);
     poner(zona, obras.length ? [h("h2", null, titulo), h("div.resultados", null, obras.map(tarjetaObra))] : null);
   } catch {
@@ -115,6 +159,9 @@ async function inicio() {
   poner(contenido, h("h1.pregunta", null, "¿Qué buscas?"), formulario,
     h("h2.suave", null, "O explora por tema"), zonaMaterias, zonaActividades, zonaNovedades);
   entrada.focus();
+  const temas = (lista) => poner(zonaMaterias, lista.slice(0, 16).map((m) => h("button", {
+    type: "button", onclick: () => irABuscar({ texto: m.materia, campo: "materia" }),
+  }, m.materia, " ", h("small", null, `(${m.obras})`))));
   try {
     const [lista, novedades, actividades] = await Promise.all([
       materias ?? api.get("/materias"),
@@ -129,13 +176,18 @@ async function inicio() {
       h("p.suave", null, "Son gratis. Apúntate en el mostrador o en Mi biblioteca."),
     ] : null);
     materias = lista;
-    poner(zonaMaterias, materias.slice(0, 16).map((m) => h("button", {
-      type: "button", onclick: () => irABuscar({ texto: m.materia, campo: "materia" }),
-    }, m.materia, " ", h("small", null, `(${m.obras})`))));
+    marcarConexion(true);
+    temas(materias);
     poner(zonaNovedades, novedades.elementos.length
       ? [h("h2", null, "Novedades"), h("div.resultados", null, novedades.elementos.map(tarjetaObra))] : null);
-  } catch {
-    poner(zonaMaterias); // Sin temas ni novedades se puede seguir buscando.
+  } catch (error) {
+    // Sin servidor: los temas de la copia local. Sin temas ni novedades se puede seguir buscando.
+    if (sinServidor(error) && local.hayCopia()) {
+      marcarConexion(false);
+      temas(local.materias());
+    } else {
+      poner(zonaMaterias);
+    }
   }
 }
 
@@ -158,9 +210,11 @@ async function resultados(params) {
   if (filtros.tipo) consulta.tipo = filtros.tipo;
   if (filtros.disponibles) consulta.disponibles = true;
   try {
-    const pagina = await api.get("/obras", consulta);
+    const { datos: pagina, enLinea } = await consultar(() => api.get("/obras", consulta), () => local.buscar(filtros));
+    const sinFiltro = !enLinea && filtros.disponibles
+      ? h("p.mensaje.aviso", null, "Sin conexión no sabemos qué está libre: se muestran todas.") : null;
     poner(lista, pagina.elementos.length
-      ? h("div.pila", null,
+      ? h("div.pila", null, sinFiltro,
         h("p.suave", null, pagina.total > pagina.elementos.length
           ? `Mostrando ${pagina.elementos.length} de ${pagina.total}. Escribe algo más concreto para afinar.`
           : `${pagina.total} resultado${pagina.total > 1 ? "s" : ""}`),
@@ -180,7 +234,14 @@ async function ficha(id) {
   let obra;
   let copias;
   try {
-    [obra, copias] = await Promise.all([api.get(`/obras/${id}`), api.get(`/obras/${id}/ejemplares`)]);
+    const { datos, enLinea } = await consultar(
+      () => Promise.all([api.get(`/obras/${id}`), api.get(`/obras/${id}/ejemplares`)]), () => local.obra(id));
+    if (!enLinea) {
+      if (datos) fichaSinConexion(datos);
+      else poner(contenido, avisoError({ estado: 404 }));
+      return;
+    }
+    [obra, copias] = datos;
   } catch (error) {
     poner(contenido, avisoError(error));
     return;
@@ -188,10 +249,6 @@ async function ficha(id) {
   const { disponibles, total } = obra.disponibilidad;
   const sitios = sitiosDe(copias);
   const enSala = copias.some((c) => c.situacion === "SOLO_SALA");
-  const autor = obra.contribuciones[0]?.nombre;
-  const tema = obra.materias[0];
-  const masDelAutor = h("section.relacionadas");
-  const masDelTema = h("section.relacionadas");
   poner(contenido,
     h("button.volver", { type: "button", onclick: () => history.back() }, "← Volver"),
     h("article.ficha-obra.tarjeta", null,
@@ -212,10 +269,35 @@ async function ficha(id) {
       obra.materias.length ? h("p.suave", null, `Temas: ${obra.materias.join(", ")}`) : null,
       h("p", null, disponibles ? "Llévalo al mostrador con tu carnet para el préstamo."
         : "Para apuntarte a la lista de espera, pregunta en el mostrador o entra en tu cuenta.")),
-    masDelAutor, masDelTema);
+    relacionadas(obra));
+}
+
+/** Filas «Más de este autor» y «Más sobre este tema» (se rellenan cuando llegan). */
+function relacionadas(obra) {
+  const autor = obra.contribuciones[0]?.nombre;
+  const tema = obra.materias[0];
+  const masDelAutor = h("section.relacionadas");
+  const masDelTema = h("section.relacionadas");
   // Se pide uno más del máximo porque la propia obra saldrá en la lista y se descarta.
   if (autor) filaDeObras(masDelAutor, `Más de ${autor}`, { autor, limite: RELACIONADAS + 1 }, obra.id);
   if (tema) filaDeObras(masDelTema, `Más sobre ${tema}`, { materia: tema, limite: RELACIONADAS + 1 }, obra.id);
+  return [masDelAutor, masDelTema];
+}
+
+/** Ficha desde la copia local: dónde suele estar, sin saber si está libre. */
+function fichaSinConexion(obra) {
+  poner(contenido,
+    h("button.volver", { type: "button", onclick: () => history.back() }, "← Volver"),
+    h("article.ficha-obra.tarjeta", null,
+      h("div", null, h("h1", null, obra.titulo), obra.subtitulo ? h("p.suave", null, obra.subtitulo) : null,
+        h("p.suave", null, [autoria(obra), obra.anio, TIPOS_OBRA[obra.tipo]].filter(Boolean).join(" · "))),
+      h("p.disponibilidad.texto-aviso", null, obra.sitios.length
+        ? "Ahora no podemos saber si hay una copia libre: búscala en la estantería o pregunta en el mostrador."
+        : "Aún no hay copias de esta obra."),
+      obra.sitios.length ? h("div.ubicacion", null, h("span", null, "Normalmente está en:"), obra.sitios.map(sitio),
+        h("span.suave", null, "En la estantería, busca el tejuelo del lomo: arriba la sección y abajo las letras.")) : null,
+      obra.materias.length ? h("p.suave", null, `Temas: ${obra.materias.join(", ")}`) : null),
+    relacionadas(obra));
 }
 
 // ---------------------------------------------------------------- letra grande
@@ -301,7 +383,10 @@ async function iniciar() {
   }
   window.addEventListener("hashchange", enrutar);
   reiniciarTemporizador();
+  await local.cargar(); // Antes de la primera pantalla, por si ya no hay servidor.
   enrutar();
+  local.mantener();
+  guardarParaSinConexion();
 }
 
 iniciar();

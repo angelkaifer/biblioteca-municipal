@@ -8,10 +8,10 @@
  * Atajos: F2 vuelve al campo del código; Esc lo limpia.
  */
 
-import { api } from "../../comun/api.js";
+import { api, sinServidor } from "../../comun/api.js";
 import { ESTADOS_FISICOS, chapa, chapaSituacion, euros, fecha, hora, h, poner, vencimiento } from "../../comun/formato.js";
 import { avisar, boton, cajaError, campo, dialogoFormulario, tabla } from "../../comun/ui.js";
-import { TIPOS, cola, conexion, sinServidor, sincronizar } from "../sin-conexion.js";
+import { TIPOS, cola, conexion, sincronizar } from "../sin-conexion.js";
 import { buscarSocio, cobrar, resumenSocio } from "./comunes.js";
 
 const SITUACIONES_COLA = {
