@@ -3,14 +3,16 @@
 #   docker build -t biblioteca-municipal .
 # Sin pruebas ni herramientas de desarrollo dentro: solo lo necesario para ejecutar.
 
-# --- Etapa 1: dependencias en un entorno virtual que luego se copia entero ---
+# --- Etapa 1: dependencias exactas de uv.lock (con hashes) en un entorno virtual que luego se copia entero ---
 FROM python:3.13-slim AS dependencias
-ENV PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
-RUN python -m venv /opt/venv
-ENV PATH=/opt/venv/bin:$PATH
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /usr/local/bin/uv
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_LINK_MODE=copy \
+    UV_NO_CACHE=1
+WORKDIR /build
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
 
 # --- Etapa 2: ejecución ---
 FROM python:3.13-slim

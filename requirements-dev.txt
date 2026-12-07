@@ -1,7 +1,0 @@
--r requirements.txt
-pytest>=9.2
-httpx>=0.29.0  # Cliente de pruebas de FastAPI (TestClient).
-ruff>=0.16  # Revisión de estilo y errores (configurada en pyproject.toml).
-# Opcional: prueba de humo de la interfaz en un navegador real (tests/navegador se salta si falta).
-# Tras instalarlo: python -m playwright install chromium
-# playwright>=1.50

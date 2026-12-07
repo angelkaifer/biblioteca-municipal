@@ -51,7 +51,7 @@ con la API (como lo haría una app de móvil).
 - **Prueba de humo en navegador** (opcional):
 
 ```bash
-python -m pip install playwright
+uv sync --group navegador
 python -m playwright install chromium            # o usa tu Chrome: set BIBLIOTECA_CHROME=C:\ruta\chrome.exe
 python -m pytest -q tests/navegador
 set BIBLIOTECA_CAPTURAS=capturas && python -m pytest -q tests/navegador   # además guarda capturas PNG

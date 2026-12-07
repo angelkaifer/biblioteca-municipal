@@ -1,4 +1,67 @@
-# Configuración de herramientas. Las dependencias siguen en requirements*.txt.
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "biblioteca-municipal"
+version = "1.0.0.dev0"
+description = "Gestión de bibliotecas públicas: catálogo, préstamos, socios, avisos, portal del socio y quiosco."
+readme = "README.md"
+license = "EUPL-1.2"
+requires-python = ">=3.13"
+authors = [{ name = "Angel Kaifer" }]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Framework :: FastAPI",
+    "Natural Language :: Spanish",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Education",
+]
+dependencies = [
+    # Zonas horarias para zoneinfo: imprescindible en Windows, mismas reglas en todos los equipos.
+    "tzdata>=2026.6",
+    # Base de datos: SQLAlchemy 2.0 Core, migraciones con Alembic y driver de Postgres.
+    "sqlalchemy>=2.0,<2.1",
+    "alembic>=1.20.1,<2",
+    "psycopg[binary]>=3.2,<4",
+    # API HTTP y configuración por entorno.
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.55.0",
+    "pydantic-settings>=2.16.4,<3",
+    "python-multipart>=0.0.34",
+    # Seguridad: tokens JWT y hash de contraseñas con argon2.
+    "pyjwt>=2.9,<3",
+    "pwdlib[argon2]>=0.2,<1",
+    # Avisos en el móvil (Web Push con claves VAPID).
+    "pywebpush>=2.0,<3",
+    # Lectura segura de MARCXML de terceros (sin entidades externas ni bombas XML).
+    "defusedxml>=0.7.1,<1",
+]
+
+[project.urls]
+Repository = "https://github.com/angelkaifer/biblioteca-municipal"
+Documentation = "https://github.com/angelkaifer/biblioteca-municipal/tree/main/docs"
+
+[project.scripts]
+biblioteca = "biblioteca.api.__main__:main"
+biblioteca-avisos = "biblioteca.avisos.__main__:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "httpx>=0.29.0",
+    "ruff>=0.17",
+]
+# Pruebas de la interfaz en un navegador real. Tras instalarlo: playwright install chromium
+navegador = ["playwright>=1.50"]
+
+[tool.setuptools.packages.find]
+include = ["biblioteca*"]
+
+[tool.uv]
+default-groups = ["dev"]
 
 [tool.ruff]
 target-version = "py313"
@@ -6,7 +69,7 @@ line-length = 120
 
 [tool.ruff.lint]
 # Errores reales (E4/E7/E9: sintaxis, comparaciones, imports mal puestos), pyflakes (F: nombres sin
-# definir, imports sin usar...) e orden de imports (I). No se reformatea el código.
+# definir, imports sin usar...) e orden de imports (I).
 select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.ruff.lint.isort]
