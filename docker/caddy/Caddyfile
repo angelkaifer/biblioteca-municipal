@@ -1,0 +1,30 @@
+# Proxy HTTPS delante de la API (servicio «caddy» de compose.yaml, perfil «https»).
+#
+# BIBLIOTECA_DOMINIO: nombre o nombres por los que se entra, separados por comas.
+#   Red local sin dominio público:  biblioteca.lan, 192.168.1.10   (con BIBLIOTECA_TLS=internal)
+#   Dominio público:                 biblioteca.mimunicipio.es      (con BIBLIOTECA_TLS=tu@email.es)
+# BIBLIOTECA_TLS: «internal» = certificados de una autoridad propia de Caddy (hay que instalar su raíz
+#   en los equipos y móviles; ver README); un email = Let's Encrypt (el puerto 80 debe llegar desde internet).
+{
+	# Sin API de administración: la configuración solo cambia editando este fichero.
+	admin off
+}
+
+{$BIBLIOTECA_DOMINIO} {
+	tls {$BIBLIOTECA_TLS:internal}
+	encode zstd gzip
+	header {
+		# El navegador ya no intentará entrar por http durante un año.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	# Caddy pone en X-Forwarded-For la IP real del cliente (descarta la que traiga la petición).
+	# La API solo se fía de esa cabecera si llega desde la IP fija de este contenedor.
+	reverse_proxy api:8000
+	log
+}
+
+# Solo para la comprobación de salud del contenedor (puerto 8081 sin publicar).
+http://:8081 {
+	respond "ok" 200
+}
