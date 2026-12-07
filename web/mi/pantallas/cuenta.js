@@ -1,12 +1,15 @@
 /**
- * Mi cuenta: datos del carnet, contacto (email y teléfono), avisos, contraseña y salir.
+ * Mi cuenta: datos del carnet, contacto (email y teléfono), avisos, mis datos (descargarlos y cómo se
+ * tratan), contraseña y salir.
  *
- * El nombre, el documento y la dirección se cambian en el mostrador, con el DNI delante.
+ * El nombre, el documento y la dirección se cambian en el mostrador, con el DNI delante. Borrar los
+ * datos (anonimizar) también se pide en el mostrador: es irreversible y hay que identificarse.
  */
 
 import { api, sesion } from "../../comun/api.js";
 import { TIPOS_SOCIO, euros, fecha, h, poner } from "../../comun/formato.js";
-import { avisar, campo, dialogoFormulario } from "../../comun/ui.js";
+import { bloqueInformacion, descargarDatos } from "../../comun/privacidad.js";
+import { avisar, boton, campo, dialogoFormulario } from "../../comun/ui.js";
 import { tarjeta } from "./comunes.js";
 import { tarjetaAvisos } from "./avisos.js";
 import { tarjetaCondiciones } from "./inicio.js";
@@ -40,7 +43,9 @@ function cambiarContrasena() {
 
 export async function mostrarCuenta(contenedor, ctx) {
   const id = ctx.socioId;
-  const [socio, condiciones] = await Promise.all([api.get(`/socios/${id}`), api.get(`/socios/${id}/condiciones`)]);
+  const [socio, condiciones, info] = await Promise.all([
+    api.get(`/socios/${id}`), api.get(`/socios/${id}/condiciones`), api.get("/privacidad/informacion"),
+  ]);
   const avisos = await tarjetaAvisos(socio, ctx);
   const c = socio.contacto;
   const deuda = Number(socio.multas_pendientes);
@@ -66,6 +71,12 @@ export async function mostrarCuenta(contenedor, ctx) {
       h("p", { clase: deuda > 0 ? "texto-mal" : "texto-ok" }, deuda > 0 ? `Debes ${euros(deuda)}` : "No debes nada."),
       h("a.enlace-flecha", { href: "#/multas" }, "Ver multas y recibos →")),
     tarjetaCondiciones(condiciones),
+    tarjeta("Mis datos",
+      h("p", null, "Descarga en un fichero todo lo que la biblioteca guarda de ti: ficha, préstamos, pagos, reservas, "
+        + "actividades, puntos y avisos."),
+      h("div.acciones", null, boton("Descargar mis datos", () => descargarDatos(socio.id, socio.numero_carnet))),
+      h("details", null, h("summary", null, "Cómo tratamos tus datos"), bloqueInformacion(info)),
+      h("p.suave", null, "Para corregirlos o pedir que se borren, pásate por el mostrador con tu DNI.")),
     tarjeta("Seguridad",
       h("div.acciones", null,
         h("button", { type: "button", onclick: () => cambiarContrasena().then((r) => r && avisar("Contraseña cambiada")) },

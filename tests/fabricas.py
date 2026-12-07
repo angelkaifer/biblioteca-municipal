@@ -28,8 +28,11 @@ from biblioteca import (
     RolAutoria,
     Seccion,
     Socio,
+    TipoSocio,
+    Tutor,
     UnidadDeTrabajoEnMemoria,
 )
+from biblioteca.dominio.utilidades import anios_cumplidos, hoy
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
 from biblioteca.infraestructura.sql.tablas import metadata
 
@@ -207,7 +210,23 @@ def socio(nombre: str = "Ana", apellidos: str = "García López", nacimiento: da
         El socio.
     """
     documento = extra.pop("documento", None) or dni()
+    if "tutor" not in extra and TipoSocio.para_edad(anios_cumplidos(nacimiento, hoy())) is TipoSocio.INFANTIL:
+        extra["tutor"] = tutor()  # Un menor de 14 no se inscribe sin tutor.
     return Socio(nombre, apellidos, documento, nacimiento, extra.pop("contacto", contacto()), **extra)
+
+
+def tutor(nombre: str = "Marta Gil Romero", relacion: str = "Madre", email: str | None = "tutora@ejemplo.es") -> Tutor:
+    """Crea el tutor de un menor con un DNI nuevo.
+
+    Args:
+        nombre: Nombre y apellidos.
+        relacion: Relación con el menor.
+        email: Email para los avisos del menor, o None (sin contacto propio).
+
+    Returns:
+        El tutor.
+    """
+    return Tutor(nombre, dni(), relacion, None if email is None else Contacto(email, "600999000"))
 
 
 ALMACEN = "memoria"  # Lo cambia la opción de pytest --almacen (ver conftest.py).

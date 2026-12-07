@@ -66,7 +66,8 @@ def test_plantillas_editar_vista_previa_y_restaurar(api):
     assert [p["tipo"] for p in plantillas] == ["VENCE_PRONTO", "RETRASO", "COPIA_APARTADA", "RECORDATORIO_TURNO",
                                                "ULTIMO_DIA_TURNO", "RECOGER_MANANA", "CARGO", "CODIGO_ACCESO",
                                                "ACTIVIDAD_INSCRITO", "PLAZA_ACTIVIDAD", "ACTIVIDAD_CANCELADA",
-                                               "RECUERDA_ACTIVIDAD", "VALORAR_ACTIVIDAD"]
+                                               "RECUERDA_ACTIVIDAD", "VALORAR_ACTIVIDAD",
+                                               "BAJA_INACTIVIDAD"]
     cargo = plantillas[6]
     assert "importe" in cargo["huecos"] and cargo["personalizada"] is False and cargo["desactivable"] is False
 

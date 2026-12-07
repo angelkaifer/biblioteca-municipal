@@ -1,4 +1,4 @@
-"""Esquema de la base de datos: 31 tablas (SQLAlchemy Core).
+"""Esquema de la base de datos: 32 tablas (SQLAlchemy Core).
 
 Es la referencia de las migraciones de Alembic. Las longitudes salen de dominio.limites y
 los valores permitidos de los Enum del dominio, así esquema y dominio no se contradicen.
@@ -40,7 +40,8 @@ from ...dominio.ejemplares import EstadoFisico
 from ...dominio.fidelidad import MAX_NOMBRE_NIVEL, MotivoPuntos
 from ...dominio.notificaciones import Canal, EstadoAviso, Notificacion, TipoAviso
 from ...dominio.obras import TIPOS_OBRA, FormatoAudiovisual, RolAutoria
-from ...dominio.socios import EstadoSocio
+from ...dominio.privacidad import MAX_ANIOS_CADUCADO, MAX_MESES_ANONIMIZAR, MAX_MESES_HISTORIAL, MIN_MESES_HISTORIAL
+from ...dominio.socios import EstadoSocio, TipoSocio
 from ...dominio.temporadas import TipoReto
 
 # Nombres fijos para restricciones e índices: Alembic los necesita para poder cambiarlos.
@@ -175,14 +176,22 @@ ejemplares = Table(
 )
 
 # ===================== Socios y pagos =====================
+# Un socio o tiene todos sus datos personales o, anonimizado, ninguno (solo el tramo de edad).
+SOCIO_IDENTIFICADO = ("(anonimizado_el IS NULL AND tramo IS NULL AND documento IS NOT NULL "
+                      "AND fecha_nacimiento IS NOT NULL AND email IS NOT NULL)")
+SOCIO_ANONIMO = ("(anonimizado_el IS NOT NULL AND tramo IS NOT NULL AND documento IS NULL "
+                 "AND fecha_nacimiento IS NULL AND email IS NULL AND telefono IS NULL AND dir_via IS NULL "
+                 "AND tutor_nombre IS NULL)")
+
 socios = Table(
     "socios", metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("nombre", String(limites.NOMBRE), nullable=False),
     Column("apellidos", String(limites.APELLIDOS), nullable=False),
-    Column("documento", String(9), nullable=False, unique=True),
-    Column("fecha_nacimiento", Date, nullable=False),
-    Column("email", String(limites.EMAIL), nullable=False, index=True),
+    # Documento, nacimiento y email solo faltan en un socio anonimizado (ver el CHECK datos_personales).
+    Column("documento", String(9), unique=True),
+    Column("fecha_nacimiento", Date),
+    Column("email", String(limites.EMAIL), index=True),
     Column("telefono", String(9)),
     Column("dir_via", String(limites.VIA)),
     Column("dir_numero", String(limites.NUMERO_VIA)),
@@ -197,7 +206,23 @@ socios = Table(
     # Avisos opcionales (vence pronto, recoger mañana): los decide el socio.
     Column("recordatorios", Boolean(create_constraint=True, name="recordatorios"), nullable=False,
            server_default=true()),
+    # Quien responde por un menor de 14 años (art. 7 LOPDGDD); su email recibe los avisos del menor.
+    Column("tutor_nombre", String(limites.NOMBRE_TUTOR)),
+    Column("tutor_documento", String(9)),
+    Column("tutor_relacion", String(limites.RELACION)),
+    Column("tutor_email", String(limites.EMAIL)),
+    Column("tutor_telefono", String(9)),
+    Column("baja_el", Date),
+    Column("anonimizado_el", Date),
+    Column("tramo", String(8)),  # Tramo de edad que se conserva al anonimizar.
     CheckConstraint(_valores("estado", EstadoSocio), name="estado"),
+    CheckConstraint(_valores("tramo", TipoSocio), name="tramo"),
+    CheckConstraint("(estado = 'BAJA') = (baja_el IS NOT NULL)", name="baja_el"),
+    CheckConstraint(SOCIO_IDENTIFICADO + " OR " + SOCIO_ANONIMO, name="datos_personales"),
+    CheckConstraint("(tutor_nombre IS NULL AND tutor_documento IS NULL AND tutor_relacion IS NULL "
+                    "AND tutor_email IS NULL) OR (tutor_nombre IS NOT NULL AND tutor_documento IS NOT NULL "
+                    "AND tutor_relacion IS NOT NULL)", name="tutor_completo"),
+    CheckConstraint("tutor_telefono IS NULL OR tutor_email IS NOT NULL", name="tutor_contacto"),
     CheckConstraint("caducidad_carnet >= fecha_alta", name="caducidad"),
     CheckConstraint("multas_pendientes_cent >= 0", name="multas"),
     # Dirección completa o ninguna.
@@ -286,6 +311,25 @@ ajustes_reservas = Table(
     CheckConstraint("id = 1", name="una_fila"),
     CheckConstraint("dias_para_aceptar BETWEEN 1 AND 14", name="dias_para_aceptar"),
     CheckConstraint("dias_para_recoger BETWEEN 1 AND 14", name="dias_para_recoger"),
+)
+
+# ===================== Protección de datos =====================
+ajustes_privacidad = Table(
+    # Una sola fila (id = 1) con los plazos de conservación y el texto informativo.
+    "ajustes_privacidad", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=False),
+    Column("meses_anonimizar_baja", Integer, nullable=False),
+    Column("meses_historial", Integer),  # NULL = sin límite.
+    Column("anios_carnet_caducado", Integer),  # NULL = no se da de baja por esto.
+    Column("texto_informativo", String(limites.TEXTO_PRIVACIDAD)),  # NULL = el de por defecto.
+    Column("contacto_dpd", String(limites.CONTACTO_DPD)),
+    Column("ultima_ejecucion", Date),
+    CheckConstraint("id = 1", name="una_fila"),
+    CheckConstraint(f"meses_anonimizar_baja BETWEEN 0 AND {MAX_MESES_ANONIMIZAR}", name="meses_anonimizar_baja"),
+    CheckConstraint(f"meses_historial IS NULL OR meses_historial BETWEEN {MIN_MESES_HISTORIAL} AND "
+                    f"{MAX_MESES_HISTORIAL}", name="meses_historial"),
+    CheckConstraint(f"anios_carnet_caducado IS NULL OR anios_carnet_caducado BETWEEN 1 AND {MAX_ANIOS_CADUCADO}",
+                    name="anios_carnet_caducado"),
 )
 
 # ===================== Plan de fidelidad =====================

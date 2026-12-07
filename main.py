@@ -30,6 +30,7 @@ from biblioteca import (
     RolAutoria,
     Seccion,
     Socio,
+    Tutor,
     formatear_euros,
 )
 from biblioteca.aplicacion.puertos import UnidadDeTrabajo
@@ -90,7 +91,7 @@ def crear_biblioteca(uow: UnidadDeTrabajo) -> tuple[Biblioteca, dict]:
     }
     biblioteca.agregar_ejemplares(*ejemplares.values())
 
-    def socio(nombre: str, apellidos: str, dni: str, nacimiento: date) -> Socio:
+    def socio(nombre: str, apellidos: str, dni: str, nacimiento: date, tutor: Tutor | None = None) -> Socio:
         """Crea y registra un socio con email nombre@ejemplo.es.
 
         Args:
@@ -98,12 +99,13 @@ def crear_biblioteca(uow: UnidadDeTrabajo) -> tuple[Biblioteca, dict]:
             apellidos: Apellidos.
             dni: DNI o NIE.
             nacimiento: Fecha de nacimiento.
+            tutor: Madre, padre o tutor legal (obligatorio con menos de 14 años).
 
         Returns:
             El socio registrado.
         """
         email = f"{nombre.lower()}@ejemplo.es"
-        nuevo = Socio(nombre, apellidos, dni, nacimiento, Contacto(email), fecha_alta=date(2025, 1, 1))
+        nuevo = Socio(nombre, apellidos, dni, nacimiento, Contacto(email), fecha_alta=date(2025, 1, 1), tutor=tutor)
         biblioteca.registrar_socio(nuevo)
         return nuevo
 
@@ -111,7 +113,8 @@ def crear_biblioteca(uow: UnidadDeTrabajo) -> tuple[Biblioteca, dict]:
         "ana": socio("Ana", "García López", "12345678Z", date(1990, 5, 14)),
         "luis": socio("Luis", "Martín Ruiz", "X1234567L", date(1958, 3, 2)),
         "eva": socio("Eva", "Sánchez Gil", "00000023T", date(2001, 9, 30)),
-        "leo": socio("Leo", "Pérez Gil", "10000000Z", date(2013, 11, 20)),
+        "leo": socio("Leo", "Pérez Gil", "10000000Z", date(2013, 11, 20),
+                     Tutor("Marta Gil Romero", "20000000M", "Madre", Contacto("marta@ejemplo.es"))),
     }
     return biblioteca, {**ejemplares, **personas, "quijote": quijote}
 

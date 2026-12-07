@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..api.ajustes import AjustesEnvio
 from ..aplicacion.avisos import CanalAviso, ServicioAvisos
+from ..aplicacion.privacidad import ServicioPrivacidad
 from ..aplicacion.puertos import UnidadDeTrabajo
 from ..aplicacion.servicio import Biblioteca
 from ..dominio.notificaciones import Canal
@@ -46,8 +47,12 @@ def crear_servicio(ajustes: AjustesEnvio, uow: UnidadDeTrabajo,
         canales: Adaptadores de envío.
 
     Returns:
-        El servicio, que libera las copias apartadas caducadas al hacer la tarea diaria.
+        El servicio, que libera las copias apartadas caducadas al hacer la tarea diaria, aplica los
+        plazos de conservación de datos una vez al día y avisa antes de una baja por carnet caducado.
     """
     biblioteca = Biblioteca(ajustes.nombre, ajustes.municipio, uow=uow)
+    privacidad = ServicioPrivacidad(uow, biblioteca)
     return ServicioAvisos(uow, canales, nombre_biblioteca=ajustes.nombre, url_publica=ajustes.url_publica,
-                          liberar_caducados=biblioteca.liberar_avisos_caducados)
+                          liberar_caducados=biblioteca.liberar_avisos_caducados,
+                          plazos_privacidad=privacidad.aplicar_plazos,
+                          por_dar_de_baja=privacidad.socios_por_dar_de_baja)

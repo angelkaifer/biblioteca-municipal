@@ -13,7 +13,7 @@ from collections import Counter, deque
 from copy import copy
 from datetime import date, datetime
 from types import TracebackType
-from typing import Any, Sequence, TypeVar
+from typing import Any, Mapping, Sequence, TypeVar
 
 from ..aplicacion.puertos import CampoBusqueda, FiltroObras
 from ..dominio.actividades import Actividad, Inscripcion, Valoracion
@@ -33,10 +33,12 @@ from ..dominio.notificaciones import (
 from ..dominio.obras import Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
+from ..dominio.privacidad import AjustesPrivacidad
 from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
-from ..dominio.socios import Socio
+from ..dominio.socios import Socio, TipoSocio
 from ..dominio.temporadas import Sello, Temporada
+from ..dominio.utilidades import anios_cumplidos
 
 T = TypeVar("T")
 
@@ -249,15 +251,18 @@ class RepositorioSociosEnMemoria(_ConIds):
 
     def por_documento(self, documento: Documento) -> Socio | None:
         """Ver RepositorioSocios.por_documento."""
-        return next((s for s in self._socios.values() if s.documento == documento), None)
+        return next((s for s in self._socios.values() if s.documento is not None and s.documento == documento), None)
+
+    def _identificados(self) -> list[Socio]:
+        return [s for s in self._socios.values() if not s.anonimizado]
 
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Socio, ...]:
         """Ver RepositorioSocios.todos."""
-        return _trozo(list(self._socios.values()), desde, limite)
+        return _trozo(self._identificados(), desde, limite)
 
     def contar(self) -> int:
         """Ver RepositorioSocios.contar."""
-        return len(self._socios)
+        return len(self._identificados())
 
 
 class RepositorioPrestamosEnMemoria(_RepositorioEnMemoria):
@@ -703,8 +708,87 @@ class RepositorioConfigAvisosEnMemoria(_RepositorioEnMemoria):
         self._plantillas.pop(tipo, None)
 
 
+class RepositorioPrivacidadEnMemoria(_RepositorioEnMemoria):
+    """Ajustes de privacidad y operaciones sobre los demás repositorios en memoria.
+
+    Args:
+        uow: Unidad de trabajo dueña de los repositorios que se tocan.
+    """
+
+    def __init__(self, uow: UnidadDeTrabajoEnMemoria) -> None:
+        self._ajustes: AjustesPrivacidad | None = None
+        self._uow = uow
+
+    def _foto(self) -> dict[str, Any]:
+        """Solo los ajustes: la unidad de trabajo no es estado de este repositorio."""
+        return {"_ajustes": self._ajustes}
+
+    def ajustes(self) -> AjustesPrivacidad:
+        """Ver RepositorioPrivacidad.ajustes."""
+        if self._ajustes is None:
+            self._ajustes = AjustesPrivacidad()
+        return self._ajustes
+
+    def _socios(self) -> list[Socio]:
+        return list(self._uow.socios._socios.values())
+
+    def lector_anonimo(self, tramo: TipoSocio) -> Socio | None:
+        """Ver RepositorioPrivacidad.lector_anonimo."""
+        return next((s for s in self._socios() if s.es_lector_anonimo and s.tipo() is tramo), None)
+
+    def borrar_rastros(self, socio: Socio) -> None:
+        """Ver RepositorioPrivacidad.borrar_rastros."""
+        uow, mio = self._uow, (lambda o: o.socio is not None and o.socio.id == socio.id)
+        uow.cuentas._cuentas = {i: c for i, c in uow.cuentas._cuentas.items() if not mio(c)}
+        uow.codigos_acceso._codigos = {i: c for i, c in uow.codigos_acceso._codigos.items() if not mio(c)}
+        uow.suscripciones_push._suscripciones = {i: s for i, s in uow.suscripciones_push._suscripciones.items()
+                                                 if not mio(s)}
+        uow.notificaciones._notificaciones = {i: n for i, n in uow.notificaciones._notificaciones.items()
+                                              if not mio(n)}
+        uow.fidelidad._movimientos = [m for m in uow.fidelidad._movimientos if not mio(m)]
+        uow.temporadas._sellos = [s for s in uow.temporadas._sellos if not mio(s)]
+        uow.actividades._valoraciones = [Valoracion(v.inscripcion, v.estrellas, None, v.fecha)
+                                         if mio(v) and v.comentario else v for v in uow.actividades._valoraciones]
+
+    def bajas_para_anonimizar(self, baja_hasta: date) -> tuple[Socio, ...]:
+        """Ver RepositorioPrivacidad.bajas_para_anonimizar."""
+        return tuple(s for s in self._socios() if not s.anonimizado and s.baja_el is not None and s.baja_el <= baja_hasta)
+
+    def caducados_hasta(self, caducidad_hasta: date) -> tuple[Socio, ...]:
+        """Ver RepositorioPrivacidad.caducados_hasta."""
+        return tuple(s for s in self._socios() if s.baja_el is None and s.caducidad_carnet <= caducidad_hasta)
+
+    def anonimizados_desde(self, fecha: date) -> tuple[Socio, ...]:
+        """Ver RepositorioPrivacidad.anonimizados_desde."""
+        return tuple(sorted((s for s in self._socios() if s.anonimizado and not s.es_lector_anonimo
+                             and s.anonimizado_el >= fecha), key=lambda s: (s.anonimizado_el, s.id), reverse=True))
+
+    def desligar_historial(self, devueltos_antes: date, lectores: Mapping[TipoSocio, Socio]) -> int:
+        """Ver RepositorioPrivacidad.desligar_historial."""
+        movidos = []
+        for prestamo in self._uow.prestamos._todos:
+            socio = prestamo.socio
+            if (prestamo.fecha_devolucion is not None and prestamo.fecha_devolucion < devueltos_antes
+                    and not socio.anonimizado):
+                tramo = TipoSocio.para_edad(anios_cumplidos(socio.fecha_nacimiento, prestamo.fecha_salida))
+                prestamo.desligar(lectores[tramo])
+                movidos.append(prestamo)
+        movidos_ids = {id(p) for p in movidos}
+        fidelidad = self._uow.fidelidad
+        fidelidad._movimientos = [m for m in fidelidad._movimientos if id(m.prestamo) not in movidos_ids]
+        return len(movidos)
+
+    def borrar_codigos(self, antes: datetime) -> int:
+        """Ver RepositorioPrivacidad.borrar_codigos."""
+        repo = self._uow.codigos_acceso
+        viejos = [i for i, c in repo._codigos.items() if c.caduca < antes]
+        for i in viejos:
+            del repo._codigos[i]
+        return len(viejos)
+
+
 class UnidadDeTrabajoEnMemoria:
-    """Unidad de trabajo sobre los dieciséis repositorios en memoria.
+    """Unidad de trabajo sobre los diecisiete repositorios en memoria.
 
     Al abrir la transacción más externa se hace una foto de cada repositorio; deshacer
     vuelve a ella y confirmar la descarta.
@@ -727,6 +811,7 @@ class UnidadDeTrabajoEnMemoria:
         self.notificaciones = RepositorioNotificacionesEnMemoria()
         self.suscripciones_push = RepositorioSuscripcionesPushEnMemoria()
         self.config_avisos = RepositorioConfigAvisosEnMemoria()
+        self.privacidad = RepositorioPrivacidadEnMemoria(self)
         self.obras.tiene_copia_libre = self._tiene_copia_libre  # type: ignore[method-assign]
         self._profundidad = 0
         self._fotos: dict[str, dict[str, Any]] | None = None

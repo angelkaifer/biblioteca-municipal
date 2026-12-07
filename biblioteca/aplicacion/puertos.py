@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from enum import Enum
 from types import TracebackType
-from typing import Protocol, runtime_checkable
+from typing import Mapping, Protocol, runtime_checkable
 
 from ..dominio.actividades import Actividad, Inscripcion, Valoracion
 from ..dominio.cuentas import CodigoAcceso, Cuenta
@@ -37,9 +37,10 @@ from ..dominio.notificaciones import (
 from ..dominio.obras import Obra
 from ..dominio.pagos import Pago
 from ..dominio.prestamos import Prestamo
+from ..dominio.privacidad import AjustesPrivacidad
 from ..dominio.reservas import AjustesReservas, AvisoReserva
 from ..dominio.secciones import Seccion
-from ..dominio.socios import Socio
+from ..dominio.socios import Socio, TipoSocio
 from ..dominio.temporadas import Sello, Temporada
 
 
@@ -279,7 +280,7 @@ class RepositorioSocios(Protocol):
         ...
 
     def todos(self, desde: int = 0, limite: int | None = None) -> tuple[Socio, ...]:
-        """Devuelve los socios, o una página de ellos.
+        """Devuelve los socios, o una página de ellos. Los anonimizados no salen (siguen en ``obtener``).
 
         Args:
             desde: Cuántos saltar desde el principio (paginación).
@@ -294,7 +295,7 @@ class RepositorioSocios(Protocol):
         """Cuenta los socios.
 
         Returns:
-            Número de socios inscritos (también los de baja).
+            Número de socios inscritos (también los de baja, no los anonimizados).
         """
         ...
 
@@ -1045,6 +1046,100 @@ class RepositorioConfigAvisos(Protocol):
         ...
 
 
+class RepositorioPrivacidad(Protocol):
+    """Plazos de conservación y operaciones de protección de datos que tocan varias tablas.
+
+    Las que trabajan por lotes (historial, códigos) lo hacen en la base de datos sin cargar
+    cada fila como objeto: pueden ser miles.
+    """
+
+    def ajustes(self) -> AjustesPrivacidad:
+        """Plazos y texto informativo (los de fábrica si nunca se cambiaron).
+
+        Returns:
+            Los ajustes; sus cambios se guardan al confirmar.
+        """
+        ...
+
+    def lector_anonimo(self, tramo: TipoSocio) -> Socio | None:
+        """Lector anónimo de un tramo de edad, si ya existe.
+
+        Args:
+            tramo: Tramo de edad.
+
+        Returns:
+            El socio, o None.
+        """
+        ...
+
+    def borrar_rastros(self, socio: Socio) -> None:
+        """Borra lo que solo sirve a la persona: cuenta, códigos de acceso, dispositivos, avisos,
+        puntos y sellos; deja sin comentario sus valoraciones (las estrellas se quedan).
+
+        Args:
+            socio: Socio que se está anonimizando.
+        """
+        ...
+
+    def bajas_para_anonimizar(self, baja_hasta: date) -> tuple[Socio, ...]:
+        """Socios de baja, aún sin anonimizar, cuya baja fue ese día o antes.
+
+        Args:
+            baja_hasta: Fecha de corte (incluida).
+
+        Returns:
+            Los socios, por id.
+        """
+        ...
+
+    def caducados_hasta(self, caducidad_hasta: date) -> tuple[Socio, ...]:
+        """Socios que no están de baja con el carnet caducado ese día o antes.
+
+        Args:
+            caducidad_hasta: Fecha de corte (incluida).
+
+        Returns:
+            Los socios, por id.
+        """
+        ...
+
+    def anonimizados_desde(self, fecha: date) -> tuple[Socio, ...]:
+        """Socios anonimizados ese día o después (sin contar los lectores anónimos).
+
+        Args:
+            fecha: Primer día.
+
+        Returns:
+            Los socios, del más reciente al más antiguo.
+        """
+        ...
+
+    def desligar_historial(self, devueltos_antes: date, lectores: Mapping[TipoSocio, Socio]) -> int:
+        """Pasa a los lectores anónimos los préstamos devueltos antes de una fecha que aún son de un
+        socio no anonimizado. El tramo es la edad del socio el día del préstamo. Borra los puntos
+        ligados a esos préstamos (ya no cuentan para el nivel).
+
+        Args:
+            devueltos_antes: Fecha de corte (excluida).
+            lectores: Lector anónimo de cada tramo, ya guardado.
+
+        Returns:
+            Cuántos préstamos se han desligado.
+        """
+        ...
+
+    def borrar_codigos(self, antes: datetime) -> int:
+        """Borra los códigos de acceso que caducaron antes de un instante (se usaran o no).
+
+        Args:
+            antes: Instante de corte.
+
+        Returns:
+            Cuántos se han borrado.
+        """
+        ...
+
+
 @runtime_checkable
 class UnidadDeTrabajo(Protocol):
     """Agrupa los repositorios y guarda los cambios de una operación todos juntos o ninguno.
@@ -1069,6 +1164,7 @@ class UnidadDeTrabajo(Protocol):
     notificaciones: RepositorioNotificaciones
     suscripciones_push: RepositorioSuscripcionesPush
     config_avisos: RepositorioConfigAvisos
+    privacidad: RepositorioPrivacidad
 
     def __enter__(self) -> UnidadDeTrabajo:
         """Abre la transacción (o se une a la que ya está abierta).
