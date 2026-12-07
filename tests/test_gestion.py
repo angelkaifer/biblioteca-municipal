@@ -91,8 +91,7 @@ def test_reparar_una_copia_la_ofrece_a_la_cola(esc):
     esc.bib.devolver(esc.alien1, HOY, estado=EstadoFisico.DANADO)  # Dañada: no pasa a Luis.
     assert esc.bib.prestamo_activo(esc.alien1) is None
     esc.bib.modificar_ejemplar(esc.alien1, estado_fisico=EstadoFisico.BUENO)  # Reparada.
-    prestamo = esc.bib.prestamo_activo(esc.alien1)
-    assert prestamo is not None and prestamo.socio is esc.luis
+    assert esc.bib.aviso_de_ejemplar(esc.alien1).socio is esc.luis  # Le toca: se le aparta.
 
 
 def test_baja_de_ejemplar(esc):
@@ -129,11 +128,11 @@ def test_baja_de_socio_lo_saca_de_colas_y_pasa_sus_avisos(esc):
     esc.bib.reservar(esc.luis, esc.alien, HOY)
     esc.bib.reservar(esc.eva, esc.alien, HOY)
     esc.bib.suspender_socio(esc.luis, date.today() + timedelta(days=30))
-    esc.bib.devolver(esc.alien1, HOY)  # Luis no puede llevársela: se le aparta con aviso.
+    esc.bib.devolver(esc.alien1, HOY)  # Le toca a Luis: se le aparta con aviso.
     assert [a.socio for a in esc.bib.avisos] == [esc.luis]
     esc.bib.dar_de_baja_socio(esc.luis, HOY)
     assert esc.luis.estado is EstadoSocio.BAJA
-    assert esc.bib.prestamo_activo(esc.alien1).socio is esc.eva  # Su aviso pasa a Eva.
+    assert esc.bib.aviso_de_ejemplar(esc.alien1).socio is esc.eva  # Su aviso pasa a Eva.
 
 
 def test_baja_de_socio_con_prestamos_no_se_permite(esc):

@@ -1,12 +1,16 @@
 /**
- * Socios: lista y búsqueda por documento, alta (con cuenta opcional), ficha con
- * préstamos, avisos y recibos, y gestión (editar, suspender, cobrar, baja).
+ * Socios: lista y búsqueda por documento, alta, ficha con préstamos, avisos y recibos,
+ * y gestión (editar, código de acceso al portal, suspender, cobrar, baja).
  */
 
 import { api } from "../../comun/api.js";
-import { TIPOS_SOCIO, chapa, euros, fecha, h, poner, vencimiento } from "../../comun/formato.js";
-import { avisar, cajaError, campo, confirmarEscribiendo, dialogoFormulario, leerFormulario, paginador, tabla } from "../ui.js";
+import { TIPOS_SOCIO, chapa, euros, fecha, fechaHora, h, poner, vencimiento } from "../../comun/formato.js";
+import {
+  avisar, cajaError, campo, casilla, confirmarEscribiendo, dialogoFormulario, leerFormulario, paginador, tabla,
+} from "../../comun/ui.js";
 import { buscarSocio, chapaSocio, cobrar } from "./comunes.js";
+import { tablaMensajes } from "./mensajes.js";
+import { tarjetaActividadesSocio } from "./actividades.js";
 
 let desdeLista = 0;
 
@@ -56,8 +60,10 @@ export async function mostrar(contenedor, ctx) {
 // ---------------------------------------------------------------- ficha
 
 export async function mostrarSocio(contenedor, ctx, { id }) {
-  const [socio, prestamos, avisos, pagos] = await Promise.all([
+  const [socio, prestamos, avisos, pagos, mensajes, condiciones, nivel, actividades] = await Promise.all([
     api.get(`/socios/${id}`), api.get(`/socios/${id}/prestamos`), api.get(`/socios/${id}/avisos`), api.get(`/socios/${id}/pagos`),
+    api.get(`/socios/${id}/mensajes`, { limite: 5 }), api.get(`/socios/${id}/condiciones`), api.get(`/socios/${id}/fidelidad`),
+    api.get(`/socios/${id}/actividades`),
   ]);
   const recargar = () => mostrarSocio(contenedor, ctx, { id });
   const deuda = Number(socio.multas_pendientes);
@@ -69,6 +75,7 @@ export async function mostrarSocio(contenedor, ctx, { id }) {
 
   const acciones = activo ? h("div.acciones", null,
     h("button", { type: "button", onclick: () => editar(socio).then((r) => r && recargar()) }, "Editar"),
+    h("button", { type: "button", onclick: () => darCodigoAcceso(socio).then((r) => r && recargar()) }, "Código de acceso…"),
     socio.estado === "SUSPENDIDO"
       ? h("button", {
         type: "button",
@@ -94,13 +101,18 @@ export async function mostrarSocio(contenedor, ctx, { id }) {
         h("dt", null, "Carnet"), h("dd.mono", null, socio.numero_carnet),
         h("dt", null, "Documento"), h("dd", null, socio.documento),
         h("dt", null, "Nacimiento"), h("dd", null, fecha(socio.fecha_nacimiento)),
-        h("dt", null, "Préstamos"), h("dd", null, `${abiertos.length} de ${socio.limite_prestamos}`),
+        h("dt", null, "Préstamos"), h("dd", null, `${abiertos.length} de ${condiciones.limite_prestamos}`),
+        h("dt", null, "Nivel"), h("dd", null, `${nivel.nivel.nombre} · ${nivel.total} puntos (${nivel.puntos_antiguedad} por `
+          + `${nivel.anios} año(s) de antigüedad + ${nivel.puntos_uso} por uso)`,
+          nivel.nivel.beneficios.length ? h("span.suave", null, ` · ${nivel.nivel.beneficios.join(", ")}`
+            + (condiciones.nivel ? "" : " (en pausa mientras tenga multas, suspensión o el carnet caducado)")) : null),
         h("dt", null, "Deuda"), h("dd", { clase: deuda > 0 ? "texto-mal" : "texto-ok" }, deuda > 0 ? euros(deuda) : "Sin deuda"),
         socio.suspendido_hasta ? [h("dt", null, "Suspendido hasta"), h("dd", null, fecha(socio.suspendido_hasta))] : null,
         h("dt", null, "Alta"), h("dd", null, fecha(socio.fecha_alta)),
         h("dt", null, "Carnet caduca"), h("dd", null, fecha(socio.caducidad_carnet)),
         h("dt", null, "Email"), h("dd", null, c.email),
         h("dt", null, "Teléfono"), h("dd", null, c.telefono || "—"),
+        h("dt", null, "Recordatorios"), h("dd", null, socio.recordatorios ? "Sí" : "No (solo avisos obligatorios)"),
         h("dt", null, "Dirección"), h("dd", null, direccion)),
       acciones),
     h("div.tarjeta.pila", null, h("h2", null, "Préstamos en curso"),
@@ -120,8 +132,42 @@ export async function mostrarSocio(contenedor, ctx, { id }) {
         h("span.mono", null, p.codigo_barras), p.titulo, fecha(p.fecha_salida), fecha(p.fecha_devolucion),
         p.cargo && Number(p.cargo) > 0 ? h("span.texto-mal", null, euros(p.cargo)) : "—",
       ])),
+    tarjetaActividadesSocio(actividades, ctx),
     h("div.tarjeta.pila", null, h("h2", null, "Recibos"),
-      tabla(["Fecha", "Concepto", "Importe"], [...pagos].reverse(), (p) => [fecha(p.fecha), p.concepto, euros(p.importe)])));
+      tabla(["Fecha", "Concepto", "Importe"], [...pagos].reverse(), (p) => [fecha(p.fecha), p.concepto, euros(p.importe)])),
+    h("div.tarjeta.pila", null,
+      h("h2", null, "Últimos mensajes", mensajes.total > 5 ? h("span.suave", null, ` (5 de ${mensajes.total})`) : null),
+      tablaMensajes(mensajes.elementos, ctx, recargar, false)));
+}
+
+/**
+ * Crea un código de un solo uso para que el socio entre en el portal (o recupere su contraseña)
+ * y lo enseña UNA vez: la biblioteca no lo guarda en claro.
+ */
+function darCodigoAcceso(socio) {
+  return dialogoFormulario("Código de acceso al portal",
+    h("div.pila", null,
+      h("p", null, `${socio.nombre} podrá crear su cuenta, o poner contraseña nueva si la olvidó, en ${location.origin}/mi/.`),
+      h("p.suave", null, "Sirve una sola vez durante 72 horas. Si ya tenía uno sin usar, deja de valer."),
+      casilla(`Enviarlo también por email a ${socio.contacto.email}`, "enviar_email", false)),
+    (datos) => api.post(`/socios/${socio.id}/codigo-acceso`, { enviar_email: datos.enviar_email }), { textoBoton: "Crear código" })
+    .then((r) => r && mostrarCodigo(r, socio));
+}
+
+function mostrarCodigo({ codigo, caduca, numero_carnet, email_enviado, error_email }, socio) {
+  const email = email_enviado
+    ? h("div.mensaje.ok", null, `Enviado también a ${socio.contacto.email}.`)
+    : error_email ? h("div.mensaje.aviso", null, h("strong", null, "No se ha podido enviar el email. "), error_email,
+      " El código vale igual: entrégaselo en mano.") : null;
+  return dialogoFormulario("Entrégale estos datos",
+    h("div.pila", null,
+      h("dl.datos", null,
+        h("dt", null, "Carnet"), h("dd.mono", null, numero_carnet),
+        h("dt", null, "Código"), h("dd.mono.codigo-acceso", null, codigo),
+        h("dt", null, "Válido hasta"), h("dd", null, fechaHora(caduca))),
+      email,
+      h("p.suave", null, "No se volverá a mostrar. Apúntalo o imprímelo para el socio.")),
+    () => true, { textoBoton: "Hecho" });
 }
 
 function suspender(socio, ctx) {
@@ -179,9 +225,6 @@ export async function mostrarNuevo(contenedor, ctx) {
       campo("Email", "email", { type: "email", required: true }),
       campo("Teléfono", "telefono", {})),
     camposDireccion(),
-    h("fieldset", null, h("legend", null, "Cuenta para consultar y renovar desde casa (opcional)"),
-      campo("Contraseña inicial (mínimo 10 caracteres)", "contrasena_inicial", { type: "password", minlength: 10, maxlength: 128, autocomplete: "new-password" }),
-      h("p.suave", null, "Entra con su email de contacto. Pídele que la cambie la primera vez.")),
     error,
     h("div.acciones", null, h("button.primario", { type: "submit" }, "Inscribir"),
       h("button", { type: "button", onclick: () => ctx.ir("/socios") }, "Cancelar")));
@@ -192,9 +235,9 @@ export async function mostrarNuevo(contenedor, ctx) {
     try {
       const socio = await api.post("/socios", {
         nombre: datos.nombre, apellidos: datos.apellidos, documento: datos.documento.toUpperCase(),
-        fecha_nacimiento: datos.fecha_nacimiento, contacto: contacto(datos), contrasena_inicial: datos.contrasena_inicial || null,
+        fecha_nacimiento: datos.fecha_nacimiento, contacto: contacto(datos),
       });
-      avisar(`Inscrito con el carnet ${socio.numero_carnet}`);
+      avisar(`Inscrito con el carnet ${socio.numero_carnet}. Dale un código de acceso si quiere usar el portal.`);
       ctx.ir(`/socios/${socio.id}`);
     } catch (e) {
       poner(error, cajaError(e));

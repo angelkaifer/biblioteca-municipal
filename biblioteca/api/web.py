@@ -1,7 +1,7 @@
 """Interfaz web: ficheros fijos de ``web/`` servidos junto a la API, con cabeceras de seguridad.
 
-- ``/app/``: vista del bibliotecario. ``/quiosco/``: catálogo público. ``/comun/``: piezas
-  compartidas (cliente de la API, formatos, estilos).
+- ``/app/``: vista del bibliotecario. ``/mi/``: portal del socio. ``/quiosco/``: catálogo público.
+  ``/comun/``: piezas compartidas (cliente de la API, formatos, estilos).
 - La interfaz es un cliente más de la API: no importa nada de Python ni toca la base de datos.
 """
 
@@ -15,7 +15,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 CARPETA_WEB = Path(__file__).resolve().parents[2] / "web"
-SECCIONES = ("app", "quiosco", "comun")
+SECCIONES = ("app", "mi", "quiosco", "comun")
 
 # Solo scripts, estilos y datos del propio servidor: corta la inyección de código de terceros.
 CSP_WEB = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
@@ -34,7 +34,7 @@ def montar_web(app: FastAPI, carpeta: Path = CARPETA_WEB) -> None:
 
     Args:
         app: Aplicación FastAPI.
-        carpeta: Carpeta con app/, quiosco/ y comun/.
+        carpeta: Carpeta con app/, mi/, quiosco/ y comun/.
     """
     hay_web = all((carpeta / s).is_dir() for s in SECCIONES)
     if hay_web:

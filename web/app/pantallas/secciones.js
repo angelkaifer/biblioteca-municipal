@@ -7,7 +7,7 @@
 
 import { api } from "../../comun/api.js";
 import { chapa, h, poner, textoPlanta } from "../../comun/formato.js";
-import { avisar, boton, campo, dialogoFormulario, tabla } from "../ui.js";
+import { avisar, boton, campo, dialogoFormulario, tabla } from "../../comun/ui.js";
 
 const CODIGO_MAXIMO = 5;
 

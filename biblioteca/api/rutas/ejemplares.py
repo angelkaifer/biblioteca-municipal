@@ -9,6 +9,7 @@ from ...dominio.ejemplares import Ejemplar, EstadoFisico
 from ..dependencias import Bib, Bibliotecario
 from ..esquemas.comunes import errores
 from ..esquemas.ejemplares import EjemplarCambios, EjemplarCrear, EjemplarSalida
+from .operacion import salida_aviso
 
 router = APIRouter(prefix="/ejemplares", tags=["Catálogo"])
 
@@ -23,7 +24,7 @@ def ficha_ejemplar(biblioteca: Biblioteca, ejemplar: Ejemplar) -> EjemplarSalida
     Returns:
         El esquema de salida.
     """
-    aviso = biblioteca.aviso_de_ejemplar(ejemplar) if biblioteca.esta_apartado(ejemplar) else None
+    aviso = salida_aviso(biblioteca, biblioteca.aviso_de_ejemplar(ejemplar)) if biblioteca.esta_apartado(ejemplar) else None
     return EjemplarSalida.desde(ejemplar, biblioteca.situacion(ejemplar), biblioteca.prestamo_activo(ejemplar), aviso)
 
 
