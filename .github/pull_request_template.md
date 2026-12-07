@@ -12,4 +12,4 @@
 
 - [ ] Sin secretos ni datos reales (`.env`, `*.db`, copias)
 - [ ] Si cambia el esquema: migración de Alembic nueva, probada de ida y vuelta
-- [ ] README actualizado si cambia cómo se usa o se despliega
+- [ ] README o docs/ actualizados si cambia cómo se usa o se despliega

@@ -1,6 +1,6 @@
 # Biblioteca municipal: Postgres + migraciones + API (con la interfaz web) + avisos + copias de seguridad.
 #
-#   cp .env.example .env        # y rellena los secretos (ver README, apartado Docker)
+#   cp .env.example .env        # y rellena los secretos (ver docs/despliegue.md)
 #   docker compose up -d --build
 #   abre http://127.0.0.1:8000/
 #
