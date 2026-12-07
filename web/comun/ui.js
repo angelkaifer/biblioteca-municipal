@@ -36,8 +36,9 @@ export function campo(etiqueta, nombre, atributos = {}) {
     control = h("select", { name: nombre, ...resto },
       opciones.map(([valor, texto]) => h("option", { value: valor, selected: String(valor) === String(resto.value ?? "") }, texto)));
   } else if (resto.type === "textarea") {
-    delete resto.type;
-    control = h("textarea", { name: nombre, rows: 3, ...resto });
+    const { type: _textarea, value, ...atributosTexto } = resto;
+    control = h("textarea", { name: nombre, rows: 3, ...atributosTexto });
+    control.value = value ?? ""; // Un textarea no tiene atributo value: el texto va como contenido.
   } else {
     control = h("input", { name: nombre, ...resto });
   }

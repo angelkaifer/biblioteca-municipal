@@ -60,10 +60,28 @@ def test_la_migracion_se_puede_deshacer(url):
     motor.dispose()
 
 
-def _fila_socio_antigua(socio):
-    """Fila del socio tal como era antes de la migración 0005 (sin recordatorios)."""
+COLUMNAS_0011 = ("tutor_nombre", "tutor_documento", "tutor_relacion", "tutor_email", "tutor_telefono", "baja_el",
+                 "anonimizado_el", "tramo")
+
+
+def _registrar_socio_antes_de_0011(url, socio):
+    """Guarda un socio en una base de datos con el esquema 0005-0010 y le asigna el id 1."""
+    socio.asignar_id(1)
     fila = tr.fila_socio(socio)
-    del fila["recordatorios"]
+    for columna in COLUMNAS_0011:
+        del fila[columna]
+    motor = crear_motor(url)
+    with motor.begin() as c:
+        c.execute(insert(t.socios).values(**fila))
+    motor.dispose()
+    return socio
+
+
+def _fila_socio_antigua(socio):
+    """Fila del socio tal como era antes de la migración 0005 (sin recordatorios ni lo de la 0011)."""
+    fila = tr.fila_socio(socio)
+    for columna in ("recordatorios", *COLUMNAS_0011):
+        del fila[columna]
     return fila
 
 
@@ -120,9 +138,8 @@ def test_la_migracion_0007_conserva_los_avisos_y_borra_los_de_prestamo_automatic
     quijote = f.libro(isbn=f.ISBN_QUIJOTE)
     bib.agregar_obra(quijote)
     bib.agregar_ejemplar(f.ejemplar(quijote, "QJ-1"))
-    ana = f.socio("Ana")
-    bib.registrar_socio(ana)
     bib._uow.cerrar()
+    _registrar_socio_antes_de_0011(url, f.socio("Ana"))
     motor = crear_motor(url)
     with motor.begin() as c:  # Un aviso con motivo y un aviso al socio del tipo que desaparece.
         c.exec_driver_sql("INSERT INTO avisos (codigo_barras, socio_id, fecha, fecha_limite, motivo) "
@@ -162,9 +179,9 @@ def test_la_migracion_0008_cuenta_el_historico_y_las_renovaciones(tmp_path):
     quijote = f.libro(isbn=f.ISBN_QUIJOTE)
     bib.agregar_obra(quijote)
     bib.agregar_ejemplares(f.ejemplar(quijote, "QJ-1"), f.ejemplar(quijote, "QJ-2"))
-    ana = f.socio("Ana", fecha_alta=date(2020, 2, 1), caducidad_carnet=date(2030, 1, 1))
-    bib.registrar_socio(ana)
     bib._uow.cerrar()
+    ana = _registrar_socio_antes_de_0011(url, f.socio("Ana", fecha_alta=date(2020, 2, 1),
+                                                     caducidad_carnet=date(2030, 1, 1)))
     motor = crear_motor(url)
     columnas = ("codigo_barras, socio_id, fecha_salida, plazo_dias, fecha_limite, renovado, desde_lista, "
                 "fecha_devolucion, multa_cent, estado_al_devolver")
@@ -389,3 +406,29 @@ def test_la_migracion_0010_se_deshace_conservando_el_resto_de_puntos(url):
         assert "temporadas" not in inspect(conexion).get_table_names()
     motor.dispose()
     command.upgrade(_alembic(url), "head")
+
+
+def test_la_migracion_0011_fecha_las_bajas_y_no_se_deshace_con_anonimizados(tmp_path):
+    url = f.url_vacia(tmp_path)
+    command.upgrade(_alembic(url), "0010")
+    _registrar_socio_antes_de_0011(url, f.socio("Ana"))
+    motor = crear_motor(url)
+    with motor.begin() as c:  # Ana, de baja antes de que existiera baja_el.
+        c.execute(text("UPDATE socios SET estado = 'BAJA'"))
+    motor.dispose()
+
+    command.upgrade(_alembic(url), "head")
+    bib = _abrir(url)
+    (ana,) = bib.socios
+    assert ana.estado.name == "BAJA" and ana.baja_el is not None  # El día de la migración.
+    with bib._uow:
+        ana.anonimizar()
+    bib._uow.cerrar()
+    with pytest.raises(RuntimeError, match="anonimizados"):
+        command.downgrade(_alembic(url), "0010")
+
+    motor = crear_motor(url)
+    with motor.begin() as c:  # Un socio anonimizado no puede recuperar datos a medias.
+        with pytest.raises(IntegrityError):
+            c.execute(text("UPDATE socios SET email = 'ana@ejemplo.es'"))
+    motor.dispose()

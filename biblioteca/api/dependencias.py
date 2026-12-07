@@ -1,7 +1,8 @@
 """Dependencias de FastAPI: lo que cada endpoint recibe ya preparado.
 
 - Una unidad de trabajo (una conexión) por petición, cerrada siempre al terminar.
-- La Biblioteca y los servicios de cuentas, avisos, actividades e importación sobre esa misma unidad de trabajo.
+- La Biblioteca y los servicios de cuentas, avisos, actividades, temporadas, importación y privacidad sobre esa
+  misma unidad de trabajo.
 - La cuenta que hace la petición, a partir del token, y las comprobaciones de rol.
 
 Los objetos de larga vida (ajustes, motor, cifrador, limitador) se crean una vez en
@@ -19,6 +20,7 @@ from ..aplicacion.actividades import ServicioActividades
 from ..aplicacion.avisos import ServicioAvisos
 from ..aplicacion.cuentas import ServicioCuentas
 from ..aplicacion.importacion import ServicioImportacion
+from ..aplicacion.privacidad import ServicioPrivacidad
 from ..aplicacion.servicio import Biblioteca
 from ..aplicacion.temporadas import ServicioTemporadas
 from ..avisos.arranque import crear_servicio
@@ -88,7 +90,13 @@ def servicio_temporadas(uow: UoW) -> ServicioTemporadas:
     return ServicioTemporadas(uow)
 
 
+def servicio_privacidad(uow: UoW, bib: Annotated[Biblioteca, Depends(biblioteca)]) -> ServicioPrivacidad:
+    """Servicio de protección de datos sobre la unidad de trabajo de la petición."""
+    return ServicioPrivacidad(uow, bib)
+
+
 Bib = Annotated[Biblioteca, Depends(biblioteca)]
+Privacidad = Annotated[ServicioPrivacidad, Depends(servicio_privacidad)]
 Importacion = Annotated[ServicioImportacion, Depends(servicio_importacion)]
 Actividades = Annotated[ServicioActividades, Depends(servicio_actividades)]
 Temporadas = Annotated[ServicioTemporadas, Depends(servicio_temporadas)]

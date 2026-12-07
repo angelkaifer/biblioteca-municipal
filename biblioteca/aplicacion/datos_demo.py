@@ -18,7 +18,7 @@ from ..dominio.ejemplares import Ejemplar, EstadoFisico
 from ..dominio.errores import ReglaIncumplida
 from ..dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Revista, RolAutoria
 from ..dominio.secciones import Seccion
-from ..dominio.socios import Socio
+from ..dominio.socios import Socio, Tutor
 from ..dominio.temporadas import Reto, Ruta, TipoReto
 from ..dominio.utilidades import ZONA_HORARIA, fecha_o_hoy, sumar_anios
 from .actividades import ServicioActividades
@@ -156,18 +156,20 @@ def sembrar(biblioteca: Biblioteca, hoy: date | None = None,
     sede = Direccion("Calle Mayor", "1", "28013", "Madrid", "Madrid")
 
     def socio(nombre: str, apellidos: str, documento: str, nacimiento: date, telefono: str | None = None,
-              anios: int = 0) -> Socio:
+              anios: int = 0, tutor: Tutor | None = None) -> Socio:
         # `anios` de antigüedad para el plan de fidelidad; el carnet, renovado y al día.
         nuevo = Socio(nombre, apellidos, documento, nacimiento,
                       Contacto(f"{nombre.lower()}@ejemplo.es", telefono, sede), fecha_alta=sumar_anios(alta, -anios),
-                      caducidad_carnet=sumar_anios(alta, Socio.ANIOS_VALIDEZ_CARNET))
+                      caducidad_carnet=sumar_anios(alta, Socio.ANIOS_VALIDEZ_CARNET), tutor=tutor)
         biblioteca.registrar_socio(nuevo)
         return nuevo
 
     ana = socio("Ana", "García López", "12345678Z", date(1990, 5, 14), "600111222", anios=7)  # Lector habitual.
     luis = socio("Luis", "Martín Ruiz", "X1234567L", date(1958, 3, 2), anios=18)  # Gran lector.
     eva = socio("Eva", "Sánchez Gil", "00000023T", date(2001, 9, 30), "600333444")
-    leo = socio("Leo", "Pérez Gil", "10000000Z", date(2013, 11, 20))
+    # Menor de 14: sus avisos van a su madre (art. 7 LOPDGDD).
+    leo = socio("Leo", "Pérez Gil", "10000000Z", date(2013, 11, 20),
+                tutor=Tutor("Marta Gil Romero", "20000000M", "Madre", Contacto("marta@ejemplo.es", "600777888")))
     carmen = socio("Carmen", "Ortega Díaz", "Y2345678Z", date(1949, 7, 8), "600555666", anios=30)  # 20 cuentan: 500.
     socio("Pablo", "Ruiz Gil", "11111111H", date(1985, 2, 1))
 

@@ -27,9 +27,10 @@ from ...dominio.notificaciones import (
 from ...dominio.obras import Audiovisual, Contribucion, FormatoAudiovisual, Libro, Obra, Revista, RolAutoria
 from ...dominio.pagos import Pago
 from ...dominio.prestamos import Prestamo
+from ...dominio.privacidad import AjustesPrivacidad
 from ...dominio.reservas import AjustesReservas, AvisoReserva
 from ...dominio.secciones import Seccion
-from ...dominio.socios import EstadoSocio, Socio
+from ...dominio.socios import EstadoSocio, Socio, TipoSocio, Tutor
 from ...dominio.temporadas import PremioRuta, Reto, Ruta, Sello, Temporada, TipoReto
 from ...dominio.utilidades import redondear
 
@@ -198,29 +199,48 @@ def ejemplar_desde(fila: Mapping[str, Any], obra: Obra, seccion: Seccion) -> Eje
 
 # ===================== Socios =====================
 def fila_socio(socio: Socio) -> Fila:
-    """Fila de socios de un socio (el contacto va en sus columnas).
+    """Fila de socios de un socio (el contacto y el tutor van en sus columnas).
 
     Args:
         socio: Socio con id.
 
     Returns:
-        La fila.
+        La fila. Si está anonimizado, sin datos personales y con su tramo de edad.
     """
-    contacto, direccion = socio.contacto, socio.contacto.direccion
+    contacto, tutor = socio.contacto, socio.tutor
+    direccion = contacto.direccion if contacto else None
+    contacto_tutor = tutor.contacto if tutor else None
     return {
-        "id": socio.id, "nombre": socio.nombre, "apellidos": socio.apellidos, "documento": socio.documento.valor,
-        "fecha_nacimiento": socio.fecha_nacimiento, "email": contacto.email, "telefono": contacto.telefono,
+        "id": socio.id, "nombre": socio.nombre, "apellidos": socio.apellidos,
+        "documento": socio.documento.valor if socio.documento else None,
+        "fecha_nacimiento": socio.fecha_nacimiento, "email": contacto.email if contacto else None,
+        "telefono": contacto.telefono if contacto else None,
         "dir_via": direccion.via if direccion else None, "dir_numero": direccion.numero if direccion else None,
         "dir_cp": direccion.cp if direccion else None, "dir_municipio": direccion.municipio if direccion else None,
         "dir_provincia": direccion.provincia if direccion else None,
         "fecha_alta": socio.fecha_alta, "caducidad_carnet": socio.caducidad_carnet, "estado": socio.estado.name,
         "suspendido_hasta": socio.suspendido_hasta, "multas_pendientes_cent": a_centimos(socio.multas_pendientes),
         "recordatorios": socio.recordatorios,
+        "tutor_nombre": tutor.nombre if tutor else None,
+        "tutor_documento": tutor.documento.valor if tutor else None,
+        "tutor_relacion": tutor.relacion if tutor else None,
+        "tutor_email": contacto_tutor.email if contacto_tutor else None,
+        "tutor_telefono": contacto_tutor.telefono if contacto_tutor else None,
+        "baja_el": socio.baja_el, "anonimizado_el": socio.anonimizado_el,
+        "tramo": socio.tipo().name if socio.anonimizado else None,
     }
 
 
+def _tutor_desde(fila: Mapping[str, Any]) -> Tutor | None:
+    """Tutor de una fila de socios, o None si no tiene."""
+    if fila["tutor_nombre"] is None:
+        return None
+    contacto = None if fila["tutor_email"] is None else Contacto(fila["tutor_email"], fila["tutor_telefono"])
+    return Tutor(fila["tutor_nombre"], fila["tutor_documento"], fila["tutor_relacion"], contacto)
+
+
 def socio_desde(fila: Mapping[str, Any]) -> Socio:
-    """Reconstruye un socio con su estado y su deuda.
+    """Reconstruye un socio con su estado, su deuda y su tutor (o su forma anonimizada).
 
     Args:
         fila: Fila de socios.
@@ -228,23 +248,58 @@ def socio_desde(fila: Mapping[str, Any]) -> Socio:
     Returns:
         El socio, con su id.
     """
+    if fila["anonimizado_el"] is not None:
+        socio = Socio.anonimo(fila["nombre"], fila["apellidos"], TipoSocio[fila["tramo"]],
+                              fecha_alta=fila["fecha_alta"], caducidad_carnet=fila["caducidad_carnet"],
+                              baja_el=fila["baja_el"], anonimizado_el=fila["anonimizado_el"])
+        socio.asignar_id(fila["id"])
+        return socio
     direccion = None
     if fila["dir_via"] is not None:
         direccion = Direccion(fila["dir_via"], fila["dir_numero"], fila["dir_cp"], fila["dir_municipio"],
                               fila["dir_provincia"])
     socio = Socio(fila["nombre"], fila["apellidos"], fila["documento"], fila["fecha_nacimiento"],
                   Contacto(fila["email"], fila["telefono"], direccion),
-                  fecha_alta=fila["fecha_alta"], caducidad_carnet=fila["caducidad_carnet"])
+                  fecha_alta=fila["fecha_alta"], caducidad_carnet=fila["caducidad_carnet"], tutor=_tutor_desde(fila))
     socio.asignar_id(fila["id"])
     estado = EstadoSocio[fila["estado"]]
     if estado is EstadoSocio.BAJA:
-        socio.dar_de_baja()
+        socio.dar_de_baja(fila["baja_el"])
     elif estado is EstadoSocio.SUSPENDIDO:
         socio.suspender(fila["suspendido_hasta"])
     if fila["multas_pendientes_cent"]:
         socio.cargar_multa(a_euros(fila["multas_pendientes_cent"]))
     socio.recordatorios = fila["recordatorios"]
     return socio
+
+
+# ===================== Protección de datos =====================
+CAMPOS_PRIVACIDAD = ("meses_anonimizar_baja", "meses_historial", "anios_carnet_caducado", "texto_informativo",
+                     "contacto_dpd", "ultima_ejecucion")
+
+
+def fila_ajustes_privacidad(ajustes: AjustesPrivacidad) -> Fila:
+    """Fila (única, id 1) de ajustes_privacidad.
+
+    Args:
+        ajustes: Plazos y texto informativo.
+
+    Returns:
+        La fila.
+    """
+    return {"id": 1} | {campo: getattr(ajustes, campo) for campo in CAMPOS_PRIVACIDAD}
+
+
+def ajustes_privacidad_desde(fila: Mapping[str, Any]) -> AjustesPrivacidad:
+    """Reconstruye los plazos de conservación.
+
+    Args:
+        fila: Fila de ajustes_privacidad.
+
+    Returns:
+        Los ajustes.
+    """
+    return AjustesPrivacidad(**{campo: fila[campo] for campo in CAMPOS_PRIVACIDAD})
 
 
 # ===================== Préstamos, avisos y pagos =====================
