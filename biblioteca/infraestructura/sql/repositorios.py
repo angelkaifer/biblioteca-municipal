@@ -1036,6 +1036,11 @@ class RepositorioCuentasSql(_RepositorioSql):
         """Ver RepositorioCuentas.de_socio."""
         return self._primera(t.cuentas.c.socio_id == id_socio)
 
+    def del_personal(self) -> tuple[Cuenta, ...]:
+        """Ver RepositorioCuentas.del_personal."""
+        ids = self._claves(select(t.cuentas.c.id).where(t.cuentas.c.socio_id.is_(None)).order_by(t.cuentas.c.id))
+        return tuple(self.obtener(i) for i in ids)
+
     def _filas(self, objeto: Cuenta) -> dict[str, Any]:
         """Ver _RepositorioSql._filas."""
         return tr.fila_cuenta(objeto)

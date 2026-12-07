@@ -835,6 +835,14 @@ class RepositorioCuentas(Protocol):
         """
         ...
 
+    def del_personal(self) -> tuple[Cuenta, ...]:
+        """Cuentas del personal (bibliotecarios y administradores), activas o no.
+
+        Returns:
+            Las cuentas, en cualquier orden.
+        """
+        ...
+
 
 class RepositorioCodigosAcceso(Protocol):
     """Códigos de acceso de un solo uso que el mostrador entrega a los socios."""

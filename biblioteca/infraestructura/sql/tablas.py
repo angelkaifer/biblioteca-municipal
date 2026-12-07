@@ -523,10 +523,16 @@ cuentas = Table(
     Column("activa", Boolean(create_constraint=True, name="activa"), nullable=False),
     # Va dentro de cada token: al subirla, los tokens anteriores dejan de valer.
     Column("version_sesion", Integer, nullable=False, server_default="1"),
+    # Solo el personal: el de los socios es el de su ficha.
+    Column("nombre", String(limites.NOMBRE_PERSONA)),
+    # Contraseña provisional dada por un administrador: hasta cambiarla no se puede hacer otra cosa.
+    Column("debe_cambiar_contrasena", Boolean(create_constraint=True, name="debe_cambiar_contrasena"),
+           nullable=False, server_default=false()),
     CheckConstraint(_valores("rol", Rol), name="rol"),
     CheckConstraint("version_sesion >= 1", name="version_sesion"),
-    # Cuenta de socio con su socio; de bibliotecario, sin ninguno.
+    # Cuenta de socio con su socio y sin nombre; del personal, sin socio y con nombre.
     CheckConstraint("(rol = 'SOCIO') = (socio_id IS NOT NULL)", name="rol_socio"),
+    CheckConstraint("(rol = 'SOCIO') = (nombre IS NULL)", name="nombre_personal"),
 )
 
 # Instantes en UTC (con zona en Postgres; SQLite los guarda sin zona y se leen como UTC).

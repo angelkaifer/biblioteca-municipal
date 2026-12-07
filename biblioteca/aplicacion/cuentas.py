@@ -132,33 +132,61 @@ class ServicioCuentas:
         self._uow = validar_tipo(uow, UnidadDeTrabajo, "La unidad de trabajo")
         self._cifrador = cifrador
 
-    def _nueva(self, email: str, contrasena: str, rol: Rol, socio: Socio | None) -> Cuenta:
+    def _nueva(self, email: str, contrasena: str, rol: Rol, socio: Socio | None, nombre: str | None = None,
+               provisional: bool = False) -> Cuenta:
         """Valida, comprueba que el email está libre y guarda la cuenta."""
-        email = validar_email(email, "El email", limites.EMAIL)
+        email = self.email_libre(email)
         contrasena = validar_contrasena(contrasena)
-        if self._uow.cuentas.por_email(email) is not None:
-            raise Duplicado(f"Ya hay una cuenta con el email {email}")
-        cuenta = Cuenta(email, self._cifrador.cifrar(contrasena), rol, socio)
+        cuenta = Cuenta(email, self._cifrador.cifrar(contrasena), rol, socio, nombre)
+        if provisional:
+            cuenta.poner_contrasena(cuenta.hash_contrasena, provisional=True)
         with self._uow:
             self._uow.cuentas.agregar(cuenta)
         return cuenta
 
-    def crear_bibliotecario(self, email: str, contrasena: str) -> Cuenta:
-        """Crea una cuenta de bibliotecario.
+    def email_libre(self, email: str, cuenta: Cuenta | None = None) -> str:
+        """Valida un email de acceso y comprueba que no es de otra cuenta.
+
+        Args:
+            email: Email propuesto.
+            cuenta: Cuenta que lo va a llevar (su propio email no cuenta como repetido), o None.
+
+        Returns:
+            El email en minúsculas.
+
+        Raises:
+            TypeError: Si no es texto.
+            ValueError: Si no tiene forma de email.
+            Duplicado: Si ya es de otra cuenta.
+        """
+        email = validar_email(email, "El email", limites.EMAIL)
+        otra = self._uow.cuentas.por_email(email)
+        if otra is not None and otra is not cuenta:
+            raise Duplicado(f"Ya hay una cuenta con el email {email}")
+        return email
+
+    def crear_personal(self, email: str, contrasena: str, rol: Rol = Rol.BIBLIOTECARIO,
+                       nombre: str | None = None, *, provisional: bool = False) -> Cuenta:
+        """Crea una cuenta del personal.
 
         Args:
             email: Email de acceso.
             contrasena: Contraseña inicial.
+            rol: BIBLIOTECARIO o ADMINISTRADOR.
+            nombre: Nombre de la persona. Por defecto, lo que va antes de la @ del email.
+            provisional: True si la contraseña la ha puesto otra persona (hay que cambiarla al entrar).
 
         Returns:
             La cuenta creada.
 
         Raises:
-            TypeError: Si algún argumento no es texto.
-            ValueError: Si el email o la contraseña no son válidos.
+            TypeError: Si algún argumento no es del tipo esperado.
+            ValueError: Si el email, el nombre o la contraseña no son válidos, o el rol es SOCIO.
             Duplicado: Si ya hay una cuenta con ese email.
         """
-        return self._nueva(email, contrasena, Rol.BIBLIOTECARIO, None)
+        if not validar_tipo(rol, Rol, "El rol").es_personal:
+            raise ValueError("Las cuentas de socio se crean con crear_cuenta_socio o con un código de acceso")
+        return self._nueva(email, contrasena, rol, None, nombre, provisional)
 
     def crear_cuenta_socio(self, socio: Socio, contrasena: str, email: str | None = None) -> Cuenta:
         """Crea la cuenta de un socio ya inscrito.
@@ -240,8 +268,8 @@ class ServicioCuentas:
         if not isinstance(actual, str) or not self._cifrador.verificar(actual, cuenta.hash_contrasena):
             raise ReglaIncumplida("La contraseña actual no es correcta")
         with self._uow:
-            cuenta.hash_contrasena = self._cifrador.cifrar(nueva)
-            cuenta.cerrar_sesiones()  # Si alguien tenía una sesión robada, deja de valer.
+            # Cierra las sesiones: si alguien tenía una robada, deja de valer.
+            cuenta.poner_contrasena(self._cifrador.cifrar(nueva))
 
     def dar_codigo_acceso(self, socio: Socio, por: Cuenta | None = None,
                           ahora: datetime | None = None) -> tuple[str, CodigoAcceso]:
@@ -306,10 +334,8 @@ class ServicioCuentas:
             self._cifrador.verificar("codigo-de-relleno", _senuelo(self._cifrador))
             raise ReglaIncumplida(CODIGO_NO_VALIDO)
         cuenta = self._uow.cuentas.de_socio(socio.id)
-        destino = email or (cuenta.email if cuenta is not None else socio.contacto_avisos().email)
-        otra = self._uow.cuentas.por_email(destino)
-        if otra is not None and otra is not cuenta:
-            raise Duplicado(f"Ya hay una cuenta con el email {destino}")
+        destino = self.email_libre(email or (cuenta.email if cuenta is not None else socio.contacto_avisos().email),
+                                   cuenta)
         with self._uow:
             vigente.usar(ahora)
             if cuenta is None:
@@ -317,9 +343,8 @@ class ServicioCuentas:
                 self._uow.cuentas.agregar(cuenta)
             else:
                 cuenta.email = destino
-                cuenta.hash_contrasena = self._cifrador.cifrar(contrasena)
+                cuenta.poner_contrasena(self._cifrador.cifrar(contrasena))
                 cuenta.activar()
-                cuenta.cerrar_sesiones()
         return cuenta
 
     def _socio_por_carnet(self, numero_carnet: object) -> Socio | None:

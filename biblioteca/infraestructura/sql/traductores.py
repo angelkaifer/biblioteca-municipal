@@ -601,7 +601,8 @@ def fila_cuenta(cuenta: Cuenta) -> Fila:
     """
     return {"email": cuenta.email, "hash_contrasena": cuenta.hash_contrasena, "rol": cuenta.rol.name,
             "socio_id": None if cuenta.socio is None else cuenta.socio.id, "activa": cuenta.activa,
-            "version_sesion": cuenta.version_sesion}
+            "version_sesion": cuenta.version_sesion, "nombre": cuenta.nombre,
+            "debe_cambiar_contrasena": cuenta.debe_cambiar_contrasena}
 
 
 def cuenta_desde(fila: Mapping[str, Any], socio: Socio | None) -> Cuenta:
@@ -615,7 +616,8 @@ def cuenta_desde(fila: Mapping[str, Any], socio: Socio | None) -> Cuenta:
         La cuenta, con su id.
     """
     cuenta = Cuenta.restaurar(fila["email"], fila["hash_contrasena"], Rol[fila["rol"]], socio,
-                              activa=fila["activa"], version_sesion=fila["version_sesion"])
+                              activa=fila["activa"], version_sesion=fila["version_sesion"], nombre=fila["nombre"],
+                              debe_cambiar_contrasena=fila["debe_cambiar_contrasena"])
     cuenta.asignar_id(fila["id"])
     return cuenta
 
