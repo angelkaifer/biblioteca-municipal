@@ -59,6 +59,13 @@ def test_copia_ya_prestada(esc, estado):
     _falla(esc, estado, "ya está prestado: usa reservar", esc.luis, esc.qj1)
 
 
+def test_no_se_presta_con_un_dia_anterior_a_su_ultima_devolucion(esc, estado):
+    esc.bib.prestar(esc.ana, esc.qj1, date(2026, 1, 2))
+    esc.bib.devolver(esc.qj1, date(2026, 1, 12))
+    _falla(esc, estado, "se devolvió el 12/01/2026", esc.luis, esc.qj1, date(2026, 1, 11))
+    assert esc.bib.prestar(esc.luis, esc.qj1, date(2026, 1, 12)).fecha_salida == date(2026, 1, 12)
+
+
 def test_misma_obra_dos_veces(esc, estado):
     esc.bib.prestar(esc.ana, esc.qj1, date(2026, 1, 10))
     _falla(esc, estado, "ya tiene una copia de 'Don Quijote", esc.ana, esc.qj2)

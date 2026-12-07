@@ -23,6 +23,7 @@ biblioteca. Antes de usarlo con socios reales, el responsable debe:
 | Supresión (art. 17) | Ficha → *Anonimizar…* (solo el personal, escribiendo el número de carnet). No se puede con préstamos sin devolver ni con deuda. Si el socio sigue activo, antes se le da de baja. |
 | Limitación del plazo de conservación (art. 5.1.e) | Plazos en *Privacidad*, aplicados solos una vez al día por el proceso de avisos (también con los avisos en pausa). |
 | Minimización (art. 5.1.c) | Los códigos de acceso se borran a los 30 días de caducar; el registro de avisos, a los meses fijados en *Mensajes*. |
+| Seguridad del tratamiento (art. 32) | El mostrador sin conexión guarda en el navegador del puesto solo el código de la copia, el carnet o DNI/NIE escrito y quién lo apuntó, y lo borra al enviarlo. La aplicación guardada por el navegador (service worker) no incluye datos de la API. Los puestos del mostrador deben tener sesión de usuario propia en el sistema operativo. |
 
 ### Anonimizar no es borrar la fila
 

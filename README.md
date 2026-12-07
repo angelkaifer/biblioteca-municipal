@@ -22,6 +22,7 @@ bibliotecaMunicipal/
 │   ├── comun/                # api.js (fetch + token + errores), formato.js (fechas, euros, DOM seguro), signatura.js, estilos.css
 │   ├── app/                  # Personal: index.html, app.js (sesión y router #/…), ui.js, pantallas/
 │   │   └── pantallas/        # mostrador, catalogo, secciones, socios, avisos, mensajes, informes (+ comunes.js)
+│   │   sin-conexion.js / sw.js  # cola del mostrador sin conexión y aplicación guardada en el navegador
 │   └── quiosco/              # Catálogo público: búsqueda con filtros, novedades, ficha, letra grande, inactividad
 ├── biblioteca/
 │   ├── __init__.py               # API pública: from biblioteca import Biblioteca, Libro, Socio...
@@ -546,6 +547,16 @@ con la API (como lo haría una app de móvil).
   apuntar o dar de baja, asistencia «Vino / No vino» y quien viene sin apuntarse, valoraciones y balance por
   categoría), **Fidelidad** (puntos, topes y niveles), **Temporadas** (rutas con sus retos y el recorrido de premios) e
   **Informes** del día. Las bajas piden escribir el código o el carnet para confirmar.
+- **Mostrador sin conexión**: si el servidor (o la red, o la base de datos) no responde, el mostrador pasa solo a
+  «Sin conexión con el servidor» y sigue prestando (código + carnet o DNI) y devolviendo. Lo apuntado se guarda en
+  el navegador de ese puesto (`localStorage`: código, carnet escrito y quién lo apuntó) y el menú muestra
+  «Sin conexión · N por enviar». Comprueba la conexión cada 15 s y, al volver, lo envía en orden y **con su día
+  real** (`fecha` en `POST /prestamos` y `/devolver`, hasta 7 días atrás): el plazo y la multa se cuentan desde
+  ese día. Lo que el servidor rechace (multas, copia ya prestada, socio desconocido…) queda como **conflicto**
+  para resolverlo a mano y quitarlo de la cola. Una copia nunca puede salir antes del día de su última
+  devolución. Con HTTPS (perfil `https`) o en `localhost` el navegador guarda además la aplicación: la vista del
+  personal se abre aunque se recargue sin servidor, si esa pestaña ya tenía la sesión iniciada. Sin HTTPS
+  funciona mientras la pestaña siga abierta.
 - **Portal del socio** (`/mi/`, cuenta de socio; diseño: https://claude.ai/artifact/LXXDVUCZQ27zNZLhEbFzFb): pensado
   para el móvil, con pestañas abajo. El socio **activa su cuenta con el código** que le dan en el mostrador (o
   recupera así la contraseña). **Inicio** con lo urgente primero (copias apartadas, préstamos con «Renovar» o el

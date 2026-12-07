@@ -246,7 +246,7 @@ def plazos(esc):
         bib.registrar_socio(socio)
     bib.prestar(gente["Lectora"], esc.qj1, date(2023, 11, 20))
     bib.devolver(esc.qj1, date(2023, 12, 6))  # Antes del 07/12/2023: se desliga.
-    bib.prestar(gente["Lectora"], esc.qj1, date(2023, 11, 20))
+    bib.prestar(gente["Lectora"], esc.qj1, date(2023, 12, 6))  # No puede salir antes de volver.
     bib.devolver(esc.qj1, date(2023, 12, 7))  # Ese mismo día: se queda.
     bib.prestar(gente["Nino"], esc.qj2, date(2020, 1, 10))
     bib.devolver(esc.qj2, date(2020, 1, 20))
