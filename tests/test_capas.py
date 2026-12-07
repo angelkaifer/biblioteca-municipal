@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-PAQUETE = Path(__file__).resolve().parent.parent / "biblioteca"
+PAQUETE = Path(__file__).resolve().parent.parent / "src" / "biblioteca"
 PROHIBIDOS = {
     "dominio": {"aplicacion", "infraestructura", "api", "fastapi", "sqlalchemy", "pydantic", "jwt", "pwdlib"},
     "aplicacion": {"infraestructura", "api", "fastapi", "sqlalchemy", "pydantic", "jwt", "pwdlib"},

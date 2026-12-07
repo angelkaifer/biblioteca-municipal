@@ -46,7 +46,8 @@ el servidor no responda.
 ## Arquitectura
 
 Arquitectura por capas con puertos y adaptadores: las reglas de negocio no conocen HTTP ni la base de
-datos.
+datos. El paquete vive en `src/biblioteca/` e incluye la interfaz web y las migraciones, de modo que
+funciona igual instalado que desde el código.
 
 | Capa | Paquete | Responsabilidad |
 |------|---------|-----------------|
@@ -54,7 +55,7 @@ datos.
 | Aplicación | `biblioteca/aplicacion` | Casos de uso y contratos (`Protocol`) de repositorios y unidad de trabajo. |
 | Infraestructura | `biblioteca/infraestructura` | Repositorios en memoria y SQL (SQLAlchemy Core), cifrado, canales de aviso, fuentes ISBN. |
 | Transporte | `biblioteca/api`, `biblioteca/avisos` | API FastAPI y proceso de avisos. Solo traducen hacia los casos de uso. |
-| Interfaz | `web/` | HTML, CSS y JavaScript sin compilar, cliente de la API. |
+| Interfaz | `biblioteca/web` | HTML, CSS y JavaScript sin compilar, cliente de la API. |
 
 Más detalle, diagrama y decisiones de diseño en [docs/arquitectura.md](docs/arquitectura.md).
 

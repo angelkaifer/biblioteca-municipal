@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from alembic import command
 from alembic.config import Config
 
-RAIZ = Path(__file__).resolve().parents[3]
+# Paquete:carpeta, para que funcione igual desde el código fuente que con el paquete instalado.
+UBICACION_MIGRACIONES = "biblioteca:migraciones"
 
 
 def configuracion_alembic(url: str) -> Config:
-    """Configuración de Alembic (``alembic.ini`` y ``migraciones/``) apuntando a una base concreta.
+    """Configuración de Alembic (migraciones de ``biblioteca/migraciones``) apuntando a una base concreta.
 
     Args:
         url: URL de la base de datos.
@@ -19,8 +18,8 @@ def configuracion_alembic(url: str) -> Config:
     Returns:
         La configuración, sin tocar los logs de la aplicación.
     """
-    config = Config(str(RAIZ / "alembic.ini"))
-    config.set_main_option("script_location", str(RAIZ / "migraciones"))
+    config = Config()
+    config.set_main_option("script_location", UBICACION_MIGRACIONES)
     # configparser trata "%" como interpolación: una contraseña con caracteres codificados (%40...) la rompería.
     config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
     config.attributes["configurar_logs"] = False
