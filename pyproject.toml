@@ -23,7 +23,7 @@ dependencies = [
     # Zonas horarias para zoneinfo: imprescindible en Windows, mismas reglas en todos los equipos.
     "tzdata>=2026.6",
     # Base de datos: SQLAlchemy 2.0 Core, migraciones con Alembic y driver de Postgres.
-    "sqlalchemy>=2.0,<2.1",
+    "sqlalchemy>=2.0,<2.2",
     "alembic>=1.20.1,<2",
     "psycopg[binary]>=3.2,<4",
     # API HTTP y configuración por entorno.
