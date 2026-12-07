@@ -345,4 +345,3 @@ def test_los_avisos_de_un_menor_van_a_su_tutor(esc):
     avisos.barrer(a_las(HOY + timedelta(days=19), 9))  # Vence el 28/12 (21 días): aviso 2 días antes.
     (n,) = esc.bib._uow.notificaciones.listar()
     assert (n.tipo, n.destino) == (TipoAviso.VENCE_PRONTO, "madre@ejemplo.es")
-

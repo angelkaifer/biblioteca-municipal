@@ -380,4 +380,3 @@ class CodigoAcceso(EntidadConId):
 
     def __str__(self) -> str:
         return f"{self._prefijo_id()}código de acceso de {self._socio.nombre_completo} hasta {self._caduca:%d/%m/%Y %H:%M} UTC"
-

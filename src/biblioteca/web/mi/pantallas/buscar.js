@@ -91,7 +91,7 @@ export async function mostrarObra(contenedor, ctx, { id }) {
     api.get(`/socios/${socio}/prestamos`, { activos: true }),
   ]);
   const sitios = sitiosDe(copias);
-  poner(contenedor, 
+  poner(contenedor,
     h("button.enlace", { type: "button", onclick: () => history.back() }, "← Volver"),
     h("section.tarjeta.pila", null,
       h("div", null, h("h1", null, obra.titulo), obra.subtitulo ? h("p.suave", null, obra.subtitulo) : null,

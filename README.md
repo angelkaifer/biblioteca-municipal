@@ -1,5 +1,10 @@
 # Biblioteca Municipal
 
+[![CI](https://github.com/angelkaifer/biblioteca-municipal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/angelkaifer/biblioteca-municipal/actions/workflows/ci.yml)
+[![Licencia: EUPL-1.2](https://img.shields.io/badge/licencia-EUPL--1.2-blue)](LICENSE)
+[![Python 3.13](https://img.shields.io/badge/python-3.13-blue)](https://www.python.org/)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+
 Sistema de gestión para bibliotecas públicas: catálogo, préstamos, socios, lista de espera, multas,
 avisos por email y en el móvil, actividades y plan de fidelidad. Incluye una interfaz para el
 personal, un portal móvil para los socios y un quiosco de consulta pública. Está pensado para
@@ -131,3 +136,13 @@ Compose. `main` está protegida y solo se cambia por pull request con el CI en v
 | [Despliegue](docs/despliegue.md) | Docker, avisos, HTTPS, copias y actualización |
 | [Importación](docs/importacion.md) | Importar catálogos MARCXML y perfiles por fuente |
 | [Protección de datos](docs/privacidad.md) | RGPD, plazos de conservación y registro de tratamiento |
+
+## Contribuir y seguridad
+
+Las convenciones y el flujo de trabajo están en [CONTRIBUTING.md](CONTRIBUTING.md). Las
+vulnerabilidades se comunican en privado según [SECURITY.md](SECURITY.md). Los cambios de cada versión
+están en [CHANGELOG.md](CHANGELOG.md).
+
+## Licencia
+
+[EUPL-1.2](LICENSE) (Licencia Pública de la Unión Europea).

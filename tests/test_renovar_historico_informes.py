@@ -100,4 +100,3 @@ def test_informes_son_funciones_puras_y_no_imprimen(capsys):
     assert informes.informe_avisos(()) == "No hay avisos pendientes."
     assert informes.multa_total(()) == Decimal("0.00")
     assert capsys.readouterr().out == ""
-

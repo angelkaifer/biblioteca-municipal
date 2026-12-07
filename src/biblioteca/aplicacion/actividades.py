@@ -635,4 +635,3 @@ class ServicioActividades:
             filas.append(ResumenCategoria(categoria, len(actividades), sum(i.con_plaza for i in inscripciones),
                                           sum(i.asistio is True for i in inscripciones), opinion_de(valoraciones)))
         return tuple(filas)
-
