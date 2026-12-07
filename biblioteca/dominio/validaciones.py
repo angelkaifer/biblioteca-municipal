@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, TypeVar
 
@@ -247,3 +247,23 @@ def validar_coleccion(valores: Any, tipo: type[T], campo: str) -> tuple[T, ...]:
     if isinstance(valores, (str, bytes)) or not isinstance(valores, Iterable):
         raise TypeError(f"{campo} debe ser una colección de {tipo.__name__}")
     return tuple(validar_tipo(v, tipo, f"Cada elemento de {campo.lower()}") for v in valores)
+
+
+def validar_instante(valor: Any, campo: str) -> datetime:
+    """Comprueba que un instante lleva zona horaria y lo devuelve en UTC.
+
+    Args:
+        valor: Instante.
+        campo: Nombre del dato para el mensaje de error.
+
+    Returns:
+        El instante en UTC.
+
+    Raises:
+        TypeError: Si no es un ``datetime``.
+        ValueError: Si no lleva zona horaria (sería ambiguo).
+    """
+    validar_tipo(valor, datetime, campo)
+    if valor.tzinfo is None:
+        raise ValueError(f"{campo} debe llevar zona horaria")
+    return valor.astimezone(timezone.utc)

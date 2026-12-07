@@ -1,0 +1,9 @@
+# Finales de línea: Git guarda todo con LF y en Windows lo saca con CRLF (text=auto)...
+* text=auto
+# ...salvo lo que se ejecuta dentro de contenedores Linux, que debe llegar siempre con LF.
+# Un script de shell con CRLF falla ("/bin/sh^M: not found"): el rol biblioteca_app no se crea
+# y la API no puede entrar en Postgres.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf

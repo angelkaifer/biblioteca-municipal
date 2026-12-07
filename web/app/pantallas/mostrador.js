@@ -7,7 +7,7 @@
 
 import { api } from "../../comun/api.js";
 import { ESTADOS_FISICOS, chapa, chapaSituacion, euros, fecha, h, poner, vencimiento } from "../../comun/formato.js";
-import { avisar, boton, cajaError, campo, dialogoFormulario } from "../ui.js";
+import { avisar, boton, cajaError, campo, dialogoFormulario } from "../../comun/ui.js";
 import { buscarSocio, cobrar, resumenSocio } from "./comunes.js";
 
 /** Carga la ficha de una copia con la obra (para el plazo y la multa diaria). */
@@ -119,7 +119,8 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
           poner(zonaSocio, h("div.mensaje.aviso", null, "No hay ningún socio con ese carnet o documento."));
           return;
         }
-        const activos = (await api.get(`/socios/${socio.id}/prestamos`, { activos: true })).length;
+        const [condiciones, nivel] = await Promise.all([
+          api.get(`/socios/${socio.id}/condiciones`), api.get(`/socios/${socio.id}/fidelidad`)]);
         const prestar = boton("Prestar", async () => {
           try {
             const prestamo = await api.post("/prestamos", { socio_id: socio.id, codigo_barras: copia.codigo_barras });
@@ -133,7 +134,7 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
             })) : null);
           }
         }, "primario");
-        poner(zonaSocio, resumenSocio(socio, activos, ctx.ir), h("div.acciones", null, prestar));
+        poner(zonaSocio, resumenSocio(socio, condiciones, nivel, ctx.ir), h("div.acciones", null, prestar));
         prestar.focus();
       } catch (error) {
         poner(zonaSocio, cajaError(error));
@@ -168,7 +169,7 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
         h("dt", null, "A"), h("dd", null, h("button.enlace", { type: "button", onclick: () => ctx.ir(`/socios/${p.socio_id}`) }, p.socio_nombre)),
         h("dt", null, "Desde"), h("dd", null, fecha(p.fecha_salida)),
         h("dt", null, "Vence"), h("dd", null, `${fecha(p.fecha_limite)} `, chapa(plazo.texto, plazo.clase)),
-        h("dt", null, "Renovado"), h("dd", null, p.renovado ? "Sí (ya no se puede renovar)" : "No")),
+        h("dt", null, "Renovaciones"), h("dd", null, p.renovaciones ? String(p.renovaciones) : "Ninguna")),
       cargo ? h("div.mensaje.aviso", null,
         `Cargo si se devuelve hoy: ${euros(cargo.multa)} (${cargo.dias} días × ${euros(cargo.porDia)}, con tope en el valor de la copia).`) : null,
       h("div.acciones", null,
@@ -191,18 +192,28 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
       h("h2", null, "Apartado"),
       h("dl.datos", null,
         h("dt", null, "Para"), h("dd", null, h("button.enlace", { type: "button", onclick: () => ctx.ir(`/socios/${a.socio_id}`) }, a.socio_nombre)),
-        h("dt", null, "Desde"), h("dd", null, fecha(a.fecha)),
-        h("dt", null, "Recoger antes de"), h("dd", null, `${fecha(a.fecha_limite)} `, chapa(plazo.texto, plazo.clase)),
-        h("dt", null, "Motivo"), h("dd", null, a.motivo)),
+        h("dt", null, "Le tocó el"), h("dd", null, fecha(a.fecha)),
+        h("dt", null, "Estado"), h("dd", null, a.estado === "ACEPTADO" ? `Aceptada el ${fecha(a.aceptado_el)}` : "Por decidir"),
+        h("dt", null, a.estado === "ACEPTADO" ? "Recoger hasta" : "Aceptar hasta"),
+        h("dd", null, `${fecha(a.fecha_limite)} `, chapa(plazo.texto, plazo.clase)),
+        h("dt", null, "Para llevársela"), h("dd", null, a.impedimento ?? "Puede llevársela")),
       h("div.acciones", null,
         boton(`Entregar a ${a.socio_nombre}`, async () => {
           try {
-            const prestamo = await api.post(`/avisos/${encodeURIComponent(copia.codigo_barras)}/aceptar`);
+            const prestamo = await api.post("/prestamos", { socio_id: a.socio_id, codigo_barras: copia.codigo_barras });
             await hecho({ titulo: `Entregado a ${a.socio_nombre}`, texto: `Devolver antes del ${fecha(prestamo.fecha_limite)}.` });
           } catch (error) {
             fallo(error);
           }
         }, "primario"),
+        a.estado === "POR_DECIDIR" ? boton("La quiere (aceptar)", async () => {
+          try {
+            const aceptado = await api.post(`/avisos/${encodeURIComponent(copia.codigo_barras)}/aceptar`);
+            await hecho({ titulo: "Aceptada", texto: `Se la guardamos hasta el ${fecha(aceptado.fecha_limite)}.` });
+          } catch (error) {
+            fallo(error);
+          }
+        }) : null,
         h("button", {
           type: "button",
           onclick: () => dialogoFormulario("Renunciar al apartado",

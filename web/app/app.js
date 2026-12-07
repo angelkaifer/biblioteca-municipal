@@ -8,12 +8,16 @@
 
 import { api, alCaducarLaSesion, entrar, sesion } from "../comun/api.js";
 import { fecha, h, poner } from "../comun/formato.js";
-import { cajaError } from "./ui.js";
+import { cajaError } from "../comun/ui.js";
 import * as mostrador from "./pantallas/mostrador.js";
 import * as catalogo from "./pantallas/catalogo.js";
 import * as secciones from "./pantallas/secciones.js";
 import * as socios from "./pantallas/socios.js";
 import * as avisos from "./pantallas/avisos.js";
+import * as fidelidad from "./pantallas/fidelidad.js";
+import * as temporadas from "./pantallas/temporadas.js";
+import * as actividades from "./pantallas/actividades.js";
+import * as mensajes from "./pantallas/mensajes.js";
 import * as informes from "./pantallas/informes.js";
 
 const RUTAS = [
@@ -26,6 +30,13 @@ const RUTAS = [
   [/^\/socios\/(?<id>\d+)$/, "socios", socios.mostrarSocio],
   [/^\/socios$/, "socios", socios.mostrar],
   [/^\/avisos$/, "avisos", avisos.mostrar],
+  [/^\/actividades\/(?<id>\d+)$/, "actividades", actividades.mostrarActividad],
+  [/^\/actividades$/, "actividades", actividades.mostrar],
+  [/^\/fidelidad$/, "fidelidad", fidelidad.mostrar],
+  [/^\/temporadas\/nueva$/, "temporadas", temporadas.mostrarEditor],
+  [/^\/temporadas\/(?<id>\d+)$/, "temporadas", temporadas.mostrarEditor],
+  [/^\/temporadas$/, "temporadas", temporadas.mostrar],
+  [/^\/mensajes$/, "mensajes", mensajes.mostrar],
   [/^\/informes$/, "informes", informes.mostrar],
 ];
 
@@ -70,18 +81,27 @@ function mostrarAplicacion() {
   enrutar();
 }
 
+/** Aviso para un socio que entra por la puerta del personal: le lleva a su portal. */
+function avisoZonaPersonal() {
+  return h("div.mensaje.aviso", { role: "alert" }, h("strong", null, "Esta zona es del personal de la biblioteca"),
+    "Tus préstamos, reservas y avisos están en ", h("a", { href: "/mi/" }, "tu portal de socio"), ".");
+}
+
 function mostrarEntrada(mensaje) {
   $("aplicacion").hidden = true;
   $("pantalla-entrar").hidden = false;
-  poner($("entrar-error"), mensaje ? cajaError({ message: mensaje }, "No se ha podido entrar") : null);
+  poner($("entrar-error"), mensaje instanceof Node ? mensaje
+    : mensaje ? cajaError({ message: mensaje }, "No se ha podido entrar") : null);
   $("formulario-entrar").email.focus();
 }
+
+class NoEsPersonal extends Error {}
 
 async function entrarComoPersonal(email, contrasena) {
   const cuenta = await entrar(email, contrasena);
   if (cuenta.rol !== "BIBLIOTECARIO") {
     sesion.borrar();
-    throw new Error("Esta pantalla es para el personal de la biblioteca.");
+    throw new NoEsPersonal("Esta zona es del personal de la biblioteca.");
   }
   ctx.cuenta = cuenta;
   return cuenta;
@@ -147,7 +167,7 @@ async function iniciar() {
       f.reset();
       mostrarAplicacion();
     } catch (e) {
-      mostrarEntrada(e.message);
+      mostrarEntrada(e instanceof NoEsPersonal ? avisoZonaPersonal() : e.message);
     } finally {
       boton.disabled = false;
     }

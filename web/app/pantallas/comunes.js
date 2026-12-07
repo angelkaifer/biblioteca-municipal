@@ -4,7 +4,7 @@
 
 import { api } from "../../comun/api.js";
 import { ESTADOS_SOCIO, TIPOS_SOCIO, chapa, euros, h } from "../../comun/formato.js";
-import { avisar, campo, dialogoFormulario } from "../ui.js";
+import { avisar, campo, dialogoFormulario } from "../../comun/ui.js";
 
 /**
  * Busca un socio por número de carnet (solo cifras) o por DNI/NIE.
@@ -31,15 +31,22 @@ export function chapaSocio(estado) {
   return chapa(e.texto, e.clase);
 }
 
-/** Resumen de un socio para el mostrador: estado, tipo, préstamos y deuda. */
-export function resumenSocio(socio, activos, ir) {
+/**
+ * Resumen de un socio para el mostrador: estado, tipo, nivel, préstamos y deuda.
+ * @param {object} socio Socio de la API.
+ * @param {object} condiciones Sus condiciones hoy (/socios/{id}/condiciones): límite con los beneficios de su nivel.
+ * @param {object} nivel Su puntuación (/socios/{id}/fidelidad).
+ * @param {(ruta: string) => void} ir Navegación.
+ */
+export function resumenSocio(socio, condiciones, nivel, ir) {
   const deuda = Number(socio.multas_pendientes);
   return h("div.socio-encontrado.tarjeta", null,
     h("div.fila", null,
       h("strong", null, `${socio.nombre} ${socio.apellidos}`), chapaSocio(socio.estado),
       h("button.enlace", { type: "button", onclick: () => ir(`/socios/${socio.id}`) }, "Ver ficha")),
     h("span.suave", null,
-      `Carnet ${socio.numero_carnet} · ${TIPOS_SOCIO[socio.tipo] || socio.tipo} · ${activos} de ${socio.limite_prestamos} préstamos · `,
+      `Carnet ${socio.numero_carnet} · ${TIPOS_SOCIO[socio.tipo] || socio.tipo} · ${nivel.nivel.nombre} · `
+        + `${condiciones.prestamos_abiertos} de ${condiciones.limite_prestamos} préstamos · `,
       h(`span.${deuda > 0 ? "texto-mal" : "texto-ok"}`, null, deuda > 0 ? `debe ${euros(deuda)}` : "sin deuda")));
 }
 

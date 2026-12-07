@@ -1,8 +1,9 @@
 """Contraseñas (hash argon2) y tokens de sesión (JWT firmado con HS256).
 
 - El hash lo calcula pwdlib con argon2, el algoritmo que recomienda OWASP.
-- El token lleva el id de la cuenta y su rol, y caduca. Va firmado: si alguien lo
-  altera, la firma deja de cuadrar y se rechaza.
+- El token lleva el id de la cuenta, su rol y su versión de sesión, y caduca. Va firmado:
+  si alguien lo altera, la firma deja de cuadrar y se rechaza. Si la versión de la cuenta
+  cambia (p. ej. al cambiar la contraseña), los tokens anteriores dejan de valer.
 """
 
 from __future__ import annotations
@@ -54,23 +55,23 @@ def crear_token(cuenta: Cuenta, secreto: str, minutos: int, ahora: datetime | No
         El token JWT.
     """
     emitido = ahora or datetime.now(timezone.utc)
-    datos = {"sub": str(cuenta.id), "rol": cuenta.rol.name, "iat": emitido,
+    datos = {"sub": str(cuenta.id), "rol": cuenta.rol.name, "ver": cuenta.version_sesion, "iat": emitido,
              "exp": emitido + timedelta(minutes=minutos)}
     return jwt.encode(datos, secreto, algorithm=ALGORITMO)
 
 
-def leer_token(token: str, secreto: str) -> int | None:
-    """Comprueba firma y caducidad de un token y devuelve el id de su cuenta.
+def leer_token(token: str, secreto: str) -> tuple[int, int] | None:
+    """Comprueba firma y caducidad de un token y devuelve su cuenta y versión de sesión.
 
     Args:
         token: Token JWT.
         secreto: Clave de firma.
 
     Returns:
-        El id de la cuenta, o None si el token no es válido o ha caducado.
+        (id de la cuenta, versión de sesión), o None si el token no es válido o ha caducado.
     """
     try:
-        datos = jwt.decode(token, secreto, algorithms=[ALGORITMO], options={"require": ["sub", "exp"]})
-        return int(datos["sub"])
-    except (jwt.InvalidTokenError, ValueError):
+        datos = jwt.decode(token, secreto, algorithms=[ALGORITMO], options={"require": ["sub", "exp", "ver"]})
+        return int(datos["sub"]), int(datos["ver"])
+    except (jwt.InvalidTokenError, ValueError, TypeError):
         return None
