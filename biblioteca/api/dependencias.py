@@ -1,7 +1,7 @@
 """Dependencias de FastAPI: lo que cada endpoint recibe ya preparado.
 
 - Una unidad de trabajo (una conexión) por petición, cerrada siempre al terminar.
-- La Biblioteca y el servicio de cuentas sobre esa misma unidad de trabajo.
+- La Biblioteca y los servicios de cuentas, avisos, actividades e importación sobre esa misma unidad de trabajo.
 - La cuenta que hace la petición, a partir del token, y las comprobaciones de rol.
 
 Los objetos de larga vida (ajustes, motor, cifrador, limitador) se crean una vez en
@@ -15,8 +15,13 @@ from typing import Annotated, Iterator
 from fastapi import Depends, Request
 from fastapi.security import OAuth2PasswordBearer
 
+from ..aplicacion.actividades import ServicioActividades
+from ..aplicacion.avisos import ServicioAvisos
 from ..aplicacion.cuentas import ServicioCuentas
+from ..aplicacion.importacion import ServicioImportacion
 from ..aplicacion.servicio import Biblioteca
+from ..aplicacion.temporadas import ServicioTemporadas
+from ..avisos.arranque import crear_servicio
 from ..dominio.cuentas import Cuenta, Rol
 from ..dominio.errores import NoEncontrado
 from ..dominio.socios import Socio
@@ -63,8 +68,32 @@ def servicio_cuentas(uow: UoW, request: Request) -> ServicioCuentas:
     return ServicioCuentas(uow, request.app.state.cifrador)
 
 
+def servicio_avisos(uow: UoW, request: Request) -> ServicioAvisos:
+    """Servicio de avisos sobre la unidad de trabajo de la petición (sin canal push: eso es del proceso de avisos)."""
+    return crear_servicio(request.app.state.ajustes, uow, request.app.state.canales)
+
+
+def servicio_actividades(uow: UoW) -> ServicioActividades:
+    """Servicio de actividades sobre la unidad de trabajo de la petición."""
+    return ServicioActividades(uow)
+
+
+def servicio_importacion(uow: UoW, bib: Annotated[Biblioteca, Depends(biblioteca)], request: Request) -> ServicioImportacion:
+    """Servicio de importación con las fuentes en línea configuradas al crear la app."""
+    return ServicioImportacion(uow, bib, request.app.state.consultas_isbn)
+
+
+def servicio_temporadas(uow: UoW) -> ServicioTemporadas:
+    """Servicio de temporadas sobre la unidad de trabajo de la petición."""
+    return ServicioTemporadas(uow)
+
+
 Bib = Annotated[Biblioteca, Depends(biblioteca)]
+Importacion = Annotated[ServicioImportacion, Depends(servicio_importacion)]
+Actividades = Annotated[ServicioActividades, Depends(servicio_actividades)]
+Temporadas = Annotated[ServicioTemporadas, Depends(servicio_temporadas)]
 Cuentas = Annotated[ServicioCuentas, Depends(servicio_cuentas)]
+Avisos = Annotated[ServicioAvisos, Depends(servicio_avisos)]
 
 
 def cuenta_opcional(cuentas: Cuentas, request: Request,
@@ -72,16 +101,18 @@ def cuenta_opcional(cuentas: Cuentas, request: Request,
     """Cuenta del token, o None si la petición no trae token.
 
     Raises:
-        ErrorApi: 401 si trae un token no válido, caducado o de una cuenta desactivada.
+        ErrorApi: 401 si trae un token no válido, caducado, de una cuenta desactivada o de
+            una sesión cerrada.
     """
     if token is None:
         return None
-    id_cuenta = leer_token(token, request.app.state.ajustes.jwt_secreto.get_secret_value())
+    datos = leer_token(token, request.app.state.ajustes.jwt_secreto.get_secret_value())
     try:
-        cuenta = cuentas.obtener(id_cuenta) if id_cuenta is not None else None
+        cuenta = cuentas.obtener(datos[0]) if datos is not None else None
     except NoEncontrado:
         cuenta = None
-    if cuenta is None or not cuenta.activa:
+    # Versión distinta: la contraseña cambió después de emitir el token (sesión cerrada).
+    if cuenta is None or not cuenta.activa or cuenta.version_sesion != datos[1]:
         raise no_autenticado("La sesión no es válida o ha caducado")
     return cuenta
 

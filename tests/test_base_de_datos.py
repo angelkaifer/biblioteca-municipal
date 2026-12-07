@@ -1,8 +1,9 @@
 """Base de datos: migraciones de Alembic, persistencia real y reglas que vigila el esquema."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from alembic import command
@@ -14,12 +15,17 @@ from sqlalchemy.exc import IntegrityError
 
 import fabricas as f
 from biblioteca import Biblioteca, EstadoFisico, Prestamo
+from biblioteca.aplicacion.actividades import ServicioActividades
 from biblioteca.aplicacion.puertos import CampoBusqueda, FiltroObras
+from biblioteca.dominio.actividades import EstadoInscripcion
+from biblioteca.dominio.fidelidad import Beneficios, MotivoPuntos, MovimientoPuntos, NivelFidelidad
+from biblioteca.dominio.temporadas import Reto, Ruta, Sello, Temporada, TipoReto
 from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
 from biblioteca.infraestructura.sql import tablas as t
 from biblioteca.infraestructura.sql import traductores as tr
 
 RAIZ = Path(__file__).resolve().parent.parent
+MADRID = ZoneInfo("Europe/Madrid")
 
 
 def _alembic(url: str) -> Config:
@@ -54,11 +60,19 @@ def test_la_migracion_se_puede_deshacer(url):
     motor.dispose()
 
 
+def _fila_socio_antigua(socio):
+    """Fila del socio tal como era antes de la migración 0005 (sin recordatorios)."""
+    fila = tr.fila_socio(socio)
+    del fila["recordatorios"]
+    return fila
+
+
 def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_deshacer(tmp_path):
     url = f.url_vacia(tmp_path)
     command.upgrade(_alembic(url), "0002")
     # Datos como los guardaba la versión anterior: ubicación en texto libre. Las demás tablas no
-    # cambian en 0003, así que sus filas se escriben con los traductores de hoy.
+    # cambian en 0003, así que sus filas se escriben con los traductores de hoy (sin las
+    # columnas que llegaron después).
     quijote, ana = f.libro(isbn=f.ISBN_QUIJOTE), f.socio("Ana")
     quijote.asignar_id(1)
     ana.asignar_id(1)
@@ -68,13 +82,14 @@ def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_desha
         filas = tr.filas_obra(quijote)
         c.execute(insert(t.obras).values(**filas["obras"]))
         c.execute(insert(t.metadata.tables[filas["detalle"][0]]).values(**filas["detalle"][1]))
-        c.execute(insert(t.socios).values(**tr.fila_socio(ana)))
+        c.execute(insert(t.socios).values(**_fila_socio_antigua(ana)))
         for codigo, ubicacion in copias.items():
             c.execute(text("INSERT INTO ejemplares (codigo_barras, obra_id, ubicacion, estado_fisico, solo_sala, "
                            "fecha_alta, valor_reposicion_cent, de_baja) VALUES (:codigo, 1, :ubicacion, 'BUENO', "
                            "false, '2026-01-01', 2000, false)"), {"codigo": codigo, "ubicacion": ubicacion})
-        prestamo = Prestamo(f.ejemplar(quijote, "QJ-1"), ana, date(2026, 1, 1))
-        c.execute(insert(t.prestamos).values(**tr.fila_prestamo(prestamo)))
+        # Préstamo abierto como se guardaba entonces (renovado sí/no; sin desde_lista, que es de la 0006).
+        c.execute(text("INSERT INTO prestamos (codigo_barras, socio_id, fecha_salida, plazo_dias, fecha_limite, "
+                       "renovado) VALUES ('QJ-1', 1, '2026-01-01', 21, '2026-01-22', false)"))
     motor.dispose()
 
     command.upgrade(_alembic(url), "head")  # La copia prestada no impide recrear la tabla.
@@ -97,6 +112,179 @@ def test_la_migracion_0003_reparte_las_ubicaciones_que_ya_habia_y_se_puede_desha
     assert "secciones" not in tablas
 
 
+def test_la_migracion_0007_conserva_los_avisos_y_borra_los_de_prestamo_automatico(tmp_path):
+    url = f.url_vacia(tmp_path)
+    command.upgrade(_alembic(url), "0006")
+    bib = _abrir(url)  # Datos de hoy que no tocan las tablas que cambian.
+    f.preparar_secciones(bib)
+    quijote = f.libro(isbn=f.ISBN_QUIJOTE)
+    bib.agregar_obra(quijote)
+    bib.agregar_ejemplar(f.ejemplar(quijote, "QJ-1"))
+    ana = f.socio("Ana")
+    bib.registrar_socio(ana)
+    bib._uow.cerrar()
+    motor = crear_motor(url)
+    with motor.begin() as c:  # Un aviso con motivo y un aviso al socio del tipo que desaparece.
+        c.exec_driver_sql("INSERT INTO avisos (codigo_barras, socio_id, fecha, fecha_limite, motivo) "
+                          "VALUES ('QJ-1', 1, '2026-01-05', '2026-01-08', 'Tiene multas')")
+        c.exec_driver_sql("INSERT INTO notificaciones (socio_id, tipo, canal, clave, datos, destino, estado, intentos, "
+                          "creada) VALUES (1, 'PRESTADA_DE_LISTA', 'EMAIL', 'prestada:1:email', '{}', 'a@b.es', "
+                          "'DESCARTADA', 1, '2026-01-05 10:00:00+00')")
+    motor.dispose()
+
+    command.upgrade(_alembic(url), "head")
+    bib = _abrir(url)
+    (aviso,) = bib.avisos
+    assert (aviso.fecha, aviso.fecha_limite, aviso.aceptado) == (date(2026, 1, 5), date(2026, 1, 8), False)
+    assert (bib.plazos_reserva.dias_para_aceptar, bib.plazos_reserva.dias_para_recoger) == (3, 3)
+    bib.aceptar_reserva(aviso.socio, aviso.ejemplar, date(2026, 1, 6))
+    bib._uow.cerrar()
+    motor = crear_motor(url)
+    with motor.connect() as c:
+        assert c.exec_driver_sql("SELECT count(*) FROM notificaciones").scalar() == 0
+    motor.dispose()
+
+    command.downgrade(_alembic(url), "0006")
+    motor = crear_motor(url)
+    with motor.connect() as c:
+        fila = c.exec_driver_sql("SELECT codigo_barras, motivo FROM avisos").one()
+        tablas = set(inspect(motor).get_table_names())
+    motor.dispose()
+    assert fila == ("QJ-1", "Copia apartada por su turno en la lista de espera")
+    assert "ajustes_reservas" not in tablas
+
+
+def test_la_migracion_0008_cuenta_el_historico_y_las_renovaciones(tmp_path):
+    url = f.url_vacia(tmp_path)
+    command.upgrade(_alembic(url), "0007")
+    bib = _abrir(url)  # Datos de hoy que no tocan las tablas que cambian.
+    f.preparar_secciones(bib)
+    quijote = f.libro(isbn=f.ISBN_QUIJOTE)
+    bib.agregar_obra(quijote)
+    bib.agregar_ejemplares(f.ejemplar(quijote, "QJ-1"), f.ejemplar(quijote, "QJ-2"))
+    ana = f.socio("Ana", fecha_alta=date(2020, 2, 1), caducidad_carnet=date(2030, 1, 1))
+    bib.registrar_socio(ana)
+    bib._uow.cerrar()
+    motor = crear_motor(url)
+    columnas = ("codigo_barras, socio_id, fecha_salida, plazo_dias, fecha_limite, renovado, desde_lista, "
+                "fecha_devolucion, multa_cent, estado_al_devolver")
+    with motor.begin() as c:
+        # A tiempo, renovado y sin cargo; tarde con multa; y una recogida de la lista de espera, abierta.
+        c.exec_driver_sql(f"INSERT INTO prestamos ({columnas}) VALUES "
+                          "('QJ-1', 1, '2026-09-01', 21, '2026-10-13', true, false, '2026-10-13', 0, 'BUENO'), "
+                          "('QJ-1', 1, '2026-10-14', 21, '2026-11-04', false, false, '2026-11-07', 150, 'BUENO'), "
+                          "('QJ-2', 1, '2026-11-20', 21, '2026-12-11', false, true, NULL, NULL, NULL)")
+    motor.dispose()
+
+    command.upgrade(_alembic(url), "head")
+    bib = _abrir(url)
+    ana = bib.socios[0]
+    assert [(m.fecha, m.motivo.name, m.puntos) for m in bib.movimientos_de(ana)] == [
+        (date(2026, 10, 13), "DEVOLUCION", 10), (date(2026, 11, 20), "RESERVA", 5)]
+    assert [p.renovaciones for p in bib.historico] == [1, 0, 0]
+    # 6 años x 25 = 150 + 15 de uso = 165: Lector habitual (+1 préstamo).
+    puntuacion = bib.puntuacion(ana, date(2026, 12, 6))
+    assert (puntuacion.total, puntuacion.nivel.nombre) == (165, "Lector habitual")
+    assert bib.condiciones(ana, date(2026, 12, 6)).limite_prestamos == 6
+    bib._uow.cerrar()
+
+    command.downgrade(_alembic(url), "0007")
+    motor = crear_motor(url)
+    with motor.connect() as c:
+        renovados = [bool(r) for r in c.exec_driver_sql("SELECT renovado FROM prestamos ORDER BY id").scalars()]
+        tablas = set(inspect(motor).get_table_names())
+    motor.dispose()
+    assert renovados == [True, False, False]
+    assert not {"movimientos_puntos", "niveles_fidelidad", "ajustes_fidelidad"} & tablas
+
+
+def test_el_plan_de_fidelidad_sobrevive_al_cerrar_y_abrir(url):
+    bib = _abrir(url)
+    f.preparar_secciones(bib)
+    quijote = f.libro(isbn=f.ISBN_QUIJOTE)
+    bib.agregar_obra(quijote)
+    qj1 = f.ejemplar(quijote, "QJ-1")
+    bib.agregar_ejemplar(qj1)
+    ana = f.socio("Ana", fecha_alta=date(2006, 1, 2), caducidad_carnet=date(2030, 1, 1))  # Gran lector.
+    bib.registrar_socio(ana)
+    bib.prestar(ana, qj1, date(2026, 1, 10))
+    bib.renovar(qj1, date(2026, 1, 11))
+    bib.renovar(qj1, date(2026, 1, 12))
+    bib.devolver(qj1, date(2026, 1, 20))
+    bib.cambiar_fidelidad(puntos_devolucion=20, niveles=[NivelFidelidad("Socio", 0),
+                                                         NivelFidelidad("Veterano", 300, Beneficios(1, 1, 1))])
+    bib._uow.cerrar()
+
+    otra = _abrir(url)
+    ajustes = otra.ajustes_fidelidad
+    assert ajustes.puntos_devolucion == 20 and [n.nombre for n in ajustes.niveles] == ["Socio", "Veterano"]
+    assert ajustes.niveles[1].beneficios == Beneficios(1, 1, 1)
+    (apunte,) = otra.movimientos_de(otra.socios[0])
+    assert (apunte.puntos, apunte.detalle) == (10, "Devolución a tiempo: «Don Quijote de la Mancha»")
+    assert apunte.prestamo is otra.historico[0] and apunte.prestamo.renovaciones == 2
+    otra.cambiar_fidelidad(niveles=[NivelFidelidad("Único", 0)])  # Se reescriben enteros.
+    otra._uow.cerrar()
+    assert [n.nombre for n in _abrir(url).ajustes_fidelidad.niveles] == ["Único"]
+
+
+def _con_actividad(url: str):
+    """Club del viernes 11/12/2026 con Ana (vino y valoró) y Luis (en espera); Ana además devolvió un libro."""
+    bib = _abrir(url)
+    f.preparar_secciones(bib)
+    quijote = f.libro(isbn=f.ISBN_QUIJOTE)
+    bib.agregar_obra(quijote)
+    qj1 = f.ejemplar(quijote, "QJ-1")
+    bib.agregar_ejemplar(qj1)
+    ana, luis = f.socio("Ana"), f.socio("Luis")
+    bib.registrar_socio(ana)
+    bib.registrar_socio(luis)
+    bib.prestar(ana, qj1, date(2026, 12, 1))
+    bib.devolver(qj1, date(2026, 12, 2))
+    act = ServicioActividades(bib._uow)
+    club = act.crear("Club de lectura", "Club", datetime(2026, 12, 11, 18, tzinfo=MADRID),
+                     datetime(2026, 12, 11, 19, tzinfo=MADRID), "Sala", aforo=1, descripcion="Nada")
+    act.inscribir(club, ana, datetime(2026, 12, 6, 10, tzinfo=MADRID))
+    act.inscribir(club, luis, datetime(2026, 12, 6, 11, tzinfo=MADRID))
+    act.marcar_asistencia(club, ana, True, datetime(2026, 12, 11, 18, tzinfo=MADRID))
+    act.valorar(club, ana, 4, "Bien", datetime(2026, 12, 12, 10, tzinfo=MADRID))
+    act.cancelar(act.crear("Taller", "Taller", datetime(2026, 12, 20, 17, tzinfo=MADRID),
+                           datetime(2026, 12, 20, 18, tzinfo=MADRID), "Sala"), "Sin ponente",
+                 datetime(2026, 12, 7, 9, tzinfo=MADRID))
+    bib._uow.cerrar()
+
+
+def test_las_actividades_sobreviven_al_cerrar_y_abrir(url):
+    _con_actividad(url)
+    bib = _abrir(url)
+    act = ServicioActividades(bib._uow)
+    club, taller = act.proximas(datetime(2026, 12, 6, 9, tzinfo=MADRID)).elementos
+    assert (club.titulo, club.aforo, club.descripcion, club.inicio) == (
+        "Club de lectura", 1, "Nada", datetime(2026, 12, 11, 17, tzinfo=timezone.utc))
+    assert taller.cancelada and taller.motivo_cancelacion == "Sin ponente"
+    ana, luis = act.inscripciones(club)
+    assert (ana.asistio, ana.con_plaza, luis.estado) == (True, True, EstadoInscripcion.EN_ESPERA)
+    (valoracion,) = act.valoraciones(club)
+    assert valoracion.inscripcion is ana and (valoracion.estrellas, valoracion.comentario) == (4, "Bien")
+    apuntes = bib.movimientos_de(ana.socio)
+    assert [(m.motivo, m.puntos) for m in apuntes] == [
+        (MotivoPuntos.DEVOLUCION, 10), (MotivoPuntos.ASISTENCIA, 20), (MotivoPuntos.VALORACION, 5)]
+    assert apuntes[1].inscripcion is ana and apuntes[0].prestamo is bib.historico[0]
+    act.marcar_asistencia(club, ana.socio, False, datetime(2026, 12, 12, 9, tzinfo=MADRID))
+    assert [m.puntos for m in bib.movimientos_de(ana.socio)] == [10, 20, -20, 5]  # Por fecha: la anulación va al día 11.
+    bib._uow.cerrar()
+
+
+def test_la_migracion_0009_se_deshace_conservando_los_puntos_de_prestamos(url):
+    _con_actividad(url)
+    command.downgrade(_alembic(url), "0008")
+    motor = crear_motor(url)
+    with motor.connect() as conexion:
+        assert conexion.execute(text("SELECT motivo, puntos FROM movimientos_puntos")).all() == [("DEVOLUCION", 10)]
+        assert "actividades" not in inspect(conexion).get_table_names()
+    motor.dispose()
+    command.upgrade(_alembic(url), "head")
+
+
 # ===================== Persistencia =====================
 def _abrir(url: str) -> Biblioteca:
     return Biblioteca("Biblioteca del barrio", "Madrid", uow=UnidadDeTrabajoSql(crear_motor(url)))
@@ -114,7 +302,9 @@ def test_los_datos_sobreviven_al_cerrar_y_abrir(url):
     bib.registrar_socio(luis)
     bib.prestar(ana, qj1, date(2026, 1, 1))
     bib.reservar(luis, quijote, date(2026, 1, 2))
-    bib.devolver(qj1, date(2026, 1, 25), EstadoFisico.DESGASTADO)  # 3 días tarde: 1,50 €; pasa a Luis.
+    bib.devolver(qj1, date(2026, 1, 25), EstadoFisico.DESGASTADO)  # 3 días tarde: 1,50 €; se aparta a Luis.
+    bib.aceptar_reserva(luis, qj1, date(2026, 1, 25))
+    bib.prestar(luis, qj1, date(2026, 1, 26))  # La recoge.
     bib.pagar_multa(ana, Decimal("1.00"), date(2026, 1, 26))
     informe = bib.informe_completo()
     bib._uow.cerrar()
@@ -177,3 +367,25 @@ def test_la_base_de_datos_rechaza_un_isbn_repetido(url):
         with uow:
             uow.obras.agregar(f.libro(isbn=f.ISBN_QUIJOTE))
     assert len(uow.obras.filtrar(FiltroObras("quijote", CampoBusqueda.TITULO))) == 1
+
+
+def test_la_migracion_0010_se_deshace_conservando_el_resto_de_puntos(url):
+    _con_actividad(url)
+    bib = _abrir(url)
+    temporada = Temporada("Diciembre 2026", date(2026, 12, 1), date(2026, 12, 31),
+                          [Ruta("Ruta", (Reto("Ven", TipoReto.ASISTENCIAS),))], premios=())
+    with bib._uow:
+        bib._uow.temporadas.agregar(temporada)
+        ana = bib.socios[0]
+        bib._uow.fidelidad.agregar(MovimientoPuntos(ana, date(2026, 12, 11), MotivoPuntos.RUTA, 50,
+                                                    temporada=temporada, casilla=1))
+        bib._uow.temporadas.agregar_sello(Sello(ana, temporada, date(2026, 12, 11)))
+    bib._uow.cerrar()
+    command.downgrade(_alembic(url), "0009")
+    motor = crear_motor(url)
+    with motor.connect() as conexion:
+        motivos = conexion.execute(text("SELECT motivo FROM movimientos_puntos ORDER BY id")).scalars().all()
+        assert motivos == ["DEVOLUCION", "ASISTENCIA", "VALORACION"]
+        assert "temporadas" not in inspect(conexion).get_table_names()
+    motor.dispose()
+    command.upgrade(_alembic(url), "head")

@@ -47,14 +47,19 @@ def test_token_firmado_con_otro_secreto():
     cuenta.asignar_id(7)
     token = crear_token(cuenta, "otro-secreto-de-mas-de-32-caracteres!!", 30)
     assert leer_token(token, SECRETO) is None
-    assert leer_token(crear_token(cuenta, SECRETO, 30), SECRETO) == 7
+    assert leer_token(crear_token(cuenta, SECRETO, 30), SECRETO) == (7, 1)  # Cuenta 7, versión de sesión 1.
 
 
 def test_cambiar_contrasena(api):
     datos = {"actual": CLAVE, "nueva": "otra contraseña larga"}
-    assert api.cliente.post(f"{URL}/auth/contrasena", json=datos, headers=api.ana).status_code == 204
+    respuesta = api.cliente.post(f"{URL}/auth/contrasena", json=datos, headers=api.ana)
+    assert respuesta.status_code == 200
+    # Cambiar la contraseña cierra las demás sesiones; la respuesta trae una nueva para seguir.
+    problema(api.cliente.get(f"{URL}/auth/yo", headers=api.ana), 401, "NO_AUTENTICADO")
+    nueva = {"Authorization": f"Bearer {respuesta.json()['access_token']}"}
+    assert api.cliente.get(f"{URL}/auth/yo", headers=nueva).json()["email"] == "ana@ejemplo.es"
     api.entrar("ana@ejemplo.es", "otra contraseña larga")
-    problema(api.cliente.post(f"{URL}/auth/contrasena", json=datos, headers=api.ana), 409, "REGLA_INCUMPLIDA")
+    problema(api.cliente.post(f"{URL}/auth/contrasena", json=datos, headers=nueva), 409, "REGLA_INCUMPLIDA")
 
 
 def test_contrasena_nueva_corta(api):

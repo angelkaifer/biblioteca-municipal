@@ -1,4 +1,4 @@
-"""Renovación única, histórico inmutable e informes de texto."""
+"""Renovaciones, histórico inmutable e informes de texto."""
 
 from datetime import date
 from decimal import Decimal
@@ -13,7 +13,7 @@ def test_renovar_suma_otro_plazo(esc):
     esc.bib.prestar(esc.ana, esc.qj1, date(2026, 1, 10))  # límite 31-ene
     prestamo = esc.bib.renovar(esc.qj1, date(2026, 1, 20))
     assert prestamo.fecha_limite == date(2026, 2, 21)
-    assert prestamo.renovado and "(renovado)" in str(prestamo)
+    assert prestamo.renovaciones == 1 and "(renovado)" in str(prestamo)
 
 
 def test_renovado_no_genera_multa_en_el_nuevo_plazo(esc):
@@ -108,5 +108,5 @@ def test_demo_se_ejecuta(capsys):
     main.main()
     salida = capsys.readouterr().out
     assert "Error esperado" in salida
-    assert "Aviso para" in salida
+    assert "apartado para Eva" in salida and "Eva la recoge" in salida
     assert "=== Biblioteca del barrio (Madrid) ===" in salida

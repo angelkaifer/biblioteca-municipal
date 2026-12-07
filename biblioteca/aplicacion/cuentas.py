@@ -1,21 +1,31 @@
-"""Cuentas de acceso: alta, autenticación y cambio de contraseña.
+"""Cuentas de acceso: alta, autenticación, códigos de acceso y cambio de contraseña.
 
 El algoritmo de hash llega desde fuera (puerto Cifrador): la aplicación no sabe si es
 argon2 o bcrypt, y las pruebas pueden usar uno rápido.
+
+Los socios no reciben una contraseña del personal: el mostrador les da un código de acceso
+de un solo uso y ellos ponen su contraseña (ver `dar_codigo_acceso` y `activar_con_codigo`).
 """
 
 from __future__ import annotations
 
+import secrets
+from datetime import datetime
 from typing import Protocol
 from weakref import WeakKeyDictionary
 
 from ..dominio import limites
-from ..dominio.cuentas import Cuenta, Rol
+from ..dominio.cuentas import CodigoAcceso, Cuenta, Rol
 from ..dominio.errores import Duplicado, NoEncontrado, ReglaIncumplida
 from ..dominio.socios import EstadoSocio, Socio
+from ..dominio.utilidades import ahora_utc
 from ..dominio.validaciones import validar_email, validar_opcional, validar_tipo
 from .puertos import UnidadDeTrabajo
-from .servicio import Biblioteca
+
+# Sin 0/O ni 1/I, que se confunden al leerlos en papel: 32 símbolos, 8 por código (32^8 ≈ 1,1 billones).
+ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+LONGITUD_CODIGO = 8
+CODIGO_NO_VALIDO = "El número de carnet o el código de acceso no son válidos"
 
 
 class Cifrador(Protocol):
@@ -56,6 +66,33 @@ def _senuelo(cifrador: Cifrador) -> str:
     if cifrador not in _SENUELOS:
         _SENUELOS[cifrador] = cifrador.cifrar("contrasena-de-relleno")
     return _SENUELOS[cifrador]
+
+
+def nuevo_codigo() -> str:
+    """Genera un código de acceso al azar (generador criptográfico).
+
+    Returns:
+        El código, en dos grupos de 4 para leerlo mejor (p. ej. "K7M2-Q9XD").
+    """
+    codigo = "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(LONGITUD_CODIGO))
+    return f"{codigo[:4]}-{codigo[4:]}"
+
+
+def normalizar_codigo(valor: object) -> str | None:
+    """Limpia un código tecleado: mayúsculas, sin espacios ni guiones.
+
+    Args:
+        valor: Lo que escribió el socio.
+
+    Returns:
+        El código limpio, o None si no puede ser un código (así no se gasta un hash en él).
+    """
+    if not isinstance(valor, str):
+        return None
+    limpio = valor.upper().replace("-", "").replace(" ", "")
+    if len(limpio) != LONGITUD_CODIGO or any(c not in ALFABETO_CODIGO for c in limpio):
+        return None
+    return limpio
 
 
 def validar_contrasena(valor: object) -> str:
@@ -142,38 +179,11 @@ class ServicioCuentas:
             Duplicado: Si el socio ya tiene cuenta o el email ya está en uso.
             ReglaIncumplida: Si el socio está de baja.
         """
-        validar_tipo(socio, Socio, "El socio")
-        if socio.id is None or self._uow.socios.obtener(socio.id) is not socio:
-            raise NoEncontrado(f"{socio.nombre_completo} no está registrado como socio")
-        if socio.estado is EstadoSocio.BAJA:
-            raise ReglaIncumplida(f"{socio.nombre_completo} figura de baja como socio")
+        self._comprobar_socio_activo(socio)
         if self._uow.cuentas.de_socio(socio.id) is not None:
             raise Duplicado(f"{socio.nombre_completo} ya tiene cuenta")
         email = validar_opcional(email, validar_tipo, str, "El email") or socio.contacto.email
         return self._nueva(email, contrasena, Rol.SOCIO, socio)
-
-    def inscribir_socio(self, biblioteca: Biblioteca, socio: Socio, contrasena: str,
-                        email: str | None = None) -> Cuenta:
-        """Inscribe al socio y crea su cuenta en una sola transacción: o ambas cosas o ninguna.
-
-        Args:
-            biblioteca: Biblioteca que trabaja sobre el mismo almacén.
-            socio: Socio nuevo.
-            contrasena: Contraseña inicial.
-            email: Email de acceso. Por defecto, el de su contacto.
-
-        Returns:
-            La cuenta creada (con su socio ya inscrito).
-
-        Raises:
-            TypeError: Si algún argumento no es del tipo esperado.
-            ValueError: Si algún dato no es válido.
-            Duplicado: Si ya hay un socio con su documento o una cuenta con ese email.
-        """
-        validar_contrasena(contrasena)  # Antes de inscribir: un error aquí no deja nada a medias.
-        with self._uow:
-            biblioteca.registrar_socio(socio)
-            return self.crear_cuenta_socio(socio, contrasena, email)
 
     def autenticar(self, email: str, contrasena: str) -> Cuenta | None:
         """Comprueba email y contraseña.
@@ -231,3 +241,98 @@ class ServicioCuentas:
             raise ReglaIncumplida("La contraseña actual no es correcta")
         with self._uow:
             cuenta.hash_contrasena = self._cifrador.cifrar(nueva)
+            cuenta.cerrar_sesiones()  # Si alguien tenía una sesión robada, deja de valer.
+
+    def dar_codigo_acceso(self, socio: Socio, por: Cuenta | None = None,
+                          ahora: datetime | None = None) -> tuple[str, CodigoAcceso]:
+        """Crea un código de acceso para un socio y anula los que tuviera sin usar.
+
+        Args:
+            socio: Socio registrado y no dado de baja.
+            por: Cuenta del personal que lo entrega (queda anotada), o None.
+            ahora: Instante de creación. Por defecto, el reloj.
+
+        Returns:
+            El código en claro (solo se puede mostrar ahora) y el código guardado.
+
+        Raises:
+            TypeError: Si algún argumento no es del tipo esperado.
+            NoEncontrado: Si el socio no está registrado.
+            ReglaIncumplida: Si el socio está de baja.
+        """
+        self._comprobar_socio_activo(socio)
+        claro = nuevo_codigo()
+        codigo = CodigoAcceso(socio, self._cifrador.cifrar(normalizar_codigo(claro)), ahora or ahora_utc(),
+                              creado_por=por)
+        with self._uow:
+            for anterior in self._uow.codigos_acceso.abiertos_de(socio.id):
+                anterior.anular()
+            self._uow.codigos_acceso.agregar(codigo)
+        return claro, codigo
+
+    def activar_con_codigo(self, numero_carnet: str, codigo: str, contrasena: str, email: str | None = None,
+                           ahora: datetime | None = None) -> Cuenta:
+        """Crea la cuenta del socio, o le pone contraseña nueva, con un código de acceso.
+
+        Args:
+            numero_carnet: Número de carnet (p. ej. "000001"; los ceros de delante son opcionales).
+            codigo: Código de acceso entregado en el mostrador (mayúsculas y guion opcionales).
+            contrasena: Contraseña nueva.
+            email: Email de acceso. Por defecto, el de la cuenta si ya tiene, o el de su contacto.
+            ahora: Instante del uso. Por defecto, el reloj.
+
+        Returns:
+            La cuenta, activa y con las sesiones anteriores cerradas.
+
+        Raises:
+            TypeError: Si la contraseña o el email no son texto.
+            ValueError: Si la contraseña o el email no son válidos.
+            ReglaIncumplida: Si el carnet o el código no son válidos (sin decir cuál, para no dar
+                pistas), o si el código ha caducado o ya se usó.
+            Duplicado: Si el email ya es de otra cuenta.
+        """
+        contrasena = validar_contrasena(contrasena)
+        email = validar_opcional(email, validar_email, "El email", limites.EMAIL)
+        ahora = ahora or ahora_utc()
+        socio = self._socio_por_carnet(numero_carnet)
+        limpio = normalizar_codigo(codigo)
+        vigente = None
+        if socio is not None and socio.estado is not EstadoSocio.BAJA and limpio is not None:
+            vigente = next((c for c in self._uow.codigos_acceso.abiertos_de(socio.id)
+                            if c.vigente(ahora) and self._cifrador.verificar(limpio, c.hash_codigo)), None)
+        if vigente is None:
+            # Gasta al menos un hash también cuando el carnet no existe: así el tiempo de
+            # respuesta no dice si un número de carnet es de alguien.
+            self._cifrador.verificar("codigo-de-relleno", _senuelo(self._cifrador))
+            raise ReglaIncumplida(CODIGO_NO_VALIDO)
+        cuenta = self._uow.cuentas.de_socio(socio.id)
+        destino = email or (cuenta.email if cuenta is not None else socio.contacto.email)
+        otra = self._uow.cuentas.por_email(destino)
+        if otra is not None and otra is not cuenta:
+            raise Duplicado(f"Ya hay una cuenta con el email {destino}")
+        with self._uow:
+            vigente.usar(ahora)
+            if cuenta is None:
+                cuenta = Cuenta(destino, self._cifrador.cifrar(contrasena), Rol.SOCIO, socio)
+                self._uow.cuentas.agregar(cuenta)
+            else:
+                cuenta.email = destino
+                cuenta.hash_contrasena = self._cifrador.cifrar(contrasena)
+                cuenta.activar()
+                cuenta.cerrar_sesiones()
+        return cuenta
+
+    def _socio_por_carnet(self, numero_carnet: object) -> Socio | None:
+        """Socio de un número de carnet tecleado, o None si no puede existir."""
+        if not isinstance(numero_carnet, str) or not numero_carnet.strip().isdigit():
+            return None
+        numero = int(numero_carnet.strip())
+        return self._uow.socios.obtener(numero) if 0 < numero < 10**9 else None
+
+    def _comprobar_socio_activo(self, socio: Socio) -> None:
+        """Comprueba que el socio está registrado y no está de baja."""
+        validar_tipo(socio, Socio, "El socio")
+        if socio.id is None or self._uow.socios.obtener(socio.id) is not socio:
+            raise NoEncontrado(f"{socio.nombre_completo} no está registrado como socio")
+        if socio.estado is EstadoSocio.BAJA:
+            raise ReglaIncumplida(f"{socio.nombre_completo} figura de baja como socio")
