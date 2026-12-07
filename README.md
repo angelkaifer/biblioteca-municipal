@@ -131,6 +131,7 @@ Compose. `main` está protegida y solo se cambia por pull request con el CI en v
 
 | Documento | Contenido |
 |-----------|-----------|
+| [Manual de uso](docs/manual.md) | Puesta en marcha, socios, mostrador, actividades y mantenimiento |
 | [Arquitectura](docs/arquitectura.md) | Capas, estructura, base de datos, validaciones y decisiones de diseño |
 | [Funcionamiento](docs/funcionamiento.md) | Modelo de datos y reglas de negocio |
 | [API](docs/api.md) | Autenticación, roles, rutas y errores |

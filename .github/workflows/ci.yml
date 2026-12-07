@@ -1,10 +1,12 @@
 # Integración continua: cada PR y cada push a main pasan estilo, pruebas (memoria, SQLite,
-# Postgres y navegador) y construyen la imagen. Solo main publica la imagen en GHCR.
+# Postgres y navegador) y construyen la imagen. Publican la imagen en GHCR main (etiqueta main) y cada
+# versión etiquetada vX.Y.Z (etiquetas X.Y.Z, X.Y y latest).
 name: CI
 
 on:
   push:
     branches: [main]
+    tags: ["v*.*.*"]
   pull_request:
   workflow_dispatch:
 
@@ -205,8 +207,8 @@ jobs:
 
   publicar:
     name: Publicar imagen (GHCR)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [estilo, rapidas, postgres, navegador, imagen]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [estilo, tipos, rapidas, postgres, navegador, imagen]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -226,8 +228,12 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
+          # main en cada push a main; 1.0.0, 1.0 y latest al etiquetar una versión (v1.0.0).
           tags: |
-            type=raw,value=main
+            type=raw,value=main,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=sha
       - uses: docker/build-push-action@v7
         with:

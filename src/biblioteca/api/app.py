@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from importlib import metadata
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -87,7 +88,7 @@ def create_app(
 
     app = FastAPI(
         title=f"API de {ajustes.nombre}",
-        version="1.0.0",
+        version=metadata.version("biblioteca-municipal"),
         description="Catálogo, socios, préstamos, reservas y pagos. Errores en formato Problem Details (RFC 9457).",
         lifespan=ciclo_de_vida,
     )
