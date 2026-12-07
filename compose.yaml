@@ -52,7 +52,7 @@ x-endurecido: &endurecido
 
 services:
   db:
-    image: postgres:18
+    image: postgres:19
     restart: unless-stopped
     environment:
       POSTGRES_DB: biblioteca
@@ -138,7 +138,7 @@ services:
     #   docker compose run --rm copias listar
     #   docker compose run --rm copias restaurar                      simulación con la última (no toca nada)
     #   docker compose run --rm copias restaurar NOMBRE.dump --aplicar
-    image: postgres:18
+    image: postgres:19
     entrypoint: ["bash", "/scripts/copias.sh"]
     command: ["servicio"]
     restart: unless-stopped
