@@ -10,7 +10,7 @@ line-length = 120
 select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["biblioteca", "main", "fabricas", "apoyo", "escenario", "pasos"]
+known-first-party = ["biblioteca", "fabricas", "apoyo", "escenario", "pasos"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

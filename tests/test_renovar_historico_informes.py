@@ -101,12 +101,3 @@ def test_informes_son_funciones_puras_y_no_imprimen(capsys):
     assert informes.multa_total(()) == Decimal("0.00")
     assert capsys.readouterr().out == ""
 
-
-def test_demo_se_ejecuta(capsys):
-    import main
-
-    main.main()
-    salida = capsys.readouterr().out
-    assert "Error esperado" in salida
-    assert "apartado para Eva" in salida and "Eva la recoge" in salida
-    assert "=== Biblioteca del barrio (Madrid) ===" in salida

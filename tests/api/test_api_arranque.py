@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from biblioteca.api.__main__ import crear_personal, main, restablecer_contrasena
 from biblioteca.api.ajustes import Ajustes
 from biblioteca.dominio.utilidades import hoy
-from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, crear_motor
+from biblioteca.infraestructura.sql import UnidadDeTrabajoSql, aplicar_migraciones, crear_motor
 
 
 def test_sin_secreto_no_arranca(monkeypatch):
@@ -48,10 +48,8 @@ def test_ajustes_desde_el_entorno(monkeypatch):
 @pytest.fixture
 def base(tmp_path):
     """Base SQLite en un fichero con las migraciones aplicadas."""
-    from main import preparar_base_de_datos
-
     url = f"sqlite:///{tmp_path / 'biblioteca.db'}"
-    preparar_base_de_datos(url)
+    aplicar_migraciones(url)
     return url
 
 
