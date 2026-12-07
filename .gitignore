@@ -30,7 +30,7 @@ dist/
 .mypy_cache/
 .coverage
 htmlcov/
-capturas/
+/capturas/
 test-results/
 playwright-report/
 
