@@ -88,10 +88,12 @@ HTTPS, avisos, copias de seguridad y actualización: [docs/despliegue.md](docs/d
 
 ## Desarrollo local
 
+Las dependencias se declaran en `pyproject.toml` y sus versiones exactas, con hashes, en `uv.lock`.
+Se gestionan con [uv](https://docs.astral.sh/uv/):
+
 ```bash
-python -m venv .venv
+uv sync                            # crea .venv con las versiones de uv.lock y las de desarrollo
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
 cp .env.example .env               # rellena BIBLIOTECA_JWT_SECRETO
 alembic upgrade head               # SQLite por defecto; DATABASE_URL para Postgres
 python -m biblioteca.api crear-personal --nombre "Marta Gil" --email marta@biblioteca.es
@@ -107,8 +109,11 @@ python -m pytest -q --almacen sqlite        # las mismas reglas sobre SQLite
 # Postgres: cada prueba usa un esquema propio que se borra al terminar
 BIBLIOTECA_PRUEBAS_POSTGRES=postgresql+psycopg://USUARIO:CLAVE@localhost:5432/biblioteca_pruebas \
   python -m pytest -q --almacen postgres
-python -m pytest tests/navegador            # interfaz con Playwright (necesita Chromium)
+uv sync --group navegador && playwright install chromium
+python -m pytest tests/navegador            # interfaz con Playwright
 ```
+
+Para añadir o actualizar una dependencia: `uv add paquete` o `uv lock --upgrade-package paquete`.
 
 El CI de GitHub Actions ejecuta en cada pull request el estilo, las pruebas en memoria, SQLite y
 Postgres (con migraciones de ida y vuelta), las de navegador y una prueba de humo de la imagen con
