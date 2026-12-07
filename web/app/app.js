@@ -4,6 +4,10 @@
  * Cada pantalla es un módulo de `pantallas/` con `mostrar(contenedor, ctx, parametros)`.
  * `ctx` lleva los datos compartidos: la biblioteca (nombre, municipio, hoy), la cuenta
  * y `ir(ruta)` para navegar.
+ *
+ * Sin conexión con el servidor la vista sigue abierta (y se puede recargar si el navegador
+ * guardó la aplicación con su service worker, que exige HTTPS o localhost): el mostrador
+ * apunta las operaciones y se envían al volver.
  */
 
 import { api, alCaducarLaSesion, entrar, sesion } from "../comun/api.js";
@@ -11,6 +15,7 @@ import { cambiarContrasena } from "../comun/contrasena.js";
 import { fecha, h, poner } from "../comun/formato.js";
 import { avisar, cajaError } from "../comun/ui.js";
 import * as mostrador from "./pantallas/mostrador.js";
+import { cola, conexion, hoyEnLaBiblioteca, sinServidor, sincronizar } from "./sin-conexion.js";
 import * as catalogo from "./pantallas/catalogo.js";
 import * as secciones from "./pantallas/secciones.js";
 import * as socios from "./pantallas/socios.js";
@@ -48,10 +53,11 @@ const RUTAS = [
 ];
 
 const ROLES_PERSONAL = ["BIBLIOTECARIO", "ADMINISTRADOR"];
+const CLAVE_DATOS = "biblioteca.datos"; // Nombre y municipio, para la cabecera sin conexión.
 
 const $ = (id) => document.getElementById(id);
 const ctx = {
-  biblioteca: { nombre: "Biblioteca", municipio: "", hoy: new Date().toISOString().slice(0, 10) },
+  biblioteca: { nombre: "Biblioteca", municipio: "", hoy: hoyEnLaBiblioteca() },
   cuenta: null,
   ir: (ruta) => { location.hash = "#" + ruta; },
 };
@@ -74,6 +80,7 @@ async function enrutar() {
       await mostrar(pantalla, ctx, encaje.groups || {});
       if (numero === navegacion) poner(contenedor, pantalla); // Ignora pantallas que llegan tarde.
     } catch (error) {
+      if (sinServidor(error)) conexion.perdida();
       if (numero === navegacion) poner(contenedor, cajaError(error, "No se ha podido cargar la pantalla"));
     }
     contenedor.focus({ preventScroll: true });
@@ -92,6 +99,48 @@ function mostrarAplicacion() {
   }
   $("fecha-hoy").textContent = `Hoy: ${fecha(ctx.biblioteca.hoy)}`;
   enrutar();
+  enviarCola();
+}
+
+/** Envía lo apuntado sin conexión, si hay conexión y algo pendiente, y dice cómo fue. */
+async function enviarCola() {
+  if (!ctx.cuenta || !conexion.conectado || !cola.pendientes().length) return;
+  const resultado = await sincronizar();
+  if (resultado.hechas || resultado.conflictos) {
+    avisar(mostrador.resumenEnvio(resultado), resultado.conflictos ? "mal" : "ok");
+  }
+}
+
+/** Aviso fijo en el menú: sin conexión, operaciones por enviar o conflictos. */
+function pintarEstadoConexion() {
+  const estado = $("estado-conexion");
+  const pendientes = cola.pendientes().length;
+  const conflictos = cola.conflictos().length;
+  const partes = [];
+  if (!conexion.conectado) partes.push("Sin conexión");
+  if (pendientes) partes.push(`${pendientes} por enviar`);
+  if (conflictos) partes.push(`${conflictos} con conflicto`);
+  estado.hidden = !partes.length;
+  estado.textContent = partes.join(" · ");
+  estado.classList.toggle("mal", !conexion.conectado || conflictos > 0);
+}
+
+/**
+ * Guarda la aplicación para abrirla sin servidor: registra el service worker y le pasa
+ * los ficheros ya cargados (HTML, módulos, estilos). Solo en HTTPS o localhost.
+ */
+async function guardarParaSinConexion() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    const registro = await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    const ficheros = [location.href.split("#")[0], ...performance.getEntriesByType("resource").map((r) => r.name)]
+      .filter((url) => url.startsWith(location.origin) && !new URL(url).pathname.startsWith("/api/"));
+    (registro.active || navigator.serviceWorker.controller)?.postMessage({ guardar: ficheros });
+  } catch {
+    // Sin service worker (p. ej. HTTP en la red local): el mostrador sin conexión sigue
+    // funcionando mientras la pestaña esté abierta.
+  }
 }
 
 /** Aviso para un socio que entra por la puerta del personal: le lleva a su portal. */
@@ -117,6 +166,7 @@ async function entrarComoPersonal(email, contrasena) {
     throw new NoEsPersonal("Esta zona es del personal de la biblioteca.");
   }
   ctx.cuenta = await exigirContrasenaPropia(cuenta);
+  sesion.recordarCuenta(ctx.cuenta);
   return ctx.cuenta;
 }
 
@@ -177,8 +227,15 @@ function pedirEntrarDeNuevo() {
 async function iniciar() {
   try {
     ctx.biblioteca = await api.get("/biblioteca");
-  } catch {
-    // Sin datos de cabecera se sigue con los valores por defecto.
+    localStorage.setItem(CLAVE_DATOS, JSON.stringify({ nombre: ctx.biblioteca.nombre, municipio: ctx.biblioteca.municipio }));
+  } catch (error) {
+    // Sin servidor: la cabecera de la última vez y el día según el reloj de este equipo.
+    if (sinServidor(error)) conexion.perdida();
+    try {
+      Object.assign(ctx.biblioteca, JSON.parse(localStorage.getItem(CLAVE_DATOS) || "{}"));
+    } catch {
+      // Datos guardados ilegibles: valores por defecto.
+    }
   }
   document.title = `${ctx.biblioteca.nombre} · Personal`;
   $("nombre-biblioteca").textContent = ctx.biblioteca.nombre;
@@ -187,6 +244,18 @@ async function iniciar() {
 
   alCaducarLaSesion(pedirEntrarDeNuevo);
   window.addEventListener("hashchange", () => { if (ctx.cuenta) enrutar(); });
+  window.addEventListener("cola-mostrador", pintarEstadoConexion);
+  conexion.alVolver(async () => {
+    try {
+      ctx.biblioteca = { ...ctx.biblioteca, ...(await api.get("/biblioteca")) }; // Puede haber cambiado el día.
+      $("fecha-hoy").textContent = `Hoy: ${fecha(ctx.biblioteca.hoy)}`;
+    } catch {
+      // Se reintentará con la siguiente pantalla.
+    }
+    await enviarCola();
+  });
+  pintarEstadoConexion();
+  guardarParaSinConexion();
 
   $("formulario-entrar").addEventListener("submit", async (evento) => {
     evento.preventDefault();
@@ -218,10 +287,19 @@ async function iniciar() {
       const cuenta = await api.get("/auth/yo");
       if (ROLES_PERSONAL.includes(cuenta.rol)) {
         ctx.cuenta = await exigirContrasenaPropia(cuenta);
+        sesion.recordarCuenta(ctx.cuenta);
         mostrarAplicacion();
         return;
       }
-    } catch {
+    } catch (error) {
+      // Recarga sin servidor con la sesión de esta pestaña: se sigue en el mostrador sin conexión.
+      const guardada = sesion.cuenta;
+      if (sinServidor(error) && ROLES_PERSONAL.includes(guardada?.rol)) {
+        ctx.cuenta = guardada;
+        conexion.perdida();
+        mostrarAplicacion();
+        return;
+      }
       // Token caducado o no válido: se pide entrar.
     }
     sesion.borrar();

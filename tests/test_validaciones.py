@@ -1,4 +1,4 @@
-"""Proyecto final · pruebas de las validaciones comunes y de la zona horaria de Madrid."""
+"""Pruebas de las validaciones comunes, de la zona horaria de Madrid y del día de las operaciones sin conexión."""
 
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -8,6 +8,7 @@ import pytest
 
 import fabricas as f
 from biblioteca import utilidades
+from biblioteca.aplicacion.servicio import fecha_sin_conexion
 from biblioteca.dominio.utilidades import ZONA_HORARIA, fecha_local, fecha_o_hoy, hoy
 from biblioteca.dominio.validaciones import (
     validar_decimal,
@@ -196,3 +197,22 @@ def test_validar_email_normaliza_y_limita():
     assert validar_email("  Ana@Ejemplo.ES ", "El email") == "ana@ejemplo.es"
     with pytest.raises(ValueError, match="más de 10"):
         validar_email("muy.largo@ejemplo.es", "El email", maximo=10)
+
+
+# --- día real de una operación hecha sin conexión ---
+@pytest.mark.parametrize(
+    ("fecha", "resultado"),
+    [(None, None), (date(2026, 3, 10), date(2026, 3, 10)), (date(2026, 3, 3), date(2026, 3, 3))],
+)
+def test_fecha_sin_conexion_admitida(fecha, resultado):
+    assert fecha_sin_conexion(fecha, date(2026, 3, 10)) == resultado
+
+
+@pytest.mark.parametrize(
+    ("fecha", "error", "mensaje"),
+    [(date(2026, 3, 11), ValueError, "futura"), (date(2026, 3, 2), ValueError, "últimos 7 días"),
+     ("2026-03-05", TypeError, "fecha")],
+)
+def test_fecha_sin_conexion_rechazada(fecha, error, mensaje):
+    with pytest.raises(error, match=mensaje):
+        fecha_sin_conexion(fecha, date(2026, 3, 10))

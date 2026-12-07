@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from ...aplicacion.servicio import DIAS_SIN_CONEXION
 from ...dominio import limites
 from ...dominio.ejemplares import EstadoFisico
 from ...dominio.pagos import Pago
@@ -14,18 +15,23 @@ from ...dominio.prestamos import Prestamo
 from ...dominio.reservas import MAX_DIAS_PLAZO, AjustesReservas, AvisoReserva
 from .comunes import Dinero, Esquema, nombres
 
+DESCRIPCION_FECHA = ("Solo para operaciones hechas sin conexión con el servidor: su día real (hasta "
+                     f"{DIAS_SIN_CONEXION} días atrás). Sin ella, hoy en Madrid.")
+
 
 class PrestamoCrear(Esquema):
-    """Préstamo en el mostrador. La fecha la pone el servidor (hoy en Madrid)."""
+    """Préstamo en el mostrador. La fecha la pone el servidor (hoy en Madrid) salvo si se hizo sin conexión."""
 
     socio_id: int
     codigo_barras: str = Field(max_length=limites.CODIGO_BARRAS, examples=["QJ-0001"])
+    fecha: date | None = Field(default=None, description=DESCRIPCION_FECHA)
 
 
 class DevolucionCrear(Esquema):
     """Devolución. Si la copia vuelve peor, se indica su estado (dañada = se cobra su reposición)."""
 
     estado: nombres(EstadoFisico) | None = None  # type: ignore[valid-type]
+    fecha: date | None = Field(default=None, description=DESCRIPCION_FECHA)
 
     def a_dominio(self) -> EstadoFisico | None:
         """Estado del dominio, o None si no cambia."""

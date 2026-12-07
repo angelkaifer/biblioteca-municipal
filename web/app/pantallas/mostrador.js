@@ -2,13 +2,62 @@
  * Mostrador: se escanea una copia y la pantalla ofrece la acción que toca según su
  * situación (prestar, devolver, renovar, entregar un apartado, marcar reparada).
  *
+ * Sin conexión con el servidor, préstamos y devoluciones se apuntan en este equipo y
+ * se envían al volver (ver ../sin-conexion.js); los rechazos quedan como conflictos.
+ *
  * Atajos: F2 vuelve al campo del código; Esc lo limpia.
  */
 
 import { api } from "../../comun/api.js";
-import { ESTADOS_FISICOS, chapa, chapaSituacion, euros, fecha, h, poner, vencimiento } from "../../comun/formato.js";
-import { avisar, boton, cajaError, campo, dialogoFormulario } from "../../comun/ui.js";
+import { ESTADOS_FISICOS, chapa, chapaSituacion, euros, fecha, hora, h, poner, vencimiento } from "../../comun/formato.js";
+import { avisar, boton, cajaError, campo, dialogoFormulario, tabla } from "../../comun/ui.js";
+import { TIPOS, cola, conexion, sinServidor, sincronizar } from "../sin-conexion.js";
 import { buscarSocio, cobrar, resumenSocio } from "./comunes.js";
+
+const SITUACIONES_COLA = {
+  PENDIENTE: ["Por enviar", "aviso"], ENVIANDO: ["Enviando", "info"], CONFLICTO: ["Conflicto", "mal"],
+};
+
+/** Texto del resultado de una sincronización para el aviso flotante. */
+export function resumenEnvio({ hechas, conflictos, pendientes }) {
+  const partes = [`${hechas} enviada${hechas === 1 ? "" : "s"}`];
+  if (conflictos) partes.push(`${conflictos} con conflicto`);
+  if (pendientes) partes.push(`${pendientes} sin enviar`);
+  return `Operaciones sin conexión: ${partes.join(", ")}.`;
+}
+
+/** Tarjeta con lo apuntado sin conexión: por enviar y conflictos que resolver. */
+function tarjetaCola(ctx) {
+  const operaciones = cola.operaciones();
+  if (!operaciones.length) return null;
+  const conflictos = cola.conflictos().length;
+  const pendientes = operaciones.length - conflictos;
+  const descartar = (op) => dialogoFormulario("Quitar de la cola",
+    h("p", null, op.situacion === "CONFLICTO"
+      ? "Quítala cuando la hayas resuelto a mano (por ejemplo, desde la ficha de la copia o del socio)."
+      : "No se enviará. Quítala solo si se apuntó por error."),
+    async () => cola.descartar(op.id), { textoBoton: "Quitar", peligro: true });
+  return h("section.tarjeta.pila", { "aria-label": "Operaciones sin conexión" },
+    h("div.fila.separada", null, h("h2", null, "Operaciones sin conexión"),
+      pendientes && conexion.conectado ? boton("Enviar ahora", async () => avisar(resumenEnvio(await sincronizar()))) : null),
+    h("p.suave", null, conflictos
+      ? "El servidor no aceptó las marcadas como conflicto: revísalas, hazlas a mano si procede y quítalas de la cola."
+      : "Se enviarán solas, con su día real, en cuanto vuelva la conexión."),
+    tabla(["Operación", "Copia", "Socio", "Cuándo", "Apuntó", "Estado", ""], operaciones, (op) => {
+      const [texto, clase] = SITUACIONES_COLA[op.situacion] || [op.situacion, ""];
+      return [
+        TIPOS[op.tipo] + (op.estado ? ` (${ESTADOS_FISICOS[op.estado].toLowerCase()})` : ""),
+        h("button.enlace.mono", { type: "button", onclick: () => ctx.ir(`/mostrador/${encodeURIComponent(op.codigo)}`) }, op.codigo),
+        op.socio || "—",
+        `${fecha(op.fecha)} ${hora(op.instante)}`,
+        op.quien,
+        h("div.pila", null, chapa(texto, clase), op.mensaje ? h("span.texto-mal", null, op.mensaje) : null),
+        h("div.fila", null,
+          op.situacion === "CONFLICTO" ? h("button", { type: "button", onclick: () => cola.reintentar(op.id) }, "Reintentar") : null,
+          h("button", { type: "button", onclick: descartar.bind(null, op) }, "Quitar…")),
+      ];
+    }));
+}
 
 /** Carga la ficha de una copia con la obra (para el plazo y la multa diaria). */
 async function cargarCopia(codigo) {
@@ -37,10 +86,29 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
   const resultado = h("div", { "aria-live": "polite" });
 
   const formulario = h("form", { onsubmit: (e) => { e.preventDefault(); abrir(escaner.value); } }, escaner);
+  const enLinea = h("div.pila", null, formulario, resultado, ficha);
+  const zonaCola = h("div");
+  const zonaModo = h("div");
   poner(contenedor,
     h("div.fila.separada", null, h("h1", null, "Mostrador"),
       h("span.atajos.suave", null, h("kbd", null, "F2"), " ir al código · ", h("kbd", null, "Esc"), " limpiar")),
-    formulario, resultado, ficha);
+    zonaModo, zonaCola);
+
+  let conectado = null;
+  /** Pone el modo normal o el de sin conexión (solo si cambió: no borra lo que se está escribiendo). */
+  function pintarModo() {
+    poner(zonaCola, tarjetaCola(ctx));
+    if (conectado === conexion.conectado) return;
+    conectado = conexion.conectado;
+    poner(zonaModo, conectado ? enLinea : panelSinConexion(ctx, escaner.value));
+    if (conectado) {
+      poner(resultado);
+      poner(ficha);
+      setTimeout(() => escaner.focus(), 0);
+    }
+  }
+  window.addEventListener("cola-mostrador", pintarModo, { signal: control.signal });
+  pintarModo();
 
   document.addEventListener("keydown", (evento) => {
     if (document.querySelector("dialog[open]")) return;
@@ -63,6 +131,10 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
   }
 
   function fallo(error, extra = null) {
+    if (sinServidor(error)) {
+      conexion.perdida(); // Pasa al modo sin conexión con el código ya escrito.
+      return;
+    }
     poner(resultado, h("div.mensaje.mal", { role: "alert" }, h("strong", null, "No se puede hacer"), error.message, extra));
   }
 
@@ -76,6 +148,10 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
       const { copia, obra } = await cargarCopia(codigo);
       poner(ficha, fichaCopia(copia, obra));
     } catch (error) {
+      if (sinServidor(error)) {
+        conexion.perdida();
+        return;
+      }
       poner(ficha, error.estado === 404
         ? h("div.mensaje.aviso", null, h("strong", null, `No hay ninguna copia con el código ${codigo}`),
           "Comprueba el código o búscala en el catálogo.")
@@ -240,6 +316,53 @@ export async function mostrar(contenedor, ctx, { codigo: codigoInicial }) {
       }, "Marcar reparada…")));
   }
 
-  if (codigoInicial) await abrir(decodeURIComponent(codigoInicial));
-  setTimeout(() => escaner.focus(), 0);
+  if (codigoInicial && conexion.conectado) await abrir(decodeURIComponent(codigoInicial));
+  if (conexion.conectado) setTimeout(() => escaner.focus(), 0);
+}
+
+/**
+ * Mostrador sin servidor: préstamos y devoluciones se apuntan en la cola de este equipo.
+ * No se pueden comprobar las reglas (multas, límites, reservas): lo hará el servidor al enviarlas.
+ */
+function panelSinConexion(ctx, codigoInicial) {
+  const resultado = h("div", { "aria-live": "polite" });
+  const formulario = h("form.pila", { onsubmit: apuntar },
+    campo("Código de la copia", "codigo", { value: codigoInicial, autocomplete: "off", maxlength: 30, class: "escaner" }),
+    campo("Carnet o DNI/NIE del socio (para prestar)", "socio", { autocomplete: "off", maxlength: 20 }),
+    campo("Estado al devolver", "estado", {
+      opciones: [["", "Como salió"], ["DESGASTADO", "Desgastado"], ["DANADO", "Dañado"]], value: "" }),
+    h("div.acciones", null,
+      h("button.primario", { type: "submit", value: "PRESTAMO" }, "Prestar sin conexión"),
+      h("button", { type: "submit", value: "DEVOLUCION" }, "Devolver sin conexión")),
+    resultado);
+
+  function apuntar(evento) {
+    evento.preventDefault();
+    const f = formulario.elements;
+    // Con Intro: si hay socio es un préstamo; si no, hay que elegir.
+    const tipo = evento.submitter?.value || (f.socio.value.trim() ? "PRESTAMO" : null);
+    try {
+      if (!tipo) throw new Error("Pulsa «Devolver sin conexión», o escribe el socio para prestar.");
+      const op = cola.anotar({ tipo, codigo: f.codigo.value, socio: f.socio.value, estado: f.estado.value },
+        ctx.cuenta.nombre || ctx.cuenta.email);
+      poner(resultado, h("div.mensaje.ok", { role: "status" },
+        h("strong", null, `Apuntado: ${TIPOS[op.tipo].toLowerCase()} de ${op.codigo}${op.socio ? ` al socio ${op.socio}` : ""}`),
+        "Se enviará cuando vuelva la conexión."));
+      formulario.reset();
+      f.codigo.value = "";
+    } catch (error) {
+      poner(resultado, cajaError(error, "No se ha apuntado"));
+    }
+    f.codigo.focus();
+  }
+
+  setTimeout(() => formulario.elements.codigo.focus(), 0);
+  return h("div.pila", null,
+    h("div.mensaje.mal", { role: "alert" }, h("strong", null, "Sin conexión con el servidor"),
+      "Sigue prestando y devolviendo: se apunta en este equipo y se envía sola, con su día real, en cuanto vuelva. ",
+      "Hasta entonces no se comprueban multas, límites ni reservas."),
+    h("div.tarjeta.pila", null, formulario,
+      h("div", null, boton("Comprobar la conexión", async () => {
+        if (!(await conexion.comprobar())) avisar("Sigue sin conexión con el servidor", "mal");
+      }))));
 }
